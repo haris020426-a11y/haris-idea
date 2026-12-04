@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/Users/Lenovo Ideapad 5/Documents/haris-idea/.claude/hooks/auto-push.ps1\" -Event input",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/Users/Lenovo Ideapad 5/Documents/haris-idea/.claude/hooks/auto-push.ps1\" -Event siap",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
