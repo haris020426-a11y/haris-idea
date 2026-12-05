@@ -34,3 +34,9 @@ Ad account 1725098889133819 · Data 1–5 Dis 2026 · Total spend RM23.98
 - "Silap yang ramai orang buat" ada retention 95% terbaik (0.21%). Calon kuda hitam.
 - "Ada barang nak sangat" ada CTR all 0.52%. Tunggu lepas 800 impr.
 - Cadangan sahaja. Tiada perubahan dibuat dalam Ads Manager.
+
+## Kemas kini: tetapan placement (disahkan user)
+
+- Audience Network: **OFF**. Fokus pada platform Meta lain sahaja.
+- Device: **mobile sahaja**.
+- Maknanya CPM rendah "Satu jualan" (RM0.43) bukan datang dari Audience Network. Kemungkinan dari Reels/Stories atau variasi data kecil. Perlu semak breakdown placement (FB vs IG, Feed vs Reels vs Stories).
