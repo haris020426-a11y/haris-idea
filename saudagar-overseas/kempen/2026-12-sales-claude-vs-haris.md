@@ -34,7 +34,7 @@ Tak dipilih: Tambah income (0 klik, RM3.96), Tengah malam, 1 dolar ≈ 4 ringgit
 3. Ad set: Website, pixel/dataset sama dengan Fly, event **Purchase**.
 4. Audience: Malaysia, Advantage+ audience ON, umur 21–55 sebagai cadangan.
 5. Placement: Manual → Facebook + Instagram (Feed, Reels, Stories). Audience Network OFF. Device: mobile sahaja.
-6. Ad (x5): **Use existing post** → masukkan 5 Post ID dalam table di atas. Destination: URL landing page yang sama dengan Fly. Tracking: pixel yang sama.
+6. Ad (x5): **Use existing post** → masukkan 5 Post ID dalam table di atas. Link ikut post asal (tak boleh tukar), jadi sahkan semua 5 post link ke landing page yang sama dengan Fly. Tracking: pixel yang sama.
 7. Review → Publish. Simpan Campaign ID di sini.
 
 Nota: Fly dah jalan dengan RM50/hari, jadi ini bukan A/B test bersih. Bandingkan ikut kos per Purchase, kos per LPV dan CTR link.
