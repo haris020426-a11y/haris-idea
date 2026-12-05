@@ -1,54 +1,55 @@
-# Plan execute: lepas Pemenang 24J (5 Dis 2026)
+# Plan execute (5 Dis 2026)
 
-Asas: [2026-12-05-pemenang-24jam.md](2026-12-05-pemenang-24jam.md). Ini cadangan sahaja. Belum ada perubahan dalam Ads Manager.
+Asas: [2026-12-05-harian.md](2026-12-05-harian.md), [2026-12-05-data-semasa.md](2026-12-05-data-semasa.md), [../kempen/2026-12-sales-claude-vs-haris.md](../kempen/2026-12-sales-claude-vs-haris.md). Cadangan sahaja. Belum ada perubahan dalam Ads Manager.
 
-## Masalah utama
+## Keadaan sekarang
 
-Campaign sekarang guna objektif **Awareness**. Meta optimize untuk reach, bukan klik, jadi LPV yang kita dapat cuma kebetulan. Ad yang menang pula baru dapat spend RM0.62. Jadi 3 LPV tu belum boleh dikira bukti.
+- **Sales Fly** (RM50/hari): hari pertama spend RM29.87, dapat 1 Purchase RM99 (ROAS 3.31). Ad Fly 4 yang buat jualan.
+- **Awareness** (RM15/hari): jumlah 0 Purchase, dan hari ini spend cuma RM4. Delivery dah perlahan.
+- Jumlah kedua-dua kempen RM65/hari. Satu jualan bernilai RM99, jadi **kos per Purchase mesti bawah RM99** untuk tak rugi (lebih rendah lagi lepas tolak kos produk).
 
-## Fasa 0: bersih (hari ini, 5 minit)
+## Prinsip
 
-| Tindakan | Ad | Sebab |
+Duit kena pergi ke tempat yang ada Purchase. Kempen Awareness tak pernah bawa jualan, jadi bajet dia lebih baik dipindah ke ujian Sales.
+
+## Hari 0 (hari ini)
+
+| # | Tindakan | Kenapa |
 |---|---|---|
-| OFF | Tambah income (120252587711690561) | RM3.96, 0 link click, CTR all 0.04% |
-| OFF | Tengah malam (120252587711650561) | 0 orang tengok sampai 50% |
-| OFF | Dibayar dlm dolar, ad 1 (120252587711710561) | Pendua post yang sama dengan ad 2 |
-| Turunkan bajet | Campaign Awareness | Biar jalan pada bajet minimum sebagai tempat uji hook, atau pause terus bila Fasa 1 dah live |
+| 1 | **Sales Fly: jangan sentuh** | Kempen masih dalam learning phase. Kalau edit, learning bermula semula. |
+| 2 | **Awareness: OFF "Tambah income"** | RM4.20, 0 link click sejak mula |
+| 3 | **Awareness: PAUSE seluruh kempen** | Tiada jualan, delivery perlahan. RM15/hari ni dipindah ke ujian Claude. |
+| 4 | **Lancar `SO \| Sales \| Claude \| Dis26`** | RM15/hari, guna 5 post ikut draf. Jumlah bajet kekal RM65/hari. |
 
-## Fasa 1: campaign klik (hari 1–4)
+Nota untuk langkah 4:
+- A/B test Meta yang betul perlukan dua kempen baru dengan bajet sama. Fly dah jalan dan bajetnya 3x lebih besar, jadi perbandingan ni **bukan A/B bersih**. Bandingkan ikut **kos per Purchase, kos per LPV dan CTR link**, bukan jumlah jualan.
+- Pastikan event Purchase dalam pixel dah aktif. Fly dah rekod Purchase, jadi patutnya dah okey.
+- Tetapan sama dengan Fly: mobile sahaja, Audience Network OFF.
 
-- **Objektif:** Traffic, optimize untuk Landing Page Views. Kalau pixel ada dan event Purchase/Lead dah aktif, terus guna Sales.
-- **Struktur:** 1 campaign, 1 ad set, Advantage+ audience (Malaysia), placement Advantage+.
-- **Bajet:** RM10/hari (lebih kurang RM40 untuk 4 hari).
-- **Ad:** guna **post sedia ada** (Use existing post ID) supaya like dan komen terkumpul.
+## Hari 1–3: pantau sahaja
 
-| Ad | Post ID | Kenapa masuk |
-|---|---|---|
-| Satu jualan. Satu hadiah | 122195938106953645 | Ad yang menang: CTR link 0.21%, RM0.21/LPV, retention 75% paling tinggi |
-| Silap yang ramai orang buat | 122195937692953645 | Kuda hitam: retention 95% paling tinggi |
-| Ada barang nak sangat | 122195937140953645 | CTR all 0.52%, tapi belum cukup impression |
-| Segan nak jual kat kawan | 122195937416953645 | Satu-satunya ad lain yang ada LPV (2) |
+Semak setiap pagi (laporan harian). Jangan edit kecuali kena peraturan kill.
 
-## Peraturan kill/scale (semak setiap 24 jam)
+**Peraturan kill tahap ad (Fly dan Claude):**
+- Spend ≥ **RM50** (separuh harga jualan) dengan 0 Purchase → OFF ad tu.
+  - Fly 5 sekarang RM14.75. Kalau ikut kadar sekarang, dia sampai RM50 dalam masa ~2–3 hari.
+- Jangan off ad yang ada Purchase walaupun CPM dia tinggi.
 
-- **Kill:** spend ≥ RM5 dan 0 LPV → OFF.
-- **Kill:** ≥ 5 LPV tapi RM/LPV > RM1.00 → OFF.
-- **Kekal:** RM/LPV ≤ RM0.50 → biar jalan.
-- Jangan sentuh ad set dalam 48 jam pertama, sebab Meta masih dalam learning phase.
+**Peraturan kempen:**
+- Bila spend Fly lepas **RM150** (~3 hari): kalau kos per Purchase > RM99, kita rugi. Masa tu semak landing page/offer dulu, jangan terus salahkan ad.
 
-## Fasa 2: scale (hari 5–10)
+## Hari 4–7: keputusan
 
-- Syarat: campaign dah dapat ≥ 30 LPV dengan purata ≤ RM0.50.
-- Naikkan bajet 20–30% setiap 2–3 hari, jangan terus double.
-- Duplicate ad yang menang ke campaign Sales/Leads bila pixel dah ada ≥ 15–20 conversion.
+| Keadaan | Tindakan |
+|---|---|
+| Fly kos/Purchase < RM50 | Naikkan bajet Fly 20% setiap 2–3 hari |
+| Claude kos/Purchase lebih rendah ≥ 20% berbanding Fly | Pindah ad Claude yang menang masuk Fly (post ID sama), atau naikkan bajet Claude |
+| Dua-dua > RM99/Purchase | Stop scale. Masalah kemungkinan pada offer atau landing page. |
+| Fly 4 terus menang | Buat 2–3 variasi creative ikut gaya Fly 4 (hook, visual) |
 
-## Fasa 3: creative baru (sambil Fasa 1 jalan)
+## Benda yang aku perlukan dari kau
 
-- Buat 3 variasi hook **"hadiah"** (sudut ganjaran) dan 3 variasi hook **"silap"** (sudut takut rugi).
-- Uji dalam campaign Awareness yang bajetnya rendah. Yang lepas ≥ 800 impression dengan CTR link ≥ 0.15% naik ke Fasa 1.
-
-## Perlu jawapan sebelum execute
-
-1. Pixel/Dataset dah pasang kat landing page? Event apa yang ada (Purchase, Lead, atau ViewContent)?
-2. Bajet harian yang selesa: RM10, RM20 atau lain?
-3. URL landing page dan matlamat akhir: jualan, signup, atau WhatsApp?
+1. **Setuju pause Awareness?** Kalau kau nak teruskan dia untuk tujuan branding, turunkan bajet ke RM5/hari je.
+2. **Ujian Claude: bajet RM15/hari okey?** Atau kau nak sama dengan Fly (RM50) supaya perbandingan lebih adil?
+3. **Untung bersih satu jualan RM99 berapa?** Angka tu tentukan had kos per Purchase yang sebenar.
+4. Untuk execute dalam Ads Manager, aku perlu sambung ke laptop kau. Pastikan **Remote Control on**.
