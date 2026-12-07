@@ -74,3 +74,8 @@ WooCommerce simpan order "Pending payment" / "Failed" bila orang tekan bayar tap
 ## Bila semak semula
 
 Selepas checkout dibetulkan + 3 hari data, atau bila spend Sales ~RM300.
+
+## Tindakan diambil (disahkan user)
+
+- **7 Dis: Fly 1 (Ad ID 120252605365870561) di-OFF** oleh Claude atas arahan user. Status dalam Ads Manager: Off. Jumlah spend akhir RM32.52, 0 ATC, 0 checkout.
+- Fly 5, Fly 2, Fly 4, Fly 3 kekal aktif. Bajet kempen kekal RM50/hari.
