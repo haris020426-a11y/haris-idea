@@ -61,3 +61,7 @@ Tiada kad debit/kredit, tiada e-wallet (Touch 'n Go, DuitNow QR, ShopeePay, Boos
 Borang 3 medan untuk produk digital biasanya naikkan kadar checkout → beli dengan ketara. Kalau dari 1/10 jadi 3/10, kos per jualan turun dari ~RM136 ke ~RM45, dan kempen Fly boleh mula untung.
 
 Lepas betulkan, **jangan ubah kempen ads**. Biar data ads yang sama tunjuk sama ada conversion naik.
+
+## Pembetulan (16 Dis 2026)
+
+Bilangan checkout dalam laporan ini **terlebih anggar**. Ia dikira dengan membahagi nilai checkout dengan RM99, sedangkan ada pakej RM79, RM99 dan RM259. Padanan semula ikut harga pakej, kumulatif 5-8 Dis (RM1,767): Fly 5 = 8, Fly 2 = 3 (2 VIP + 1 Lengkap), Fly 4 = 1, Fly 3 = 1. Jumlah **~13 checkout**, bukan ~18. Untuk 5-7 Dis (RM1,211): **~9**, bukan ~12. Untuk 8 Dis (RM457): **~3**, bukan ~5. Masih anggaran, bukan bilangan terus dari Ads Manager.
