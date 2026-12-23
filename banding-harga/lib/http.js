@@ -3,7 +3,7 @@ export async function requestJson(label, url, opts = {}) {
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(30000), ...opts });
   } catch (e) {
-    throw new Error(`${label}: tiada jawapan (${e.name === 'TimeoutError' ? 'masa tamat' : 'sambungan gagal'})`);
+    throw new Error(`${label}: no response (${e.name === 'TimeoutError' ? 'timed out' : 'connection failed'})`);
   }
   const text = await res.text();
   let body = {};

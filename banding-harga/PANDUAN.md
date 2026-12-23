@@ -1,4 +1,4 @@
-# Banding Harga eBay & Shopee
+# Price Compare (Banding Harga eBay & Shopee)
 
 ## Buka app
 Klik dua kali `mula.bat`. App dibuka di http://localhost:4321. Biarkan tetingkap hitam tu terbuka.
@@ -6,15 +6,15 @@ Klik dua kali `mula.bat`. App dibuka di http://localhost:4321. Biarkan tetingkap
 Nak jadikan app di PC: dalam Chrome atau Edge, tekan ikon pasang di bar alamat.
 
 ## Cara guna
-1. **Barang**: isi nama, pilih nak jual di eBay atau Shopee, tampal link dan harga Shopee.
+1. **Products**: isi nama, pilih nak jual di eBay atau Shopee, tampal link dan harga Shopee.
 2. App cari harga eBay dan beri cadangan harga untuk margin 30% hingga 45%.
-3. Pilih harga, lengkapkan listing, tekan **Hantar untuk kelulusan**.
-4. **Kelulusan**: semak, kemudian luluskan. Tanpa langkah ni, tiada apa dipublish. Kalau listing diubah, kau kena luluskan semula.
+3. Pilih harga, lengkapkan listing, tekan **Submit for approval**.
+4. **Approvals**: semak, kemudian luluskan. Tanpa langkah ni, tiada apa dipublish. Kalau listing diubah, kau kena luluskan semula.
 
 ## Kiraan
 - Margin = untung bersih ÷ harga jual (bukan ÷ modal).
 - Harga jual = (kos + yuran tetap) ÷ (1 − yuran % − margin %).
-- Yuran asal dalam Tetapan ialah **anggaran**. Tukar ikut penyata akaun kau.
+- Yuran asal dalam Settings ialah **anggaran**. Tukar ikut penyata akaun kau.
 - Harga eBay ialah harga yang seller minta, bukan harga yang dah terjual.
 
 ## Hidupkan data sebenar
@@ -24,12 +24,12 @@ Salin `.env.example` jadi `.env`, isi, kemudian buka semula app. Jangan hantar k
 1. Daftar di https://developer.ebay.com dan buat keyset Production.
 2. Isi `EBAY_CLIENT_ID` dan `EBAY_CLIENT_SECRET`. Ini cukup untuk cuba carian harga; eBay mungkin minta kelulusan tambahan untuk Browse API.
 3. Untuk publish: buat RuName (`EBAY_RUNAME`), business policies (bayaran, pulangan, penghantaran) dan lokasi inventori, kemudian isi ID masing-masing.
-4. Dalam app: Tetapan → Buka log masuk eBay → tampal URL penuh selepas log masuk.
+4. Dalam app: Settings → Open login for eBay → tampal URL penuh selepas log masuk.
 
 ### Shopee
 1. Mohon akaun developer di https://open.shopee.com. Shopee akan semak permohonan; semak di sana sama ada akaun seller individu layak.
 2. Isi `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY` dan `SHOPEE_REDIRECT_URL` (sama seperti yang didaftarkan di Shopee).
-3. Dalam app: Tetapan → Buka log masuk Shopee → tampal URL penuh selepas log masuk.
+3. Dalam app: Settings → Open login for Shopee → tampal URL penuh selepas log masuk.
 
 ### Publish sebenar
 Tukar `PUBLISH_LIVE=ya` hanya selepas akaun disambung. Cuba satu barang dulu dan semak di Seller Hub atau Seller Center.

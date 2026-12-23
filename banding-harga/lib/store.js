@@ -16,7 +16,7 @@ export function openStore(dir) {
   for (const it of db.items) {
     if (it.status === 'publishing') {
       it.status = 'failed';
-      it.error = 'App tertutup semasa publish. Semak dulu di Seller Center/Seller Hub sama ada listing dah naik sebelum cuba lagi.';
+      it.error = 'The app closed while publishing. Check Seller Center or Seller Hub to see whether the listing went live before trying again.';
     }
   }
   save();

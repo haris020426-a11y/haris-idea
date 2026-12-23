@@ -49,10 +49,10 @@ export function analyse(item, s) {
   const shopeeRm = item.shopeePrice > 0 ? item.shopeePrice : null;
 
   let cost = item.costRm > 0 ? item.costRm : null;
-  let costFrom = 'modal yang kau isi';
+  let costFrom = 'the cost you entered';
   if (cost === null) {
-    if (target === 'ebay') { cost = shopeeRm; costFrom = 'harga Shopee'; }
-    else { cost = ebayMedianUsd === null ? null : ebayMedianUsd * s.usdMyr; costFrom = 'harga tengah eBay'; }
+    if (target === 'ebay') { cost = shopeeRm; costFrom = 'the Shopee price'; }
+    else { cost = ebayMedianUsd === null ? null : ebayMedianUsd * s.usdMyr; costFrom = 'the eBay median price'; }
   }
   const market = target === 'ebay' ? ebayMedianUsd : shopeeRm;
   const base = { currency, market: market === null ? null : round2(market), ebayMedianUsd: ebayMedianUsd === null ? null : round2(ebayMedianUsd) };
