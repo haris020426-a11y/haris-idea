@@ -1,0 +1,12 @@
+{
+  "name": "banding-harga",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Banding harga eBay dan Shopee, publish selepas diluluskan",
+  "engines": { "node": ">=22.9" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test"
+  }
+}

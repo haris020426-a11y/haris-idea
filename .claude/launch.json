@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "banding-harga", "runtimeExecutable": "C:/Program Files/nodejs/node.exe", "runtimeArgs": ["--env-file-if-exists=banding-harga/.env", "banding-harga/server.js"], "port": 4321 }
+  ]
+}
