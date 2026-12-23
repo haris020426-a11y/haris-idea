@@ -4,6 +4,7 @@ const dialog = $('#dialog');
 let state = null;
 let tab = 'barang';
 let openId = null;
+let heroId = null;
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const money = (n, cur) => (n === null || n === undefined ? '–' : (cur === 'USD' ? 'US$' : 'RM') + Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -27,7 +28,7 @@ async function run(fn, btn) {
 async function refresh() { state = await api('GET', '/state'); render(); }
 
 function login() {
-  $('#nav').hidden = true; $('#mode').hidden = true;
+  $('#nav').hidden = true; $('#mode').hidden = true; $('#badge').hidden = true;
   main.innerHTML = `<section><h2>Log masuk</h2><form id="login"><label>Kata laluan app<input type="password" name="password" autocomplete="current-password" required></label><div class="actions"><button class="primary">Log masuk</button></div></form></section>`;
   $('#login').onsubmit = (e) => { e.preventDefault(); run(async () => { await api('POST', '/login', { password: e.target.password.value }); await refresh(); }); };
 }
@@ -37,7 +38,8 @@ function render() {
   $('#nav').hidden = false;
   $('#nav').innerHTML = [['barang', 'Barang'], ['lulus', `Kelulusan${pending ? ` (${pending})` : ''}`], ['tetapan', 'Tetapan']].map(([k, l]) => `<button data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   const mode = $('#mode');
-  mode.hidden = false; mode.className = state.live ? 'live' : '';
+  mode.hidden = false;
+  $('#badge').hidden = false; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Sebenar' : 'Simulasi';
   mode.textContent = (state.live ? 'Mod sebenar: barang yang diluluskan akan terus naik di platform.' : 'Mod simulasi: kelulusan tak akan publish apa-apa.') + (state.ebay.hasKeys ? '' : ' Harga eBay ialah data contoh sampai API key diisi.');
   const it = state.items.find((i) => i.id === openId);
   if (tab === 'barang') it ? detail(it) : list(); else if (tab === 'lulus') approvals(); else settings();
@@ -48,18 +50,39 @@ function row(it) {
   return `<button class="row" data-open="${it.id}"><span><strong>${esc(it.name)}</strong><small>Jual di ${PLATFORM[it.target]} · <span class="${it.status === 'failed' ? 'bad' : ''}">${STATUS[it.status]}</span></small></span><span>${p ? `<strong>${money(price, a.currency)}</strong><small>margin ${p.marginPct}%</small>` : '<small>Belum ada harga</small>'}</span></button>`;
 }
 
+const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="Belum ada gambar"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#f5700c"/></svg>';
+const pic = (it) => (it?.listing.images[0] ? `<img src="${esc(it.listing.images[0])}" alt="${esc(it.name)}">` : BOX);
+
+function hero(it, inside) {
+  if (!it) return `<div class="hero"><div><h2>Banding dulu, baru jual</h2><p>Bandingkan harga eBay dan Shopee, pilih margin, kemudian luluskan sendiri sebelum publish.</p><button class="primary" data-add>Tambah barang</button></div><figure class="stage">${BOX}<figcaption>Barang pertama kau di sini</figcaption></figure></div>`;
+  const a = it.analysis; const l = it.listing; const p = a.chosen || a.recommended; const price = a.chosen ? l.price : a.recommended?.price;
+  const many = state.items.length > 1; const next = state.items[(state.items.indexOf(it) + 1) % state.items.length];
+  const locked = ['published', 'publishing'].includes(it.status);
+  const market = a.market && p ? (a.market > price ? `<div class="was"><span class="mute">Pasaran</span> <s>${money(a.market, a.currency)}</s></div>` : `<div class="mute">Pasaran ${money(a.market, a.currency)}</div>${a.market < price ? '<div class="bad">Lebih mahal daripada pasaran</div>' : ''}`) : '';
+  return `<div class="hero"><div>${many ? '<div class="arrows"><button class="round" data-step="-1" aria-label="Barang sebelum">‹</button><button class="round" data-step="1" aria-label="Barang seterusnya">›</button></div>' : ''}
+    <h2>${esc(it.name)}</h2><p>Jual di ${PLATFORM[it.target]} · ${STATUS[it.status]}${it.listingUrl ? ` · <a href="${esc(it.listingUrl)}" target="_blank" rel="noopener noreferrer">Buka listing</a>` : ''}</p>
+    ${inside ? '<button data-back>‹ Semua barang</button>' : `<button class="primary" data-open="${it.id}">Buka barang ›</button>`}</div>
+    <figure class="stage">${pic(it)}<figcaption>${p ? `Untung ${money(p.profitRm)}, margin ${p.marginPct}%` : 'Isi kos untuk kira untung'}</figcaption></figure>
+    <div class="side">${p ? `<div class="mute">${a.chosen ? 'Harga dipilih' : 'Harga cadangan'}</div><div class="price">${money(price, a.currency)}</div>${market}` : ''}
+    ${inside && a.options?.length ? `<p class="mute">Pilih margin:</p><div class="sizes">${a.options.map((o) => `<button data-price="${o.price}" aria-pressed="${o.price === l.price}" ${locked ? 'disabled' : ''}>${o.targetMargin}%</button>`).join('')}</div>` : ''}
+    ${many ? `<button class="next" data-step="1" aria-label="Seterusnya: ${esc(next.name)}">${pic(next)}</button>` : ''}</div></div>`;
+}
+
 function list() {
-  main.innerHTML = `<section><h2>Tambah barang</h2><form id="add" class="grid">
+  const shown = state.items.find((i) => i.id === heroId) || state.items[0];
+  main.innerHTML = `${hero(shown, false)}<section><h2>Tambah barang</h2><form id="add" class="grid">
     <label class="wide">Nama barang<input name="name" required maxlength="200" placeholder="Contoh: stainless steel lunch box"></label>
     <label>Nak jual di<select name="target"><option value="shopee">Shopee</option><option value="ebay">eBay</option></select></label>
     <label>Harga Shopee (RM)<input name="shopeePrice" type="number" step="0.01" min="0" inputmode="decimal"></label>
     <label class="wide">Link Shopee<input name="shopeeUrl" type="url" placeholder="https://shopee.com.my/..."></label>
+    <label class="wide">Pautan gambar (pilihan)<input name="image" type="url" placeholder="https://..."></label>
     <div class="actions wide"><button class="primary">Tambah dan cari di eBay</button></div></form></section>
     <h2>Barang</h2>${state.items.map(row).join('') || '<p class="mute">Belum ada barang. Tambah satu di atas untuk mula banding harga.</p>'}`;
   $('#add').onsubmit = (e) => {
     e.preventDefault();
     run(async () => {
-      const it = await api('POST', '/items', Object.fromEntries(new FormData(e.target)));
+      const { image, ...body } = Object.fromEntries(new FormData(e.target));
+      const it = await api('POST', '/items', { ...body, listing: { images: [image] } });
       openId = it.id;
       try { await api('POST', `/items/${it.id}/search`, {}); } finally { await refresh(); }
     }, e.submitter);
@@ -80,7 +103,7 @@ function verdict(a) {
 function detail(it) {
   const a = it.analysis; const l = it.listing; const done = ['published', 'publishing'].includes(it.status);
   const opts = a.options?.length ? `<div class="prices"><button type="button" class="best" data-price="${a.recommended.price}">Cadangan<b>${money(a.recommended.price, a.currency)}</b><small>margin ${a.recommended.marginPct}% · untung ${money(a.recommended.profitRm)}</small></button>${a.options.map((o) => `<button type="button" data-price="${o.price}">Margin ${o.targetMargin}%<b>${money(o.price, a.currency)}</b><small>untung ${money(o.profitRm)}</small></button>`).join('')}</div>` : '';
-  main.innerHTML = `<p><button data-back>← Semua barang</button></p><h2>${esc(it.name)}</h2><p>${STATUS[it.status]}${it.listingUrl ? ` · <a href="${esc(it.listingUrl)}" target="_blank" rel="noopener noreferrer">Buka listing</a>` : ''}</p>
+  main.innerHTML = `${hero(it, true)}
   ${it.error ? `<p class="note">${esc(it.error)}</p>` : ''}
   <section><h3>Harga eBay sekarang</h3>${it.ebaySource === 'demo' ? '<p class="note">Data contoh, bukan harga sebenar.</p>' : ''}
     ${it.ebayResults.length ? `<table><thead><tr><th>Listing</th><th>Harga + pos</th></tr></thead><tbody>${it.ebayResults.slice(0, 8).map((r) => `<tr><td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>` : esc(r.title)}</td><td>${money(r.totalUsd, 'USD')}<br><small>${money(r.totalUsd * state.settings.usdMyr)}</small></td></tr>`).join('')}</tbody></table><p>Harga tengah: <strong>${money(a.ebayMedianUsd, 'USD')}</strong> <span class="mute">daripada ${it.ebayResults.length} listing. Ini harga diminta, bukan harga terjual.</span></p>` : '<p class="mute">Tiada hasil lagi.</p>'}
@@ -166,7 +189,14 @@ document.addEventListener('click', (e) => {
   const d = b.dataset; const it = state?.items.find((i) => i.id === (d.approve || d.reject || d.del));
   if (d.tab) { tab = d.tab; openId = null; run(refresh); }
   else if (d.open) { openId = d.open; render(); scrollTo(0, 0); }
-  else if ('back' in d) { openId = null; render(); }
+  else if ('back' in d) { heroId = openId; openId = null; render(); }
+  else if ('add' in d) $('#add [name=name]').focus();
+  else if (d.step) {
+    const n = state.items.length; const at = Math.max(0, state.items.findIndex((i) => i.id === (openId || heroId)));
+    const id = state.items[(at + Number(d.step) + n) % n].id;
+    if (openId) openId = id; else heroId = id;
+    render();
+  }
   else if (d.price) { $('[name="l.price"]').value = d.price; run(async () => { await saveForm(openId); await refresh(); toast('Harga dipilih dan disimpan.'); }); }
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Kadar dikemas kini.'); }, b);
   else if (d.connect) { const w = open('', '_blank'); if (w) w.opener = null; run(async () => { try { const { url } = await api('GET', `/connect/${d.connect}`); if (w) w.location = url; else location = url; } catch (x) { w?.close(); throw x; } }, b); }
@@ -178,6 +208,9 @@ document.addEventListener('click', (e) => {
     toast(r.status === 'published' ? 'Dah naik di platform.' : r.status === 'simulated' ? 'Simulasi berjaya. Tiada apa dipublish.' : `Gagal: ${r.error}`);
   });
 });
+
+// Gambar yang tak dapat dibuka diganti dengan kotak.
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.outerHTML = BOX; }, true);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 run(refresh);

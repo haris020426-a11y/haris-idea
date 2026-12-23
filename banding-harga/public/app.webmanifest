@@ -1,2 +1,2 @@
-{ "name": "Banding Harga eBay & Shopee", "short_name": "Banding Harga", "lang": "ms", "start_url": "/", "display": "standalone", "background_color": "#12372a", "theme_color": "#12372a",
+{ "name": "Banding Harga eBay & Shopee", "short_name": "Banding Harga", "lang": "ms", "start_url": "/", "display": "standalone", "background_color": "#697278", "theme_color": "#697278",
   "icons": [ { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" } ] }
