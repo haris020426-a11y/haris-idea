@@ -11,6 +11,23 @@ Nak jadikan app di PC: dalam Chrome atau Edge, tekan ikon pasang di bar alamat.
 3. Pilih harga, lengkapkan listing, tekan **Submit for approval**.
 4. **Approvals**: semak, kemudian luluskan. Tanpa langkah ni, tiada apa dipublish. Kalau listing diubah, kau kena luluskan semula.
 
+## Jejak stok dan duit
+Tekan **+ Record** di Dashboard, kemudian pilih:
+
+| Pilihan | Bila guna | Stok | Duit |
+|---|---|---|---|
+| Sale | Barang terjual | Keluar | Masuk, selepas payout diterima |
+| Stock bought | Beli stok | Masuk | Keluar |
+| Expense | Pos, kotak, iklan | – | Keluar |
+| Other income | Duit masuk selain jualan | – | Masuk |
+| Stock adjustment | Barang rosak, hilang atau salah kira | Tambah/tolak | – |
+
+- Mula dengan stok yang kau ada sekarang: guna **Stock bought** dan isi jumlah yang kau bayar dulu. Tarikhkan ikut masa beli supaya duit keluar bulan ni tak lari.
+- Bila duit jualan masuk bank, buka **Money** dan tekan **Mark received**. Sebelum tu ia duduk dalam Upcoming payouts dan belum dikira sebagai Money in.
+- **Net cash** ialah duit masuk tolak duit keluar, bukan untung. Beli stok banyak akan buat ia negatif walaupun jualan elok.
+- Rekod diisi sendiri. App belum tarik order dari Shopee, eBay atau payment gateway.
+- **Export for Excel** simpan semua rekod sebagai CSV. Buat selalu sebagai salinan, sebab data hanya ada dalam PC ni.
+
 ## Kiraan
 - Margin = untung bersih ÷ harga jual (bukan ÷ modal).
 - Harga jual = (kos + yuran tetap) ÷ (1 − yuran % − margin %).

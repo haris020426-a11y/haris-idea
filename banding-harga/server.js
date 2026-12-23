@@ -8,11 +8,12 @@ import { analyse } from './lib/pricing.js';
 import { createEbay, demoSearch } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
 import { requestJson } from './lib/http.js';
+import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, toCsv, validAt } from './lib/ledger.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', marginMin: 'Minimum margin', marginMax: 'Maximum margin' };
+const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 class UserError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
@@ -35,7 +36,7 @@ const link = (v, name) => {
 
 export const listingHash = (item, live) => crypto.createHash('sha256').update(JSON.stringify([item.id, item.target, live, item.listing])).digest('hex');
 
-export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), ebay, shopee } = {}) {
+export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.join(ROOT, 'data'), ebay, shopee } = {}) {
   const store = openStore(dataDir);
   const { db, save } = store;
   ebay ??= createEbay(env, store);
@@ -45,7 +46,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const sessions = new Map();
   let fails = [];
 
-  const view = (it) => ({ ...it, analysis: analyse(it, db.settings), hash: listingHash(it, live) });
+  const view = (it) => ({ ...it, analysis: analyse(it, db.settings), hash: listingHash(it, live), stock: stockOf(db.ledger, it.id) });
   const find = (id) => db.items.find((i) => i.id === id) || (() => { throw new UserError('Product not found.', 404); })();
 
   function applyInput(it, b) {
@@ -85,6 +86,51 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (live && it.ebaySource === 'demo') throw new UserError('This product\'s eBay prices are sample data. Search again for real prices first.');
   }
 
+  function newItem(b) {
+    const it = { id: 'BH' + crypto.randomBytes(6).toString('hex').toUpperCase(), createdAt: new Date().toISOString(), status: 'draft', ebayResults: [], ebaySource: null,
+      shopeeUrl: '', shopeePrice: null, costRm: null, shippingRm: null, otherRm: null,
+      listing: { title: '', description: '', price: null, stock: 1, weightKg: null, brand: '', categoryId: '', images: [] } };
+    applyInput(it, { target: 'shopee', ...b });
+    it.listing.title ||= it.name.slice(0, it.target === 'ebay' ? 80 : 120);
+    return it;
+  }
+
+  function addEntry(b) {
+    const now = nowLocal();
+    const type = b.type;
+    if (!ENTRY_TYPES.includes(type)) throw new UserError('Choose what to record.');
+    const at = str(b.at, 16) || now;
+    if (!validAt(at)) throw new UserError('Date is not valid.');
+    if (at > now) throw new UserError('Date can\'t be in the future.');
+    const e = { id: 'TX' + crypto.randomBytes(6).toString('hex').toUpperCase(), type, at, note: str(b.note, 300) };
+    let created = null;
+    if (['sale', 'purchase', 'adjust'].includes(type)) {
+      if (type === 'purchase' && !b.itemId && str(b.newName, 200)) created = newItem({ name: b.newName });
+      if (!created && !b.itemId) throw new UserError('Choose a product.');
+      const it = created || find(b.itemId);
+      e.itemId = it.id; e.itemName = it.name;
+      e.qty = num(b.qty, 'Quantity', { min: type === 'adjust' ? -99999 : 1, max: 99999 });
+      if (!Number.isInteger(e.qty) || e.qty === 0) throw new UserError('Quantity must be a whole number and not 0.');
+      const left = stockOf(db.ledger, it.id).onHand;
+      const change = type === 'sale' ? -e.qty : e.qty;
+      if (left + change < 0) throw new UserError(`Only ${left} in stock for ${it.name}. Record the stock you bought first.`);
+    }
+    if (type !== 'adjust') {
+      e.amountRm = num(b.amountRm, 'Amount');
+      if (!(e.amountRm > 0)) throw new UserError('Enter an amount above RM0.');
+    }
+    if (type === 'sale') {
+      if (!['shopee', 'ebay', 'other'].includes(b.channel)) throw new UserError('Choose where it was sold.');
+      e.channel = b.channel;
+      e.feeRm = num(b.feeRm, 'Fees') ?? 0;
+      if (e.feeRm > e.amountRm) throw new UserError('Fees can\'t be higher than the sale amount.');
+      e.receivedAt = b.received ? at : null;
+    }
+    if (created) db.items.unshift(created);
+    db.ledger.push(e); save();
+    return e;
+  }
+
   async function readBody(req) {
     let size = 0; const parts = [];
     for await (const c of req) { size += c.length; if (size > 200000) throw new UserError('Request is too large.', 413); parts.push(c); }
@@ -118,6 +164,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
 
     if (p === '/api/state' && m === 'GET') {
       return {
+        report: report(db.ledger, ['week', 'month', 'year'].includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'today', nowLocal()),
+        ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
         items: db.items.map(view), settings: db.settings, live, hasPassword: Boolean(password),
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
@@ -125,7 +173,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     }
     if (p === '/api/settings' && m === 'POST') {
       const next = { ...db.settings };
-      for (const k of ['usdMyr', 'ebayFeePct', 'ebayFxPct', 'ebayFixedUsd', 'shopeeFeePct', 'shopeeFixedRm', 'marginMin', 'marginMax']) {
+      for (const k of ['usdMyr', 'ebayFeePct', 'ebayFxPct', 'ebayFixedUsd', 'shopeeFeePct', 'shopeeFixedRm', 'marginMin', 'marginMax', 'lowStock']) {
         if (k in b) { const v = num(b[k], LABELS[k], { max: 100 }); if (v === null) throw new UserError('Fill in every setting.'); next[k] = v; }
       }
       if (!(next.usdMyr > 0)) throw new UserError('The USD rate must be above 0.');
@@ -151,13 +199,27 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       return { ok: true };
     }
     if (p === '/api/items' && m === 'POST') {
-      const it = { id: 'BH' + crypto.randomBytes(6).toString('hex').toUpperCase(), createdAt: new Date().toISOString(), status: 'draft', ebayResults: [], ebaySource: null,
-        shopeeUrl: '', shopeePrice: null, costRm: null, shippingRm: null, otherRm: null,
-        listing: { title: '', description: '', price: null, stock: 1, weightKg: null, brand: '', categoryId: '', images: [] } };
-      applyInput(it, { target: 'shopee', ...b });
-      it.listing.title ||= it.name.slice(0, it.target === 'ebay' ? 80 : 120);
+      const it = newItem(b);
       db.items.unshift(it); save();
       return view(it);
+    }
+
+    if (p === '/api/ledger' && m === 'POST') return addEntry(b);
+    const tx = /^\/api\/ledger\/(TX[0-9A-F]{12})(\/received)?$/.exec(p);
+    if (tx) {
+      const e = db.ledger.find((x) => x.id === tx[1]);
+      if (!e) throw new UserError('Record not found.', 404);
+      if (tx[2] && m === 'POST') {
+        if (e.type !== 'sale' || e.receivedAt) throw new UserError('This payout is already received.', 409);
+        e.receivedAt = nowLocal(); save();
+        return e;
+      }
+      if (!tx[2] && m === 'DELETE') {
+        const rest = db.ledger.filter((x) => x !== e);
+        if (e.itemId && stockOf(rest, e.itemId).onHand < 0) throw new UserError('Deleting this would make stock negative. Delete the sales recorded after it first.', 409);
+        db.ledger = rest; save();
+        return { ok: true };
+      }
     }
 
     const r = /^\/api\/items\/(BH[0-9A-F]{12})(?:\/(search|submit|reject|approve))?$/.exec(p);
@@ -166,7 +228,10 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     const action = r[2];
     if (it.status === 'publishing') throw new UserError('This product is being published.', 409);
 
-    if (!action && m === 'DELETE') { db.items.splice(db.items.indexOf(it), 1); save(); return { ok: true }; }
+    if (!action && m === 'DELETE') {
+      if (db.ledger.some((e) => e.itemId === it.id)) throw new UserError('This product has stock records, so it can\'t be deleted. Delete those records first.', 409);
+      db.items.splice(db.items.indexOf(it), 1); save(); return { ok: true };
+    }
     if (it.status === 'published') throw new UserError('This product is already published. Edit it on the platform.', 409);
 
     if (!action && m === 'PATCH') {
@@ -214,6 +279,11 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       const url = new URL(req.url, 'http://x');
       const hostname = (req.headers.host || '').replace(/:\d+$/, '');
       if (!password && !LOCAL.has(hostname)) return json(403, { error: 'Set APP_PASSWORD in .env to open the app from outside this PC.' });
+      if (url.pathname === '/api/export.csv' && req.method === 'GET') {
+        if (!loggedIn(req)) return json(401, { error: 'Log in first.' });
+        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="price-compare-${nowLocal().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store' });
+        return res.end(toCsv(db.ledger));
+      }
       if (url.pathname.startsWith('/api/')) return json(200, await api(req, res, url));
       const file = path.join(PUBLIC, url.pathname === '/' ? 'index.html' : path.normalize(decodeURIComponent(url.pathname)));
       if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Not found'); }

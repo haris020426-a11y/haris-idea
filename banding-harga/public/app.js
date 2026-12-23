@@ -1,8 +1,11 @@
+import { createTrack } from './track.js';
+
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
 const dialog = $('#dialog');
 let state = null;
-let tab = 'barang';
+let tab = 'papan';
+let period = 'today';
 let openId = null;
 let heroId = null;
 
@@ -20,12 +23,12 @@ async function api(method, path, body) {
   return d;
 }
 let timer;
-function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(timer); timer = setTimeout(() => { t.hidden = true; }, 6000); }
+function toast(m) { const t = $('#toast'); if (t.matches(':popover-open')) t.hidePopover(); t.textContent = m; t.showPopover(); clearTimeout(timer); timer = setTimeout(() => t.hidePopover(), 6000); }
 async function run(fn, btn) {
   if (btn) btn.disabled = true;
   try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; }
 }
-async function refresh() { state = await api('GET', '/state'); render(); }
+async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
 
 function login() {
   $('#nav').hidden = true; $('#mode').hidden = true; $('#badge').hidden = true;
@@ -36,18 +39,18 @@ function login() {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   $('#nav').hidden = false;
-  $('#nav').innerHTML = [['barang', 'Products'], ['lulus', `Approvals${pending ? ` (${pending})` : ''}`], ['tetapan', 'Settings']].map(([k, l]) => `<button data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
+  $('#nav').innerHTML = [['papan', 'Dashboard'], ['stok', 'Stock'], ['duit', 'Money'], ['barang', 'Products'], ['lulus', `Approvals${pending ? ` (${pending})` : ''}`], ['tetapan', 'Settings']].map(([k, l]) => `<button data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = false; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.ebay.hasKeys ? '' : ' eBay prices are sample data until you add an API key.');
   const it = state.items.find((i) => i.id === openId);
-  if (tab === 'barang') it ? detail(it) : list(); else if (tab === 'lulus') approvals(); else settings();
+  if (track.views[tab]) track.views[tab](); else if (tab === 'barang') it ? detail(it) : list(); else if (tab === 'lulus') approvals(); else settings();
 }
 
 function row(it) {
   const a = it.analysis; const p = a.chosen || a.recommended; const price = a.chosen ? it.listing.price : a.recommended?.price;
-  return `<button class="row" data-open="${it.id}"><span><strong>${esc(it.name)}</strong><small>Sell on ${PLATFORM[it.target]} · <span class="${it.status === 'failed' ? 'bad' : ''}">${STATUS[it.status]}</span></small></span><span>${p ? `<strong>${money(price, a.currency)}</strong><small>margin ${p.marginPct}%</small>` : '<small>No price yet</small>'}</span></button>`;
+  return `<button class="row" data-open="${it.id}"><span><strong>${esc(it.name)}</strong><small>Sell on ${PLATFORM[it.target]} · <span class="${it.status === 'failed' ? 'bad' : ''}">${STATUS[it.status]}</span>${it.stock.moves ? ` · ${it.stock.onHand} in stock` : ''}</small></span><span>${p ? `<strong>${money(price, a.currency)}</strong><small>margin ${p.marginPct}%</small>` : '<small>No price yet</small>'}</span></button>`;
 }
 
 const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No image yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#f5700c"/></svg>';
@@ -166,7 +169,7 @@ function settings() {
   const conn = (k) => { const c = state[k]; return `<h3>${PLATFORM[k]}</h3><p>${c.connected ? '<span class="good">Account connected.</span>' : c.canConnect ? 'Keys found, account not connected yet.' : 'API keys are incomplete. Follow PANDUAN.md.'}</p>${c.canConnect ? `<div class="actions"><button data-connect="${k}">Open login for ${PLATFORM[k]}</button></div><form data-finish="${k}" class="actions"><label class="grow">Paste the full URL after logging in<input name="url" required autocomplete="off"></label><button class="end">Connect</button></form>` : ''}`; };
   main.innerHTML = `<h2>Settings</h2><form id="set"><section><h3>Margin and exchange rate</h3><div class="grid">
     ${field('Minimum margin (%)', 'marginMin', s.marginMin, NUM)}${field('Maximum margin (%)', 'marginMax', s.marginMax, NUM)}
-    ${field('US$1 = RM', 'usdMyr', s.usdMyr, NUM, s.usdMyrDate ? `Rate from ${esc(s.usdMyrDate)}` : 'Entered manually')}</div>
+    ${field('Low stock alert (units)', 'lowStock', s.lowStock, NUM, 'Warn me at or below this')}${field('US$1 = RM', 'usdMyr', s.usdMyr, NUM, s.usdMyrDate ? `Rate from ${esc(s.usdMyrDate)}` : 'Entered manually')}</div>
     <div class="actions"><button type="button" data-rate>Get latest rate</button></div></section>
     <section><h3>Platform fees</h3><p class="note">The default fees are estimates. Replace them with the actual fees on your account, because they directly change the profit shown.</p><div class="grid">
     ${field('eBay fee (%)', 'ebayFeePct', s.ebayFeePct, NUM)}${field('USD to RM conversion cost (%)', 'ebayFxPct', s.ebayFxPct, NUM)}${field('eBay fixed fee (US$)', 'ebayFixedUsd', s.ebayFixedUsd, NUM)}
@@ -184,11 +187,15 @@ function confirmBox(title, text, yes, fn) {
   dialog.showModal();
 }
 
+const track = createTrack({ $, esc, money, api, run, refresh, toast, confirmBox, getState: () => state });
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
+  if (track.click(b)) return;
   const d = b.dataset; const it = state?.items.find((i) => i.id === (d.approve || d.reject || d.del));
-  if (d.tab) { tab = d.tab; openId = null; run(refresh); }
-  else if (d.open) { openId = d.open; render(); scrollTo(0, 0); }
+  if (d.period) { period = d.period; run(refresh); }
+  else if (d.tab) { tab = d.tab; openId = null; run(refresh); }
+  else if (d.open) { tab = 'barang'; openId = d.open; render(); scrollTo(0, 0); }
   else if ('back' in d) { heroId = openId; openId = null; render(); }
   else if ('add' in d) $('#add [name=name]').focus();
   else if (d.step) {

@@ -6,7 +6,7 @@ export function openStore(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'db.json');
   const raw = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-  const db = { items: [], tokens: {}, ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
+  const db = { items: [], ledger: [], tokens: {}, ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
   const save = () => {
     const tmp = file + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(db, null, 2));

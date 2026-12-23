@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { nowLocal, report, stockOf, toCsv, validAt } from '../lib/ledger.js';
+import { createApp } from '../server.js';
+
+const L = [
+  { type: 'purchase', at: '2026-12-01T09:00', itemId: 'A', itemName: 'A', qty: 10, amountRm: 200 },
+  { type: 'purchase', at: '2026-12-10T09:00', itemId: 'A', itemName: 'A', qty: 10, amountRm: 300 },
+  { type: 'sale', at: '2026-12-23T10:00', itemId: 'A', itemName: 'A', qty: 2, amountRm: 100, feeRm: 15, channel: 'shopee', receivedAt: '2026-12-24T02:00' },
+  { type: 'sale', at: '2026-12-24T01:00', itemId: 'A', itemName: 'A', qty: 1, amountRm: 60, feeRm: 10, channel: 'ebay', receivedAt: null },
+  { type: 'expense', at: '2026-12-24T01:30', amountRm: 12.5 },
+  { type: 'adjust', at: '2026-12-24T01:40', itemId: 'A', itemName: 'A', qty: -1 },
+];
+
+test('stok: baki, purata kos dan nilai', () => {
+  assert.deepEqual(stockOf(L, 'A'), { onHand: 16, unitsIn: 20, unitsOut: 4, moves: 5, avgCostRm: 25, valueRm: 400 });
+});
+
+test('duit masuk dikira bila payout diterima, bukan bila dijual', () => {
+  const r = report(L, 'today', '2026-12-24T03:47');
+  assert.equal(r.current.moneyIn, 85);
+  assert.equal(r.current.moneyOut, 12.5);
+  assert.equal(r.current.net, 72.5);
+  assert.equal(r.current.orders, 1);
+  assert.equal(r.current.unitsOut, 2);
+  assert.equal(r.payouts.totalRm, 50);
+  assert.equal(r.buckets[2].moneyIn, 85);
+  assert.equal(r.previous.orders, 0, 'jualan semalam 10:00 belum berlaku pada 03:47');
+});
+
+test('jumlah carta sama dengan jumlah kad untuk setiap tempoh', () => {
+  for (const [p, n] of [['today', 24], ['week', 7], ['month', 31], ['year', 12]]) {
+    const r = report(L, p, '2026-12-24T03:47');
+    assert.equal(r.buckets.length, n);
+    for (const k of ['moneyIn', 'moneyOut', 'unitsIn', 'unitsOut']) assert.equal(r.buckets.reduce((s, b) => s + b[k], 0), r.current[k], `${p} ${k}`);
+  }
+});
+
+test('minggu bermula Isnin, dan banding bulan lepas tak bertindih', () => {
+  assert.equal(report([], 'week', '2026-12-27T10:00').buckets[0].at, '2026-12-21T00:00');
+  const feb = [{ type: 'expense', at: '2026-03-01T01:00', amountRm: 5 }];
+  assert.equal(report(feb, 'month', '2026-03-31T10:00').previous.moneyOut, 0);
+});
+
+test('waktu Malaysia dan tarikh palsu', () => {
+  assert.equal(nowLocal(new Date('2026-12-23T19:47:00Z')), '2026-12-24T03:47');
+  assert.ok(!validAt('2026-02-30T10:00') && !validAt('x') && validAt('2026-02-28T10:00'));
+});
+
+test('CSV selamat untuk Excel', () => {
+  const csv = toCsv([{ id: 'TX1', type: 'expense', at: '2026-12-24T01:00', amountRm: 5, note: '=cmd("x")' }]);
+  assert.ok(csv.includes(`"'=cmd(""x"")"`));
+  assert.ok(csv.includes('"-5"'));
+});
+
+test('API: stok tak boleh negatif, payout sekali, dan rekod dilindungi', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-'));
+  const app = createApp({ env: {}, dataDir });
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  t.after(() => { app.closeAllConnections(); app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  const call = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${app.address().port}/api${p}`, { method, headers: { 'Content-Type': 'application/json', 'X-App': 'banding-harga' }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const buy = await call('POST', '/ledger', { type: 'purchase', newName: 'Jacket', qty: 3, amountRm: 90 });
+  assert.equal(buy.status, 200);
+  const itemId = buy.body.itemId;
+  assert.equal((await call('POST', '/ledger', { type: 'sale', itemId, qty: 4, amountRm: 200, channel: 'shopee' })).status, 400);
+  const sale = await call('POST', '/ledger', { type: 'sale', itemId, qty: 2, amountRm: 120, feeRm: 18, channel: 'shopee' });
+  assert.equal((await call('DELETE', `/ledger/${buy.body.id}`)).status, 409);
+  assert.equal((await call('DELETE', `/items/${itemId}`)).status, 409);
+  assert.equal((await call('POST', `/ledger/${sale.body.id}/received`)).status, 200);
+  assert.equal((await call('POST', `/ledger/${sale.body.id}/received`)).status, 409);
+  assert.equal((await call('POST', '/ledger', { type: 'expense', amountRm: 5, at: '2099-01-01T00:00' })).status, 400);
+  const s = (await call('GET', '/state?period=year')).body;
+  assert.equal(s.items[0].stock.onHand, 1);
+  assert.equal(s.report.current.moneyIn, 102);
+  assert.equal(s.report.current.moneyOut, 90);
+});

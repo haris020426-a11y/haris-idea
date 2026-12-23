@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   shopeeFixedRm: 0,
   marginMin: 30,
   marginMax: 45,
+  lowStock: 3,
 };
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
