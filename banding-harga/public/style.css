@@ -1,8 +1,11 @@
 :root { color-scheme: dark; --ink:#fff; --mute:#e6e9eb; --panel:#3b4247d9; --field:#2c3236; --line:#ffffff38; --chip:#4c5459; --solid:#fff; --on:#23292d; --good:#a5f0c5; --bad:#ffc2b8; --warn:#ffdf9e; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
-body { margin:0; min-height:100vh; padding:clamp(.5rem,2.5vw,2rem); background:linear-gradient(135deg,#ff4d0a,#f57c0c 55%,#ffb20f) fixed; color:var(--ink); font:16px/1.5 Montserrat,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
-.frame { max-width:1240px; min-height:calc(100vh - clamp(1rem,5vw,4rem)); margin:auto; border-radius:26px; background:radial-gradient(ellipse 620px 480px at 56% 330px,#8d969c,#697278 70%,#626b71); box-shadow:0 24px 60px #5a1c0066; padding:clamp(1rem,2.5vw,1.8rem); }
+body { margin:0; min-height:100vh; padding:clamp(.5rem,2.5vw,2rem); background:#2b3036; color:var(--ink); font:16px/1.5 Montserrat,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
+/* Langit stardust: lapisan tetap, bintang di belakang bingkai dan samar di dalamnya */
+body::before { content:""; position:fixed; inset:0; z-index:-1; background:url(stardust.png) 0 0/600px,radial-gradient(ellipse 70vmax 45vmax at 12% 8%,#6c757d99,transparent 70%),radial-gradient(ellipse 60vmax 50vmax at 92% 88%,#7b848c80,transparent 70%),linear-gradient(135deg,#2b3036,#3d444b 50%,#24282d); }
+.frame { position:relative; isolation:isolate; max-width:1240px; min-height:calc(100vh - clamp(1rem,5vw,4rem)); margin:auto; border-radius:26px; background:radial-gradient(ellipse 620px 480px at 56% 330px,#8d969c,#697278 70%,#626b71); box-shadow:0 24px 60px #0008,0 0 0 1px #ffffff2e; padding:clamp(1rem,2.5vw,1.8rem); }
+.frame::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; background:url(stardust.png) 140px 90px/600px; opacity:.5; pointer-events:none; }
 header { display:flex; align-items:center; justify-content:space-between; gap:.8rem 1rem; flex-wrap:wrap; }
 h1 { font-size:1.05rem; margin:0; font-weight:700; } h1 span { background:var(--solid); color:var(--on); border-radius:5px; padding:.1rem .35rem; margin-right:.35rem; }
 h2 { font-size:1.35rem; font-weight:600; margin:0 0 .8rem; } h3 { font-size:1.02rem; font-weight:600; margin:0 0 .7rem; }
