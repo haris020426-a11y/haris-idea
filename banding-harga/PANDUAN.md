@@ -51,8 +51,11 @@ Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings
 3. Settings → **Log in to Shopee** → tampal alamat penuh selepas log masuk.
 
 ## Buka di phone
+- **Versi phone (paling senang)**: https://claude.ai/artifact/L4DEJuufmmHAhU16dt7Q6k, log masuk dengan akaun Claude yang sama. PC tak perlu hidup. Rekodnya berasingan daripada app PC. Harga diisi sendiri, dan listing disalin ke eBay, bukan dihantar automatik.
 - **WiFi sama**: isi `APP_PASSWORD`, tukar `HOST=0.0.0.0`, kemudian buka `http://<IP PC>:4321`. PC mesti hidup. Sambungan ni tak disulitkan, jadi guna WiFi rumah sahaja.
 - **Website dari mana-mana, dan pasang sebagai app di phone**: perlukan hosting Node.js dengan HTTPS dan storan kekal untuk folder `data`. Isi `APP_PASSWORD`, `HOST=0.0.0.0` dan key di tetapan hosting.
 
 ## Untuk developer
 `npm start` untuk jalankan, `npm test` untuk ujian. Data, key, token dan gambar disimpan dalam folder `data`, yang tak naik ke GitHub.
+
+Logik dikongsi dalam `lib/core.js`. Versi phone guna `phone/index.html` dan `phone/backend.js`, serta fail lain dari `public` dan `lib`.

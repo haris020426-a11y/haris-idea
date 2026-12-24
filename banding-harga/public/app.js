@@ -1,3 +1,4 @@
+import * as backend from './backend.js';
 import { createTrack } from './track.js';
 import { BOX, createProducts } from './product.js';
 
@@ -14,12 +15,10 @@ const money = (n, cur) => (n === null || n === undefined ? '–' : (cur === 'USD
 const PLATFORM = { ebay: 'eBay', shopee: 'Shopee' };
 
 async function api(method, path, body) {
-  let r;
-  try { r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-App': 'banding-harga' }, body: body instanceof Blob ? body : body && JSON.stringify(body) }); } catch { throw new Error('The app isn\'t running. Double-click mula.bat to start it.'); }
-  const d = await r.json();
-  if (r.status === 401 && path !== '/login') { login(); throw new Error('Log in first.'); }
-  if (!r.ok) throw new Error(d.error);
-  return d;
+  try { return await backend.call(method, path, body); } catch (e) {
+    if (e.status === 401 && path !== '/login') { login(); throw new Error('Log in first.'); }
+    throw e;
+  }
 }
 let timer;
 function toast(m) { const t = $('#toast'); if (t.matches(':popover-open')) t.hidePopover(); t.textContent = m; t.showPopover(); clearTimeout(timer); timer = setTimeout(() => t.hidePopover(), 6000); }
@@ -38,11 +37,12 @@ function login() {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   $('#nav').hidden = false;
-  $('#nav').innerHTML = [['barang', 'Price check'], ['papan', 'Dashboard'], ['lulus', `Approvals${pending ? ` (${pending})` : ''}`], ['stok', 'Stock'], ['duit', 'Money'], ['tetapan', 'Settings']].map(([k, l]) => `<button data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
+  $('#nav').innerHTML = [['barang', 'Price check'], ['papan', 'Dashboard'], ['lulus', `Approvals${pending ? ` (${pending})` : ''}`], ['stok', 'Stock'], ['duit', 'Money'], ['tetapan', 'Settings']].filter(([k]) => !backend.phone || k !== 'lulus').map(([k, l]) => `<button data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   const mode = $('#mode');
   mode.hidden = false;
-  $('#badge').hidden = false; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
-  mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
+  $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
+  if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
+  else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
   (track.views[tab] || products.views[tab] || settings)();
 }
 
@@ -71,18 +71,18 @@ function ebaySetup() {
 
 function settings() {
   const s = state.settings; const sh = state.shopee;
-  main.innerHTML = `<h2>Settings</h2>${ebaySetup()}
-    <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>
+  main.innerHTML = `<h2>Settings</h2>${backend.phone ? '' : `${ebaySetup()}
+    <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>`}
     <form id="set"><section><h3>Margin and exchange rate</h3><div class="grid">
     ${field('Minimum margin (%)', 'marginMin', s.marginMin, NUM)}${field('Maximum margin (%)', 'marginMax', s.marginMax, NUM)}
     ${field('Low stock alert (units)', 'lowStock', s.lowStock, NUM, 'Warn me at or below this')}${field('US$1 = RM', 'usdMyr', s.usdMyr, NUM, s.usdMyrDate ? `Rate from ${esc(s.usdMyrDate)}` : 'Entered manually')}</div>
-    <div class="actions"><button type="button" data-rate>Get latest rate</button></div></section>
+    ${backend.phone ? '' : '<div class="actions"><button type="button" data-rate>Get latest rate</button></div>'}</section>
     <section><h3>Platform fees</h3><p class="note">The default fees are estimates. Replace them with the actual fees on your account, because they directly change the profit shown.</p><div class="grid">
     ${field('eBay fee (%)', 'ebayFeePct', s.ebayFeePct, NUM)}${field('USD to RM conversion cost (%)', 'ebayFxPct', s.ebayFxPct, NUM)}${field('eBay fixed fee (US$)', 'ebayFixedUsd', s.ebayFixedUsd, NUM)}
     ${field('Shopee fee (%)', 'shopeeFeePct', s.shopeeFeePct, NUM)}${field('Shopee fixed fee (RM)', 'shopeeFixedRm', s.shopeeFixedRm, NUM)}</div></section>
     <section><h3>Text added to every listing</h3><label>For example handling time or how to contact you<textarea name="listingNote" maxlength="1500">${esc(s.listingNote)}</textarea></label></section>
     <div class="actions"><button class="primary">Save settings</button></div></form>
-    <section class="after"><h3>Shopee seller account</h3><p>${sh.connected ? '<span class="good">Connected.</span>' : sh.canConnect ? 'Keys found, account not connected yet.' : 'Only needed if you also publish to Shopee. Follow PANDUAN.md to add the keys.'}</p>${sh.canConnect ? finish('shopee') : ''}</section>`;
+    ${backend.phone ? '' : `<section class="after"><h3>Shopee seller account</h3><p>${sh.connected ? '<span class="good">Connected.</span>' : sh.canConnect ? 'Keys found, account not connected yet.' : 'Only needed if you also publish to Shopee. Follow PANDUAN.md to add the keys.'}</p>${sh.canConnect ? finish('shopee') : ''}</section>`}`;
   const send = (f, fn) => { f.onsubmit = (e) => { e.preventDefault(); run(() => fn(Object.fromEntries(new FormData(f))), e.submitter); }; };
   const saved = async (path, body, msg) => { await api('POST', path, body); await refresh(); toast(msg); };
   send($('#set'), (v) => saved('/settings', v, 'Settings saved.'));
@@ -109,6 +109,7 @@ document.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.period) { period = d.period; run(refresh); }
   else if (d.tab) { tab = d.tab; products.close(); run(refresh); scrollTo(0, 0); }
+  else if ('export' in d) run(backend.exportCsv, b);
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Rate updated.'); }, b);
   else if ('setup' in d) run(async () => { setup = await api('GET', '/ebay/setup'); render(); }, b);
   else if (d.forget) confirmBox('Remove these keys?', d.forget === 'ebay' ? 'eBay will be disconnected and live publishing turned off.' : 'Automatic Shopee search will stop.', 'Remove keys', async () => { await api('DELETE', `/keys/${d.forget}`); setup = null; });
@@ -120,5 +121,16 @@ document.addEventListener('click', (e) => {
 // Gambar yang tak dapat dibuka diganti dengan kotak.
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.outerHTML = BOX; }, true);
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-run(refresh);
+if (!backend.phone && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// Peranti lain ubah data: lukis semula, kecuali kau tengah menaip atau ada tetingkap terbuka.
+const changed = (msg) => { if (msg) toast(msg); else if (!dialog.open && !document.activeElement?.matches('input, textarea, select')) run(refresh); };
+const boot = (was) => run(async () => {
+  if (was?.tab) { tab = was.tab; period = was.period; products.show(was.open); }
+  try { await backend.start(changed); } catch (e) { main.textContent = e.message; return; }
+  await refresh();
+  if (was?.q && $('#q')) $('#q').value = was.q;
+});
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ tab, period, open: products.opened(), q: $('#q')?.value || '' }));
+if (hot?.ready) hot.ready(boot); else boot(hot?.data);

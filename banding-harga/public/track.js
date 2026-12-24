@@ -137,7 +137,7 @@ export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBo
   function moneyView() {
     const s = getState(); const p = s.report.payouts;
     const list = s.ledger.filter((e) => e.type !== 'adjust' && (filter === 'all' || (filter === 'in' ? ['sale', 'income'] : ['purchase', 'expense']).includes(e.type)));
-    main.innerHTML = `<div class="bar top"><h2>Money</h2><button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button><a class="btn" href="/api/export.csv" download>Export for Excel</a></div>
+    main.innerHTML = `<div class="bar top"><h2>Money</h2><button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button>${s.phone ? '<button data-export>Export for Excel</button>' : '<a class="btn" href="/api/export.csv" download>Export for Excel</a>'}</div>
     <section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
     <section><div class="bar"><h3>Transactions</h3><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['in', 'In'], ['out', 'Out']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${l}</button>`).join('')}</div></div>${entryRows(list)}${older(s)}</section>`;
   }
