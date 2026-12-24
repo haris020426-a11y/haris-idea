@@ -3,10 +3,10 @@ import { requestJson } from './http.js';
 
 export const sign = (key, ...parts) => crypto.createHmac('sha256', key).update(parts.join('')).digest('hex');
 
-export function createShopee(env, store) {
-  const host = env.SHOPEE_HOST || 'https://partner.shopeemobile.com';
-  const partnerId = Number(env.SHOPEE_PARTNER_ID);
-  const key = env.SHOPEE_PARTNER_KEY;
+export function createShopee(cfg, store) {
+  const host = cfg('SHOPEE_HOST') || 'https://partner.shopeemobile.com';
+  const partnerId = Number(cfg('SHOPEE_PARTNER_ID'));
+  const key = cfg('SHOPEE_PARTNER_KEY');
   const hasKeys = Boolean(partnerId && key);
   const now = () => Math.floor(Date.now() / 1000);
 
@@ -39,11 +39,13 @@ export function createShopee(env, store) {
   }
 
   async function uploadImage(src) {
+    const own = store.readImage(src);
+    if (store.isImage(src) && !own) throw new Error('One of your photos is missing. Remove it and upload it again.');
     let res;
-    try { res = await fetch(src, { signal: AbortSignal.timeout(30000) }); } catch { throw new Error(`Couldn't open image: ${src}`); }
-    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error(`This link is not an image: ${src}`);
+    if (!own) { try { res = await fetch(src, { signal: AbortSignal.timeout(30000) }); } catch { throw new Error(`Couldn't open image: ${src}`); } }
+    if (!own && (!res.ok || !res.headers.get('content-type')?.startsWith('image/'))) throw new Error(`This link is not an image: ${src}`);
     const form = new FormData();
-    form.append('image', await res.blob(), 'gambar.jpg');
+    form.append('image', own ? new Blob([own.data], { type: own.type }) : await res.blob(), own?.name || 'gambar.jpg');
     const r = await call('Shopee image upload', publicUrl('/api/v2/media_space/upload_image'), { method: 'POST', body: form });
     const id = r.response?.image_info?.image_id;
     if (!id) throw new Error('Shopee didn\'t return an image ID.');
@@ -52,9 +54,9 @@ export function createShopee(env, store) {
 
   return {
     hasKeys,
-    canConnect: hasKeys && Boolean(env.SHOPEE_REDIRECT_URL),
+    canConnect: hasKeys && Boolean(cfg('SHOPEE_REDIRECT_URL')),
     get connected() { return Boolean(store.db.tokens.shopee); },
-    connectUrl: () => publicUrl('/api/v2/shop/auth_partner', { redirect: env.SHOPEE_REDIRECT_URL }),
+    connectUrl: () => publicUrl('/api/v2/shop/auth_partner', { redirect: cfg('SHOPEE_REDIRECT_URL') }),
 
     async finishConnect(params) {
       const code = params.get('code');

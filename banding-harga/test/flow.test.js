@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { cutTitle, makeDescription, nameFromLink, popularWords, toHtml } from '../lib/listing.js';
+import { createEbay } from '../lib/ebay.js';
+import { openStore } from '../lib/store.js';
+import { createApp } from '../server.js';
+
+const H = { 'Content-Type': 'application/json', 'X-App': 'banding-harga' };
+const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+async function start(t, opts = {}) {
+  const app = createApp({ env: {}, dataDir: tmp(t), ...opts });
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  t.after(() => { app.closeAllConnections(); app.close(); });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  return async (method, p, body, headers = H) => {
+    const r = await fetch(base + p, { method, headers, body: Buffer.isBuffer(body) ? body : body && JSON.stringify(body) });
+    return { status: r.status, type: r.headers.get('content-type'), body: await r.json().catch(() => null) };
+  };
+}
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]);
+
+test('nama daripada pautan Shopee, tajuk dan perkataan popular', () => {
+  assert.equal(nameFromLink('https://shopee.com.my/Botol-Air-Panas-1L-i.123.456?x=1'), 'Botol Air Panas 1L');
+  assert.equal(nameFromLink('https://shopee.com.my/product/1/2'), '');
+  assert.equal(cutTitle('satu dua tiga empat', 10), 'satu dua');
+  assert.deepEqual(popularWords(['New Steel Lunch Box Leakproof', 'Leakproof Bento 500', 'Bento lunch'], 'Lunch Box'), ['Leakproof', 'Bento']);
+});
+
+test('penerangan guna fakta yang diisi sahaja, dan HTML selamat', () => {
+  const it = { name: 'Lunch box', listing: { title: 'Lunch box', aspects: { Color: 'Blue', Size: '' } }, facts: { features: ['Leakproof <b>lid</b>'], box: [] } };
+  const d = makeDescription(it, '');
+  assert.equal(d, 'Lunch box\n\nFeatures\n• Leakproof <b>lid</b>\n\nDetails\n• Color: Blue');
+  const h = toHtml(d);
+  assert.match(h, /<p><b>Features<\/b><\/p><ul><li>Leakproof &#60;b&#62;lid/);
+  assert.doesNotMatch(h, /<b>lid/);
+});
+
+test('aliran: semak, pilih harga, teruskan, listing siap, luluskan', async (t) => {
+  const call = await start(t);
+  let r = await call('POST', '/api/items', { name: 'https://shopee.com.my/Steel-Lunch-Box-i.1.2', target: 'ebay' });
+  assert.equal(r.body.name, 'Steel Lunch Box');
+  const u = `/api/items/${r.body.id}`;
+  assert.equal(r.body.advice.level, 'wait');
+  r = await call('POST', u + '/offers', { on: 'shopee', price: 20, url: 'https://shopee.com.my/Steel-Lunch-Box-i.1.2' });
+  assert.equal(r.body.shopeePrice, 20);
+  await call('POST', u + '/search', {});
+  r = await call('GET', '/api/state');
+  assert.equal(r.body.items[0].ebaySource, 'demo');
+  assert.equal(r.body.items[0].advice.level, 'wait', 'data contoh bukan asas keputusan');
+  for (const price of [30, 32, 34]) r = await call('POST', u + '/offers', { on: 'ebay', price, shipping: 0 });
+  assert.equal(r.body.ebaySource, 'manual'); assert.equal(r.body.ebayResults.length, 3);
+  assert.equal(r.body.advice.level, 'go');
+  r = await call('POST', u + '/skip'); assert.equal(r.body.decision, 'skipped');
+  r = await call('POST', u + '/proceed');
+  assert.equal(r.body.status, 'draft', 'teruskan tak bermaksud publish');
+  assert.equal(r.body.listing.price, r.body.analysis.recommended.price);
+  r = await call('PATCH', u, { facts: { features: 'Leakproof\n' }, listing: { aspects: { Material: 'Steel' } } });
+  assert.match(r.body.listing.description, /• Leakproof\n\nDetails\n• Material: Steel/);
+  r = await call('PATCH', u, { listing: { description: 'Tulisan aku' } });
+  r = await call('PATCH', u, { facts: { features: 'Lain' } });
+  assert.equal(r.body.listing.description, 'Tulisan aku', 'tulisan sendiri tak ditimpa');
+  assert.deepEqual(r.body.missing, []);
+  r = await call('POST', u + '/submit');
+  r = await call('POST', u + '/approve', { hash: r.body.hash });
+  assert.equal(r.body.status, 'simulated');
+});
+
+test('gambar: jenis disemak, disimpan dan dibuang bersama produk', async (t) => {
+  const call = await start(t);
+  assert.equal((await call('POST', '/api/images', Buffer.from('<svg onload=alert(1)>'.repeat(3)), H)).status, 400);
+  const { url } = (await call('POST', '/api/images', JPG)).body;
+  assert.equal((await call('GET', url)).type, 'image/jpeg');
+  const it = (await call('POST', '/api/items', { name: 'x', listing: { images: [url] } })).body;
+  assert.deepEqual(it.listing.images, [url]);
+  assert.equal((await call('PATCH', `/api/items/${it.id}`, { listing: { images: ['/api/images/../db.json'] } })).status, 400);
+  await call('DELETE', `/api/items/${it.id}`);
+  assert.equal((await call('GET', url)).status, 404);
+});
+
+test('key tak pernah dihantar balik, dan live perlukan akaun', async (t) => {
+  const call = await start(t);
+  await call('POST', '/api/keys/ebay', { EBAY_CLIENT_ID: 'id-ujian', EBAY_CLIENT_SECRET: 'rahsia-ujian' });
+  const s = await call('GET', '/api/state');
+  assert.equal(s.body.ebay.hasKeys, true); assert.equal(s.body.ebay.canConnect, false);
+  assert.doesNotMatch(JSON.stringify(s.body), /rahsia-ujian|id-ujian/);
+  assert.equal((await call('POST', '/api/live', { on: true })).status, 400);
+  await call('DELETE', '/api/keys/ebay');
+  assert.equal((await call('GET', '/api/state')).body.ebay.hasKeys, false);
+});
+
+test('tukar ke live batalkan semakan lama', async (t) => {
+  let calls = 0; const e = { hasKeys: false, canConnect: false, connected: true, publish: async () => { calls++; return { listingId: '1', url: 'https://www.ebay.com/itm/1' }; } };
+  const call = await start(t, { ebay: e });
+  let r = await call('POST', '/api/items', { name: 'Kotak', target: 'ebay', listing: { description: 'd', price: 9, stock: 1, images: ['https://contoh.test/a.jpg'] } });
+  const u = `/api/items/${r.body.id}`;
+  r = await call('POST', u + '/submit'); const old = r.body.hash;
+  assert.equal((await call('POST', '/api/live', { on: true })).status, 200);
+  assert.equal((await call('POST', u + '/approve', { hash: old })).status, 409); assert.equal(calls, 0);
+  const now = (await call('GET', '/api/state')).body.items[0];
+  assert.equal((await call('POST', u + '/approve', { hash: now.hash })).body.status, 'published'); assert.equal(calls, 1);
+});
+
+test('permintaan publish eBay: gambar dimuat naik dan medan wajib lengkap', async (t) => {
+  const store = openStore(tmp(t)); const seen = [];
+  store.db.tokens.ebay = { access: 'tok', refresh: 'r', expires: Date.now() + 1e6 };
+  store.db.settings.ebay = { payment: 'P', returns: 'R', fulfillment: 'F', location: 'L' };
+  const url = store.saveImage(JPG); const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async (to, o = {}) => {
+    seen.push({ to: String(to), method: o.method || 'GET', body: typeof o.body === 'string' ? JSON.parse(o.body) : o.body });
+    if (/create_image_from_file$/.test(to)) return new Response('{}', { status: 201, headers: { location: 'https://apim.ebay.com/commerce/media/v1_beta/image/v1abc' } });
+    if (/image\/v1abc$/.test(to)) return Response.json({ imageUrl: 'https://i.ebayimg.com/a.jpg' });
+    if (/\/offer$/.test(to)) return Response.json({ offerId: 'OF1' });
+    if (/\/publish$/.test(to)) return Response.json({ listingId: '99' });
+    return new Response(null, { status: 204 });
+  };
+  const it = { id: 'BH1', listing: { title: 'T', description: 'A\n\n• b', price: 12.5, stock: 2, categoryId: '123', images: [url], aspects: { Color: 'Red' } } };
+  const out = await createEbay(() => '', store).publish(it);
+  assert.equal(out.url, 'https://www.ebay.com/itm/99');
+  assert.ok(seen[0].body.get('image').size > 0);
+  const inv = seen.find((x) => x.method === 'PUT').body.product;
+  assert.deepEqual(inv.imageUrls, ['https://i.ebayimg.com/a.jpg']); assert.deepEqual(inv.aspects, { Color: ['Red'], Brand: ['Unbranded'] });
+  const offer = seen.find((x) => /\/offer$/.test(x.to)).body;
+  assert.equal(offer.listingDuration, 'GTC'); assert.equal(offer.merchantLocationKey, 'L'); assert.equal(offer.pricingSummary.price.value, '12.50'); assert.match(offer.listingDescription, /<ul><li>b/);
+});

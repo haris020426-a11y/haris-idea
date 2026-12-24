@@ -1,0 +1,291 @@
+// Aliran utama: semak harga, buat keputusan, siapkan listing, luluskan.
+const PLATFORM = { ebay: 'eBay', shopee: 'Shopee' };
+const STATUS = { pending: 'Awaiting approval', publishing: 'Publishing', published: 'Live', simulated: 'Simulation passed', failed: 'Publish failed' };
+const LEVEL = { go: '✓', thin: '!', no: '✕', wait: '?' };
+const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
+const BASIC = ['Brand', 'Type', 'Color', 'Material', 'Size'];
+const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No photo yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#f5700c"/></svg>';
+
+export function createProducts({ $, esc, money, api, run, refresh, toast, confirmBox, getState, go }) {
+  const main = $('#main'); const dialog = $('#dialog');
+  let openId = null; let filter = 'all'; let saving = Promise.resolve(); let down = false; let photos = [];
+  for (const [t, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(t, () => { down = v; }, true);
+
+  const items = () => getState().items;
+  const current = () => items().find((i) => i.id === openId);
+  const put = (it) => { const a = items(); const n = a.findIndex((i) => i.id === it.id); if (n >= 0) a[n] = it; return it; };
+  const img = (src, alt = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
+  const pic = (it) => (it?.listing.images[0] ? img(it.listing.images[0], it.name) : BOX);
+  const ext = (url, text, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  const stage = (it) => (it.status !== 'draft' ? STATUS[it.status] : it.decision === 'skipped' ? 'Skipped' : it.decision === 'proceed' ? 'Preparing listing' : 'To decide');
+  const locked = (it) => ['published', 'publishing'].includes(it.status);
+  const price = (it) => { const a = it.analysis; return a.chosen ? { v: it.listing.price, ...a.chosen, label: 'Your price' } : a.recommended ? { v: a.recommended.price, ...a.recommended, label: 'Suggested price' } : null; };
+  const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${esc(name)}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
+
+  // ---------- Senarai ----------
+  const GROUP = { all: ['All', () => true], decide: ['To decide', (i) => !i.decision], listing: ['Listing', (i) => i.decision === 'proceed' && i.status !== 'published'], live: ['Live', (i) => i.status === 'published'], skipped: ['Skipped', (i) => i.decision === 'skipped'] };
+  function card(it) {
+    const p = price(it); const a = it.analysis;
+    return `<button class="card" data-open="${it.id}"><span class="thumb">${pic(it)}</span><span class="card-body"><span class="tag ${it.status === 'failed' ? 'late' : it.status === 'published' ? 'ok' : ''}">${stage(it)}</span><strong>${esc(it.name)}</strong>
+      <span class="card-foot">${p ? `<b>${money(p.v, a.currency)}</b><small class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} profit · ${p.marginPct}%</small>` : '<small>Add a cost to see the profit</small>'}</span></span></button>`;
+  }
+  function home() {
+    const all = items(); const s = getState();
+    main.innerHTML = `<div class="hero home"><div><h2>Check the price. Decide. List it.</h2><p>Compare eBay and Shopee, see the profit you would keep, then send a finished listing to your eBay store.</p>
+      <form id="check"><label for="q">What do you want to sell?</label><div class="search"><input id="q" name="name" required maxlength="2000" autocomplete="off" placeholder="Name or Shopee link"><button class="primary">Check price</button></div></form></div>
+      <figure class="stage">${pic(all.find((i) => i.listing.images[0]))}</figure></div>
+      ${all.length ? `<div class="bar"><h2>Your products</h2><div class="seg">${Object.entries(GROUP).map(([k, [l, f]]) => `<button data-group="${k}" aria-pressed="${k === filter}">${l} ${all.filter(f).length}</button>`).join('')}</div></div><div class="cards">${all.filter(GROUP[filter][1]).map(card).join('') || '<p class="mute">Nothing here right now.</p>'}</div>`
+    : `<ol class="how"><li><strong>Compare</strong>See eBay and Shopee prices next to each other.</li><li><strong>Decide</strong>The app works out fees, profit and a price for your ${s.settings.marginMin}–${s.settings.marginMax}% margin. Proceed or skip.</li><li><strong>Publish</strong>It writes the listing, you add photos, and it goes to eBay only after you approve.</li></ol>`}`;
+    $('#check').onsubmit = (e) => { e.preventDefault(); run(async () => {
+      const it = await api('POST', '/items', { name: e.target.q.value, target: 'ebay' });
+      openId = it.id;
+      const jobs = [s.ebay.hasKeys && api('POST', `/items/${it.id}/search`, {}), s.affiliate.hasKeys && api('POST', `/items/${it.id}/shopee`, {})].filter(Boolean);
+      const bad = (await Promise.allSettled(jobs)).find((r) => r.status === 'rejected');
+      await refresh(); scrollTo(0, 0);
+      if (bad) toast(bad.reason.message);
+    }, e.submitter); };
+  }
+
+  // ---------- Bahagian halaman produk ----------
+  function hero(it) {
+    const a = it.analysis; const p = price(it); const many = items().length > 1;
+    const market = a.market && p ? (a.market > p.v ? `<div class="was"><span class="mute">Market</span> <s>${money(a.market, a.currency)}</s></div>` : `<div class="mute">Market ${money(a.market, a.currency)}</div>${a.market < p.v ? '<div class="bad">Above market price</div>' : ''}`) : '';
+    return `<div><div class="arrows"><button class="round" data-home aria-label="Back to all products">←</button>${many ? '<button class="round" data-step="-1" aria-label="Previous product">‹</button><button class="round" data-step="1" aria-label="Next product">›</button>' : ''}</div>
+      <h2>${esc(it.name)}</h2><p>${PLATFORM[it.target]} · ${stage(it)}${it.listingUrl ? ` · ${ext(it.listingUrl, 'View listing ↗')}` : ''}</p></div>
+      <figure class="stage">${pic(it)}<figcaption>${p ? `Profit ${money(p.profitRm)}, margin ${p.marginPct}%` : 'Add your cost to see the profit'}</figcaption></figure>
+      <div class="side">${p ? `<div class="mute">${p.label}</div><div class="price">${money(p.v, a.currency)}</div>${a.currency === 'USD' ? `<div class="mute">about ${money(p.revenueRm)}</div>` : ''}${market}` : ''}
+      ${a.options?.length ? `<p class="mute">Choose your margin:</p><div class="sizes">${a.options.map((o) => `<button data-price="${o.price}" aria-pressed="${o.price === it.listing.price}" ${locked(it) ? 'disabled' : ''}>${o.targetMargin}%</button>`).join('')}</div>` : ''}</div>`;
+  }
+  function steps(it) {
+    const done = [it.analysis.ebayMedianUsd !== null && it.analysis.ready, it.decision === 'proceed', it.decision === 'proceed' && !it.missing.length, ['published', 'simulated'].includes(it.status)];
+    const at = done.findIndex((x) => !x);
+    return ['Compare', 'Decide', 'Listing', 'Approve'].map((l, i) => `<li class="${done[i] ? 'done' : ''}" ${i === at ? 'aria-current="step"' : ''}><span aria-hidden="true">${done[i] ? '✓' : i + 1}</span>${l}</li>`).join('');
+  }
+  const offer = (it, o, kind) => {
+    const used = o.id === it.shopeeUsed; const lock = locked(it);
+    return `<li class="${used ? 'used' : ''}"><span class="mini">${o.image ? img(o.image) : BOX}</span><span class="offer-name">${o.url ? ext(o.url, esc(o.title)) : esc(o.title)}</span>
+      <span class="amount"><strong>${kind === 'ebay' ? money(o.totalUsd, 'USD') : money(o.priceRm)}</strong><small>${kind === 'ebay' ? money(o.totalUsd * getState().settings.usdMyr) : ''}</small></span>
+      ${kind === 'shopee' ? `<button class="pill" data-use="${o.id}" ${used || lock ? 'disabled' : ''}>${used ? '✓ Using' : 'Use'}</button>` : ''}<button class="x" data-drop="${o.id}" ${lock ? 'disabled' : ''} aria-label="Remove ${esc(o.title)}">×</button></li>`;
+  };
+  const offers = (it, list, kind) => (list.length ? `<ul class="offers">${list.slice(0, 5).map((o) => offer(it, o, kind)).join('')}</ul>${list.length > 5 ? `<details><summary>Show ${list.length - 5} more</summary><ul class="offers">${list.slice(5).map((o) => offer(it, o, kind)).join('')}</ul></details>` : ''}` : '');
+  function compare(it) {
+    const s = getState(); const a = it.analysis; const q = encodeURIComponent(it.ebayQuery || it.name); const lock = locked(it) ? 'disabled' : '';
+    const used = it.shopeeOffers.find((o) => o.id === it.shopeeUsed);
+    const ebay = `https://www.ebay.com/sch/i.html?_nkw=${q}&LH_BIN=1&LH_ItemCondition=1000`;
+    return `<section class="market"><div class="bar"><h3>eBay</h3>${it.ebaySource === 'demo' ? '<span class="tag late">Sample prices</span>' : ''}</div>
+        <div class="big">${a.ebayMedianUsd === null ? '–' : money(a.ebayMedianUsd, 'USD')}</div><p class="mute">${a.ebay ? `Middle price, shipping included. ${a.ebay.count} listing${a.ebay.count === 1 ? '' : 's'} from ${money(a.ebay.low, 'USD')} to ${money(a.ebay.high, 'USD')}.` : 'No eBay prices yet.'}</p>
+        <div class="actions">${ext(ebay, 'Open on eBay ↗', 'btn')}${ext(ebay + '&LH_Sold=1&LH_Complete=1', 'See sold prices ↗', 'btn')}</div>
+        ${s.ebay.hasKeys ? `<form data-search="search" class="search"><input name="q" value="${esc(it.ebayQuery || it.name)}" aria-label="eBay search words" ${lock}><button ${lock}>Search</button></form>` : ''}
+        ${offers(it, it.ebayResults, 'ebay')}
+        <details ${a.ebay || s.ebay.hasKeys ? '' : 'open'}><summary>Add an eBay price yourself</summary><form data-offer="ebay" class="grid"><label>Price (US$)<input name="price" ${NUM} required ${lock}></label><label>Shipping (US$)<input name="shipping" ${NUM} ${lock}></label><label class="wide">Link (optional)<input name="url" type="url" placeholder="https://" ${lock}></label><button class="wide" ${lock}>Add eBay price</button></form></details>
+        ${s.ebay.hasKeys ? '' : `<p class="mute">Add your eBay keys in <button class="link" data-tab="tetapan">Settings</button> to fill this in automatically${a.ebay ? '' : ', or <button class="link" data-sample>try it with sample prices</button>'}.</p>`}</section>
+      <section class="market"><div class="bar"><h3>Shopee</h3></div>
+        <div class="big">${used ? money(used.priceRm) : '–'}</div><p class="mute">${used ? 'The price you picked. It is used as your cost until you enter your own.' : it.shopeeOffers.length ? 'Press Use on the item that matches yours.' : 'No Shopee prices yet.'}</p>
+        <div class="actions">${ext(`https://shopee.com.my/search?keyword=${encodeURIComponent(it.name)}`, 'Open on Shopee ↗', 'btn')}${it.shopeeUrl && !used ? ext(it.shopeeUrl, 'Open your link ↗', 'btn') : ''}</div>
+        ${s.affiliate.hasKeys ? `<form data-search="shopee" class="search"><input name="q" value="${esc(it.name)}" aria-label="Shopee search words" ${lock}><button ${lock}>Search</button></form>` : ''}
+        ${offers(it, it.shopeeOffers, 'shopee')}
+        <details ${it.shopeeOffers.length || s.affiliate.hasKeys ? '' : 'open'}><summary>Add a Shopee price</summary><form data-offer="shopee" class="grid"><label>Price (RM)<input name="price" ${NUM} required ${lock}></label><label>Link (optional)<input name="url" type="url" placeholder="https://shopee.com.my/…" value="${it.shopeeOffers.length ? '' : esc(it.shopeeUrl)}" ${lock}></label><button class="wide" ${lock}>Add Shopee price</button></form></details></section>`;
+  }
+  function range(it) {
+    const a = it.analysis; const p = price(it); if (!a.ebay || !p || it.target !== 'ebay' || !a.breakEven) return '';
+    const lo = Math.min(a.ebay.low, a.breakEven, p.v); const hi = Math.max(a.ebay.high, a.breakEven, p.v); const x = (v) => 2 + (hi > lo ? (v - lo) / (hi - lo) : 0.5) * 96;
+    return `<svg class="range" height="34" role="img" aria-label="eBay range ${money(a.ebay.low, 'USD')} to ${money(a.ebay.high, 'USD')}, break-even ${money(a.breakEven, 'USD')}, your price ${money(p.v, 'USD')}"><rect x="2%" y="15" width="96%" height="4" rx="2" class="r-base"/><rect x="${x(a.ebay.low)}%" y="12" width="${Math.max(0.8, x(a.ebay.high) - x(a.ebay.low))}%" height="10" rx="5" class="r-market"/><rect x="${x(a.breakEven)}%" y="5" width="3" height="24" rx="1.5" class="r-even"/><circle cx="${x(p.v)}%" cy="17" r="9" class="r-price"/></svg>
+      <p class="keys"><span><i class="r-price"></i>${p.label} ${money(p.v, 'USD')}</span><span><i class="r-market"></i>eBay listings</span><span><i class="r-even"></i>Break-even ${money(a.breakEven, 'USD')}</span></p>`;
+  }
+  function verdict(it) {
+    const v = it.advice; const a = it.analysis; const p = price(it);
+    return `<div class="verdict ${v.level}"><span class="mark" aria-hidden="true">${LEVEL[v.level]}</span><div><h3>${v.title}</h3><p>${v.text}</p></div></div>
+      ${p ? `<dl class="sum"><div><dt>${p.label}</dt><dd>${money(p.v, a.currency)}</dd></div><div><dt>In ringgit</dt><dd>${money(p.revenueRm)}</dd></div><div><dt>Platform fees (estimate)</dt><dd>−${money(p.feesRm)}</dd></div><div><dt>Your total cost</dt><dd>−${money(a.totalCostRm)}</dd></div><div class="total"><dt>You keep</dt><dd class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} <small>${p.marginPct}%</small></dd></div></dl>${range(it)}` : ''}
+      ${v.warn.map((w) => `<p class="hint">${w}</p>`).join('')}
+      ${it.decision === 'proceed' || locked(it) ? '' : `<div class="actions choose"><button class="primary go" data-proceed>${it.decision === 'skipped' ? 'Proceed after all' : `Proceed: build ${PLATFORM[it.target]} listing`}</button>${it.decision === 'skipped' ? '<span class="mute">You skipped this product.</span>' : '<button data-skip>Skip it</button>'}</div>`}`;
+  }
+  const costs = (it) => `<form id="costs"><fieldset ${locked(it) ? 'disabled' : ''}><h3>Your costs</h3><div class="grid two">
+      ${field('Product cost (RM)', 'costRm', it.costRm, `${NUM} placeholder="${it.target === 'ebay' && it.shopeePrice ? `${it.shopeePrice.toFixed(2)} from Shopee` : ''}"`)}
+      ${field('Shipping you pay (RM)', 'shippingRm', it.shippingRm, NUM)}
+      ${field('Other costs (RM)', 'otherRm', it.otherRm, NUM, 'Packaging, ads, tax')}
+      <label>Sell on<select name="target"><option value="ebay" ${it.target === 'ebay' ? 'selected' : ''}>eBay</option><option value="shopee" ${it.target === 'shopee' ? 'selected' : ''}>Shopee</option></select></label></div></fieldset></form>`;
+
+  function aspectFields(it) {
+    const v = it.listing.aspects; const defs = it.aspectDefs || BASIC.map((name) => ({ name, values: [] }));
+    return defs.map((d, i) => `<label>${esc(d.name)}${d.required && d.name !== 'Brand' ? ' <em>required</em>' : ''}${d.only ? `<select name="a.${esc(d.name)}"><option value=""></option>${d.values.map((x) => `<option ${x === v[d.name] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<input name="a.${esc(d.name)}" maxlength="50" value="${esc(v[d.name])}" ${d.values.length ? `list="v${i}"` : ''} ${d.name === 'Brand' ? 'placeholder="Unbranded"' : ''}>${d.values.length ? `<datalist id="v${i}">${d.values.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}`}</label>`).join('');
+  }
+  const photoGrid = (lock) => photos.map((u, i) => `<li>${img(u, `Photo ${i + 1}`)}${i === 0 ? '<span class="tag">Main</span>' : lock ? '' : `<button type="button" class="pill" data-main="${i}">Make main</button>`}${lock ? '' : `<button type="button" class="x" data-unphoto="${i}" aria-label="Remove photo ${i + 1}">×</button>`}</li>`).join('');
+  const words = (it) => (it.words.length ? `<p class="mute">Words other sellers use. Add only what is true for yours:</p><div class="chips">${it.words.map((w) => `<button type="button" class="pill" data-word="${esc(w)}">+ ${esc(w)}</button>`).join('')}</div>` : '');
+  function category(it) {
+    if (it.target !== 'ebay' || !getState().ebay.hasKeys) return '';
+    return `<section><h3>Category</h3>${it.categoryError ? `<p class="note">${esc(it.categoryError)}</p>` : ''}<p>${it.category ? esc(it.category.path || it.category.name) : 'Not chosen yet.'}</p>
+      ${it.categoryOptions?.length > 1 ? `<label>Other matches<select id="cat">${it.categoryOptions.map((c) => `<option value="${esc(c.id)}" ${c.id === it.listing.categoryId ? 'selected' : ''}>${esc(c.path)}</option>`).join('')}</select></label>` : ''}
+      <form data-cat class="search"><input name="q" required value="${esc(it.listing.title)}" aria-label="Find a category"><button>Find category</button></form></section>`;
+  }
+  function editor(it) {
+    const l = it.listing; const eb = it.target === 'ebay'; const lock = locked(it);
+    return `<div class="build"><div>
+      <section><h3>Photos</h3><ul class="photos" id="photos">${photoGrid(lock)}</ul>${lock ? '' : `<label class="drop" id="drop"><input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Tap to choose, or drop them here. Up to 12, at least 500 pixels wide or tall.</small></label>
+        <details><summary>Add a photo by link</summary><form id="photo-link" class="search"><input name="url" type="url" required placeholder="https://" aria-label="Photo link"><button>Add</button></form></details><small>Use your own photos, or ones you have permission to use.</small>`}</section>
+      ${category(it)}
+      <form id="edit"><fieldset ${lock ? 'disabled' : ''}>
+        <section><h3>Product details</h3><p class="mute">The description is written from what you enter here.</p><div class="grid">
+          <label class="wide">Key features, one per line<textarea name="f.features" placeholder="Leakproof lid&#10;Dishwasher safe">${esc(it.facts.features.join('\n'))}</textarea></label>
+          <label class="wide">What's in the box, one per line<textarea name="f.box" class="short" placeholder="1 x lunch box">${esc(it.facts.box.join('\n'))}</textarea></label>${aspectFields(it)}</div></section>
+        <section><h3>Title and description</h3><label>Title <small id="count"></small><input name="l.title" value="${esc(l.title)}" maxlength="${eb ? 80 : 120}"></label><div id="words">${words(it)}</div>
+          <label>Description<textarea name="l.description" class="tall" maxlength="4000">${esc(l.description)}</textarea></label><div class="actions"><button type="button" data-describe>Rewrite from my details</button></div></section>
+        <section><h3>Price and stock</h3><div class="grid">${field(`Selling price (${it.analysis.currency === 'USD' ? 'US$' : 'RM'})`, 'l.price', l.price, NUM)}${field('Quantity', 'l.stock', l.stock, 'type="number" min="1" step="1"')}${eb ? '' : field('Weight (kg)', 'l.weightKg', l.weightKg, NUM)}${eb && getState().ebay.hasKeys ? '' : field('Category number', 'l.categoryId', l.categoryId, 'inputmode="numeric"', 'Blank = platform suggests one')}</div></section>
+      </fieldset></form></div>
+      <aside><h3>How buyers will see it</h3><div id="preview">${preview(it)}</div>${eb ? '<p class="mute">eBay doesn\'t allow buying from Shopee after an order comes in and shipping straight to the buyer. Sell your own stock, or use a wholesale supplier.</p>' : ''}</aside></div>`;
+  }
+  function preview(it) {
+    const l = it.listing;
+    return `<article class="listing"><div class="listing-pic">${pic(it)}</div>${l.images.length > 1 ? `<div class="listing-more">${l.images.slice(1, 5).map((u) => img(u)).join('')}</div>` : ''}<h4>${esc(l.title) || 'Your title'}</h4><p class="listing-price">${l.price ? money(l.price, it.analysis.currency) : 'No price yet'}</p><p>New · ${l.stock || 0} available</p><div class="listing-desc">${esc(l.description) || 'Your description'}</div></article>`;
+  }
+  function dock(it) {
+    const p = price(it);
+    if (it.decision !== 'proceed') return '';
+    if (it.status === 'published') return `<span><strong>Live on ${PLATFORM[it.target]}</strong></span>${it.listingUrl ? ext(it.listingUrl, 'View listing ↗', 'btn primary') : ''}`;
+    if (it.status === 'publishing') return '<span><strong>Publishing…</strong></span>';
+    const n = it.missing.length;
+    return `<span><strong>${it.status === 'simulated' ? 'Simulation passed' : n ? esc(it.missing[0]) : 'Ready for your approval'}</strong><small>${n > 1 ? `${n - 1} more thing${n > 2 ? 's' : ''} to finish` : it.status === 'simulated' ? 'Nothing was published' : p ? `You keep ${money(p.profitRm)} per unit, ${p.marginPct}%` : ''}</small></span><button class="primary" data-review ${n ? 'disabled' : ''}>Review<span class="long"> and approve</span></button>`;
+  }
+
+  function detail(it) {
+    photos = [...it.listing.images];
+    main.innerHTML = `<div class="hero" id="hero">${hero(it)}</div><ol class="steps" id="steps" aria-label="Progress">${steps(it)}</ol>
+      ${it.error ? `<p class="note">${esc(it.error)}</p>` : ''}
+      <h2>Compare prices</h2><div class="cols" id="compare">${compare(it)}</div>
+      <h2>Decide</h2><div class="decide"><section>${costs(it)}</section><section id="verdict">${verdict(it)}</section></div>
+      ${it.decision === 'proceed' ? `<h2 id="listing">Your ${PLATFORM[it.target]} listing</h2>${editor(it)}` : ''}
+      <p><button class="danger" data-del="${it.id}">Delete product</button></p><div class="dock" id="dock" ${it.decision === 'proceed' ? '' : 'hidden'}>${dock(it)}</div>`;
+    counter();
+  }
+  const counter = () => { const t = $('[name="l.title"]'); if (t) $('#count').textContent = `${t.value.length} of ${t.maxLength}`; };
+
+  // ---------- Simpan sendiri ----------
+  // Butang tak boleh diganti masa jari masih menekan, nanti kliknya hilang.
+  const idle = () => (down ? new Promise((ok) => document.addEventListener('pointerup', () => setTimeout(ok), { once: true, capture: true })) : null);
+  async function paint(it) {
+    await idle();
+    if (openId !== it.id || !$('#hero')) return;
+    $('#hero').innerHTML = hero(it); $('#steps').innerHTML = steps(it); $('#verdict').innerHTML = verdict(it); $('#dock').innerHTML = dock(it);
+    if (!$('#edit')) return;
+    $('#preview').innerHTML = preview(it); $('#words').innerHTML = words(it); $('#photos').innerHTML = photoGrid(locked(it));
+    const d = $('[name="l.description"]'); if (d !== document.activeElement) d.value = it.listing.description;
+    const p = $('[name="l.price"]'); if (p !== document.activeElement) p.value = it.listing.price ?? '';
+    counter();
+  }
+  function collect() {
+    const body = Object.fromEntries(new FormData($('#costs'))); const f = $('#edit');
+    if (f) {
+      body.listing = { aspects: {}, images: photos }; body.facts = {};
+      for (const [k, v] of new FormData(f)) { const key = k.slice(2); if (k[0] === 'l') body.listing[key] = v; else if (k[0] === 'f') body.facts[key] = v; else body.listing.aspects[key] = v; }
+    }
+    return body;
+  }
+  // Semua simpanan beratur, supaya yang lama tak menimpa yang baru.
+  function patch(change) {
+    const id = openId;
+    const job = saving.then(async () => {
+      const it = items().find((i) => i.id === id); if (!it || locked(it) || openId !== id) return;
+      const body = change ?? collect(); const swap = body.target && body.target !== it.target;
+      if (swap && body.listing) { delete body.listing.price; delete body.listing.categoryId; delete body.listing.aspects; }
+      const next = put(await api('PATCH', `/items/${id}`, body));
+      if (swap) detail(next); else await paint(next);
+    });
+    saving = job.catch(() => {});
+    return job;
+  }
+  // Simpan apa yang dah ditaip, buat tindakan, kemudian lukis semula tanpa melompat.
+  async function act(method, path, body) {
+    const id = openId; await patch();
+    const it = put(await api(method, `/items/${id}/${path}`, body));
+    if (openId === id) { const y = scrollY; detail(it); scrollTo(0, y); }
+    return it;
+  }
+
+  async function shrink(file) {
+    let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`Couldn't open ${file.name}. Use a JPG, PNG or WebP photo.`); }
+    if (Math.max(bmp.width, bmp.height) < 500) throw new Error(`${file.name} is too small. Use a photo at least 500 pixels wide or tall.`);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)); const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
+  }
+  async function addPhotos(files) {
+    const id = openId; let bad = null;
+    for (const f of files) {
+      if (photos.length >= 12) { bad = 'You can add up to 12 photos.'; break; }
+      try { const blob = await shrink(f); const { url } = await api('POST', '/images', blob); if (openId !== id) return; photos.push(url); } catch (e) { bad = e.message; }
+    }
+    await patch(); if (bad) toast(bad);
+  }
+
+  // ---------- Kelulusan ----------
+  function review(it) {
+    const s = getState(); const p = price(it); const l = it.listing; const where = PLATFORM[it.target];
+    dialog.className = 'wide-dialog';
+    dialog.innerHTML = `<h2>${s.live ? `Publish to ${where}?` : 'Check your listing'}</h2><div class="review"><div>${preview(it)}</div><div><dl class="sum"><div><dt>Price</dt><dd>${money(l.price, it.analysis.currency)}</dd></div><div><dt>You keep per unit</dt><dd class="${p?.profitRm > 0 ? 'good' : 'bad'}">${p ? `${money(p.profitRm)} <small>${p.marginPct}%</small>` : '–'}</dd></div><div><dt>Quantity</dt><dd>${l.stock}</dd></div><div><dt>Photos</dt><dd>${l.images.length}</dd></div><div><dt>Category</dt><dd>${esc(it.category?.id === l.categoryId ? it.category.name : l.categoryId || `${where} will suggest one`)}</dd></div>${Object.entries(l.aspects).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${p && p.marginPct < s.settings.marginMin ? `<p class="hint">Margin is below your ${s.settings.marginMin}% target.</p>` : ''}
+      <p class="mute">${s.live ? `Approving sends this to your ${where} store and buyers can see it right away.` : 'Simulation mode is on, so approving won\'t publish anything.'}</p>
+      <div class="actions"><button class="primary go" id="yes">${s.live ? `Approve and publish to ${where}` : 'Approve (simulation)'}</button><button id="no">Not yet</button></div></div></div>`;
+    $('#no').onclick = () => dialog.close();
+    $('#yes').onclick = (e) => run(async () => {
+      try {
+        const r = await api('POST', `/items/${it.id}/approve`, { hash: it.hash });
+        toast(r.status === 'published' ? `Your listing is live on ${where}.` : r.status === 'simulated' ? 'Simulation passed. Nothing was published.' : `Not published: ${r.error}`);
+      } finally { dialog.close(); openId = it.id; go('barang'); await refresh(); }
+    }, e.currentTarget);
+    dialog.showModal();
+  }
+  function approvals() {
+    const p = items().filter((i) => i.status === 'pending');
+    main.innerHTML = `<h2>Awaiting your approval</h2><p class="mute">Nothing goes on eBay or Shopee until you approve it here.</p><div class="cards">${p.map((it) => `<div class="card"><span class="thumb">${pic(it)}</span><span class="card-body"><strong>${esc(it.listing.title)}</strong><span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${PLATFORM[it.target]} · quantity ${it.listing.stock}</small></span><span class="actions"><button class="primary" data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button></span></span></div>`).join('')}</div>${p.length ? '' : '<p>Nothing is waiting. Finish a listing, then press Review.</p>'}`;
+  }
+
+  // ---------- Peristiwa ----------
+  main.addEventListener('input', (e) => { if (e.target.name === 'l.title') counter(); });
+  main.addEventListener('change', (e) => {
+    if (e.target.id === 'files') { const f = [...e.target.files]; e.target.value = ''; run(() => addPhotos(f)); }
+    else if (e.target.id === 'cat') run(() => act('POST', 'category', { id: e.target.value }));
+    else if (e.target.closest('#costs, #edit')) run(() => patch());
+  });
+  for (const t of ['dragover', 'dragleave', 'drop']) main.addEventListener(t, (e) => {
+    const z = e.target.closest?.('#drop'); if (!z) return;
+    e.preventDefault(); z.classList.toggle('over', t === 'dragover');
+    if (t === 'drop') { const f = [...e.dataTransfer.files]; run(() => addPhotos(f)); }
+  });
+  main.addEventListener('submit', (e) => {
+    const f = e.target; const d = f.dataset;
+    if (!(f.id === 'costs' || f.id === 'edit' || f.id === 'photo-link' || d.offer || d.search || 'cat' in d)) return;
+    e.preventDefault(); const v = Object.fromEntries(new FormData(f));
+    run(async () => {
+      if (d.offer) await act('POST', 'offers', { on: d.offer, ...v });
+      else if (d.search) await act('POST', d.search, v);
+      else if ('cat' in d) await act('POST', 'category', v);
+      else if (f.id === 'photo-link') { if (photos.length >= 12) throw new Error('You can add up to 12 photos.'); photos.push(v.url); try { await patch(); f.reset(); } catch (x) { photos.pop(); throw x; } }
+      else await patch();
+    }, e.submitter);
+  });
+  function click(b) {
+    const d = b.dataset; const it = current();
+    if (d.group) { filter = d.group; home(); }
+    else if (d.open) { openId = d.open; go('barang'); run(refresh); scrollTo(0, 0); }
+    else if ('home' in d) { openId = null; run(refresh); scrollTo(0, 0); }
+    else if (d.step) { const a = items(); openId = a[(a.indexOf(it) + Number(d.step) + a.length) % a.length].id; detail(current()); scrollTo(0, 0); }
+    else if (d.price) run(async () => { const f = $('[name="l.price"]'); if (f) f.value = d.price; await patch(f ? undefined : { listing: { price: d.price } }); }, b);
+    else if (d.use) run(() => act('POST', `use/${d.use}`), b);
+    else if (d.drop) run(() => act('DELETE', `offers/${d.drop}`), b);
+    else if ('sample' in d) run(() => act('POST', 'search', {}), b);
+    else if ('proceed' in d) run(async () => { await act('POST', 'proceed'); $('#listing').scrollIntoView({ behavior: 'smooth' }); }, b);
+    else if ('skip' in d) run(async () => { await act('POST', 'skip'); toast('Skipped. You can find it under Skipped.'); }, b);
+    else if ('describe' in d) run(() => act('POST', 'describe'), b);
+    else if (d.word) { const t = $('[name="l.title"]'); const next = `${t.value.trim()} ${d.word}`.trim(); if (next.length > t.maxLength) toast('The title is full. Remove a word first.'); else { t.value = next; run(() => patch(), b); } }
+    else if (d.main) { photos.unshift(...photos.splice(Number(d.main), 1)); run(() => patch()); }
+    else if (d.unphoto) { photos.splice(Number(d.unphoto), 1); run(() => patch()); }
+    else if ('review' in d) run(async () => { const id = openId; await patch(); const r = put(await api('POST', `/items/${id}/submit`)); await paint(r); review(r); }, b);
+    else if (d.look) review(items().find((i) => i.id === d.look));
+    else if (d.reject) run(async () => { await api('POST', `/items/${d.reject}/reject`); openId = d.reject; go('barang'); await refresh(); }, b);
+    else if (d.del) confirmBox('Delete product?', `"${it.name}" and its photos will be removed from this app and can't be recovered. Listings already on the platform aren't affected.`, 'Delete', async () => { await api('DELETE', `/items/${d.del}`); openId = null; });
+    else return false;
+    return true;
+  }
+  return { views: { barang: () => (current() ? detail(current()) : home()), lulus: approvals }, click, close: () => { openId = null; } };
+}
+export { BOX };

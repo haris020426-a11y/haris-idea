@@ -1,29 +1,52 @@
+import crypto from 'node:crypto';
 import { requestJson } from './http.js';
+import { toHtml } from './listing.js';
 
-export const SELL_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.inventory';
+export const SELL_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.account.readonly';
 
-export function createEbay(env, store) {
-  const sandbox = env.EBAY_ENV === 'sandbox';
+export function createEbay(cfg, store) {
+  const sandbox = cfg('EBAY_ENV') === 'sandbox';
   const api = sandbox ? 'https://api.sandbox.ebay.com' : 'https://api.ebay.com';
   const auth = sandbox ? 'https://auth.sandbox.ebay.com' : 'https://auth.ebay.com';
-  const hasKeys = Boolean(env.EBAY_CLIENT_ID && env.EBAY_CLIENT_SECRET);
+  const media = sandbox ? 'https://apim.sandbox.ebay.com' : 'https://apim.ebay.com';
+  const hasKeys = () => Boolean(cfg('EBAY_CLIENT_ID') && cfg('EBAY_CLIENT_SECRET'));
   const market = 'EBAY_US'; // seluruh kiraan app dalam USD
   let appToken = null;
 
   const tokenCall = (params) => requestJson('eBay login', `${api}/identity/v1/oauth2/token`, {
     method: 'POST',
     headers: {
-      Authorization: 'Basic ' + Buffer.from(`${env.EBAY_CLIENT_ID}:${env.EBAY_CLIENT_SECRET}`).toString('base64'),
+      Authorization: 'Basic ' + Buffer.from(`${cfg('EBAY_CLIENT_ID')}:${cfg('EBAY_CLIENT_SECRET')}`).toString('base64'),
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: new URLSearchParams(params),
   });
 
   async function getAppToken() {
-    if (appToken && appToken.expires > Date.now()) return appToken.value;
+    if (appToken && appToken.id === cfg('EBAY_CLIENT_ID') && appToken.expires > Date.now()) return appToken.value;
     const t = await tokenCall({ grant_type: 'client_credentials', scope: 'https://api.ebay.com/oauth/api_scope' });
-    appToken = { value: t.access_token, expires: Date.now() + (t.expires_in - 120) * 1000 };
+    appToken = { id: cfg('EBAY_CLIENT_ID'), value: t.access_token, expires: Date.now() + (t.expires_in - 120) * 1000 };
     return appToken.value;
+  }
+
+  const taxonomy = async (label, path, params) => requestJson(label, `${api}/commerce/taxonomy/v1/category_tree/0/${path}?` + new URLSearchParams(params), { headers: { Authorization: `Bearer ${await getAppToken()}` } });
+
+  // Muat naik gambar kau ke pelayan gambar eBay. Pautan https biasa dihantar terus.
+  async function hostImage(src, token) {
+    if (!store.isImage(src)) return src;
+    const img = store.readImage(src);
+    if (!img) throw new Error('One of your photos is missing. Remove it and upload it again.');
+    const form = new FormData();
+    form.append('image', new Blob([img.data], { type: img.type }), img.name);
+    let res;
+    try { res = await fetch(`${media}/commerce/media/v1_beta/image/create_image_from_file`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(60000) }); } catch { throw new Error('eBay photo upload: no response'); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`eBay photo upload: ${body.errors?.[0]?.longMessage || body.errors?.[0]?.message || `HTTP ${res.status}`}`);
+    if (body.imageUrl) return body.imageUrl;
+    const id = /\/image\/([^/?]+)$/.exec(res.headers.get('location') || '')?.[1];
+    const got = id && await requestJson('eBay photo upload', `${media}/commerce/media/v1_beta/image/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!got?.imageUrl) throw new Error('eBay didn\'t return a link for one of the photos.');
+    return got.imageUrl;
   }
 
   async function getUserToken() {
@@ -38,8 +61,8 @@ export function createEbay(env, store) {
   }
 
   return {
-    hasKeys,
-    canConnect: hasKeys && Boolean(env.EBAY_RUNAME),
+    get hasKeys() { return hasKeys(); },
+    get canConnect() { return hasKeys() && Boolean(cfg('EBAY_RUNAME')); },
     get connected() { return Boolean(store.db.tokens.ebay); },
 
     async search(q) {
@@ -51,25 +74,56 @@ export function createEbay(env, store) {
       return (r.itemSummaries || []).filter((x) => x.price?.currency === 'USD').map((x) => {
         const ship = Number(x.shippingOptions?.[0]?.shippingCost?.value ?? 0);
         const price = Number(x.price.value);
-        return { title: x.title, url: x.itemWebUrl, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100 };
+        return { title: x.title, url: x.itemWebUrl, image: x.thumbnailImages?.[0]?.imageUrl || x.image?.imageUrl || null, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100 };
       });
     },
 
+    async categories(q) {
+      const r = await taxonomy('eBay category', 'get_category_suggestions', { q });
+      return (r.categorySuggestions || []).slice(0, 8).map((x) => ({ id: x.category.categoryId, name: x.category.categoryName, path: (x.categoryTreeNodeAncestors || []).toReversed().map((n) => n.categoryName).concat(x.category.categoryName).join(' › ') }));
+    },
+
+    async aspects(categoryId) {
+      const r = await taxonomy('eBay item details', 'get_item_aspects_for_category', { category_id: categoryId });
+      const all = (r.aspects || []).map((x) => ({ name: x.localizedAspectName, required: Boolean(x.aspectConstraint?.aspectRequired), only: x.aspectConstraint?.aspectMode === 'SELECTION_ONLY', values: (x.aspectValues || []).slice(0, 200).map((v) => v.localizedValue) }));
+      const req = all.filter((x) => x.required);
+      return [...req, ...all.filter((x) => !x.required).slice(0, Math.max(0, 10 - req.length))];
+    },
+
+    // Polisi dan lokasi yang dah ada dalam akaun seller.
+    async setup() {
+      const headers = { Authorization: `Bearer ${await getUserToken()}` };
+      const policy = (kind) => requestJson('eBay policies', `${api}/sell/account/v1/${kind}_policy?marketplace_id=${market}`, { headers });
+      const [pay, ret, ful, loc] = await Promise.all([policy('payment'), policy('return'), policy('fulfillment'), requestJson('eBay locations', `${api}/sell/inventory/v1/location?limit=100`, { headers })]);
+      const pick = (list, id) => (list || []).map((x) => ({ id: x[id], name: x.name || x[id] }));
+      return { payment: pick(pay.paymentPolicies, 'paymentPolicyId'), returns: pick(ret.returnPolicies, 'returnPolicyId'), fulfillment: pick(ful.fulfillmentPolicies, 'fulfillmentPolicyId'), location: pick((loc.locations || []).filter((x) => x.merchantLocationStatus !== 'DISABLED'), 'merchantLocationKey') };
+    },
+
+    async addLocation({ name, city, state, postcode }) {
+      const key = 'PC' + crypto.randomBytes(5).toString('hex').toUpperCase();
+      await requestJson('eBay location', `${api}/sell/inventory/v1/location/${key}`, {
+        method: 'POST', headers: { Authorization: `Bearer ${await getUserToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, merchantLocationStatus: 'ENABLED', locationTypes: ['WAREHOUSE'], location: { address: { city, stateOrProvince: state, postalCode: postcode, country: 'MY' } } }),
+      });
+      return key;
+    },
+
     connectUrl() {
-      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: env.EBAY_CLIENT_ID, redirect_uri: env.EBAY_RUNAME, response_type: 'code', scope: SELL_SCOPES });
+      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: cfg('EBAY_CLIENT_ID'), redirect_uri: cfg('EBAY_RUNAME'), response_type: 'code', scope: SELL_SCOPES });
     },
 
     async finishConnect(params) {
       const code = params.get('code');
       if (!code) throw new Error('That URL doesn\'t contain an eBay code.');
-      const t = await tokenCall({ grant_type: 'authorization_code', code, redirect_uri: env.EBAY_RUNAME });
+      const t = await tokenCall({ grant_type: 'authorization_code', code, redirect_uri: cfg('EBAY_RUNAME') });
       store.db.tokens.ebay = { access: t.access_token, refresh: t.refresh_token, expires: Date.now() + (t.expires_in - 120) * 1000 };
       store.save();
     },
 
     async publish(item) {
-      const need = ['EBAY_PAYMENT_POLICY_ID', 'EBAY_RETURN_POLICY_ID', 'EBAY_FULFILLMENT_POLICY_ID', 'EBAY_LOCATION_KEY'].filter((k) => !env[k]);
-      if (need.length) throw new Error(`Missing from .env: ${need.join(', ')}`);
+      const saved = store.db.settings.ebay;
+      const use = { payment: saved.payment || cfg('EBAY_PAYMENT_POLICY_ID'), returns: saved.returns || cfg('EBAY_RETURN_POLICY_ID'), fulfillment: saved.fulfillment || cfg('EBAY_FULFILLMENT_POLICY_ID'), location: saved.location || cfg('EBAY_LOCATION_KEY') };
+      if (Object.values(use).some((v) => !v)) throw new Error('Choose your eBay payment, return and shipping policies and your location in Settings first.');
       const l = item.listing;
       const token = await getUserToken();
       const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Content-Language': 'en-US' };
@@ -77,21 +131,24 @@ export function createEbay(env, store) {
 
       let categoryId = l.categoryId;
       if (!categoryId) {
-        const r = await requestJson('eBay category', `${api}/commerce/taxonomy/v1/category_tree/0/get_category_suggestions?` + new URLSearchParams({ q: l.title }), { headers: { Authorization: `Bearer ${await getAppToken()}` } });
-        categoryId = r.categorySuggestions?.[0]?.category?.categoryId;
+        categoryId = (await this.categories(l.title))[0]?.id;
         if (!categoryId) throw new Error('eBay couldn\'t find a category. Enter a category ID yourself.');
       }
+      const imageUrls = [];
+      for (const src of l.images) imageUrls.push(await hostImage(src, token));
+      const aspects = Object.fromEntries(Object.entries(l.aspects || {}).filter(([, v]) => v).map(([k, v]) => [k, [v]]));
+      aspects.Brand ??= ['Unbranded'];
       await requestJson('Save eBay item', `${inv}/inventory_item/${item.id}`, {
         method: 'PUT', headers,
         body: JSON.stringify({
           availability: { shipToLocationAvailability: { quantity: l.stock } },
           condition: 'NEW',
-          product: { title: l.title, description: l.description, imageUrls: l.images, aspects: { Brand: [l.brand || 'Unbranded'] } },
+          product: { title: l.title, description: l.description, imageUrls, aspects },
         }),
       });
       const offer = {
-        sku: item.id, marketplaceId: market, format: 'FIXED_PRICE', availableQuantity: l.stock, categoryId, listingDescription: l.description, merchantLocationKey: env.EBAY_LOCATION_KEY,
-        listingPolicies: { paymentPolicyId: env.EBAY_PAYMENT_POLICY_ID, returnPolicyId: env.EBAY_RETURN_POLICY_ID, fulfillmentPolicyId: env.EBAY_FULFILLMENT_POLICY_ID },
+        sku: item.id, marketplaceId: market, format: 'FIXED_PRICE', availableQuantity: l.stock, categoryId, listingDuration: 'GTC', listingDescription: toHtml(l.description), merchantLocationKey: use.location,
+        listingPolicies: { paymentPolicyId: use.payment, returnPolicyId: use.returns, fulfillmentPolicyId: use.fulfillment },
         pricingSummary: { price: { currency: 'USD', value: l.price.toFixed(2) } },
       };
       if (item.ebayOfferId) {
@@ -115,6 +172,6 @@ export function demoSearch(q) {
   return [0.82, 0.93, 1, 1.08, 1.24].map((f, i) => {
     const priceUsd = Math.round(base * f * 100) / 100;
     const shippingUsd = i % 2 ? 4.99 : 0;
-    return { title: `[SAMPLE] ${q} #${i + 1}`, url: null, priceUsd, shippingUsd, totalUsd: Math.round((priceUsd + shippingUsd) * 100) / 100 };
+    return { demo: true, title: `[SAMPLE] ${q} #${i + 1}`, url: null, priceUsd, shippingUsd, totalUsd: Math.round((priceUsd + shippingUsd) * 100) / 100 };
   });
 }

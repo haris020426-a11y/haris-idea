@@ -10,6 +10,9 @@ export const DEFAULT_SETTINGS = {
   marginMin: 30,
   marginMax: 45,
   lowStock: 3,
+  listingNote: '',
+  live: false,
+  ebay: { payment: '', returns: '', fulfillment: '', location: '' },
 };
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -43,6 +46,24 @@ export function priceForMargin(marginPct, totalCostRm, target, s) {
   return ceil2((totalCostRm + c.fixedRm) / keep / c.rate);
 }
 
+// Bantu buat keputusan: patut teruskan atau tak, dan kenapa.
+export function decide(item, a, s) {
+  const other = item.target === 'ebay' ? 'eBay' : 'Shopee';
+  const warn = [];
+  if (a.ready && item.shippingRm == null) warn.push('Shipping cost is blank, so the real profit will be lower than shown.');
+  if (item.target === 'ebay' && a.ebay && a.ebay.count < 3) warn.push(`Only ${a.ebay.count} eBay price${a.ebay.count === 1 ? '' : 's'}. Add a few more for a fairer comparison.`);
+  if (item.target === 'ebay' && a.ready && item.costRm == null) warn.push('Your cost is set to the Shopee price. If you buy from a supplier, enter that cost instead.');
+  const out = (level, title, text) => ({ level, title, text, warn });
+  if (!a.ready) return out('wait', 'Add your cost to see the profit', item.target === 'ebay' ? 'Pick a Shopee price above, or enter what the product costs you.' : 'Enter what the product costs you, or check eBay prices above.');
+  if (a.verdict === 'impossible') return out('no', 'Fees and margin are over 100%', 'Check the fees and margin in Settings.');
+  if (a.market === null) return out('wait', `Check ${other} prices first`, 'The suggested price below only covers your cost and margin. It isn\'t compared with other sellers yet.');
+  if (item.target === 'ebay' && item.ebaySource === 'demo') return out('wait', 'These are sample eBay prices', 'Good for trying the app, not for deciding. Add real prices before you proceed.');
+  const m = a.atMarket;
+  if (m.profitRm <= 0) return out('no', 'You would lose money', `At the typical ${other} price you lose RM${Math.abs(m.profitRm).toFixed(2)} per unit.`);
+  if (m.marginPct < s.marginMin) return out('thin', 'Profit is thin', `At the typical ${other} price your margin is ${m.marginPct}%, below your ${s.marginMin}% target.`);
+  return out('go', 'Worth selling', `At the typical ${other} price you make RM${m.profitRm.toFixed(2)} per unit, a ${m.marginPct}% margin.`);
+}
+
 export function analyse(item, s) {
   const target = item.target;
   const { currency } = channel(target, s);
@@ -56,7 +77,9 @@ export function analyse(item, s) {
     else { cost = ebayMedianUsd === null ? null : ebayMedianUsd * s.usdMyr; costFrom = 'the eBay median price'; }
   }
   const market = target === 'ebay' ? ebayMedianUsd : shopeeRm;
-  const base = { currency, market: market === null ? null : round2(market), ebayMedianUsd: ebayMedianUsd === null ? null : round2(ebayMedianUsd) };
+  const totals = (item.ebayResults || []).map((r) => r.totalUsd).filter((n) => n > 0);
+  const ebay = totals.length ? { low: Math.min(...totals), high: Math.max(...totals), count: totals.length } : null;
+  const base = { ebay, currency, market: market === null ? null : round2(market), ebayMedianUsd: ebayMedianUsd === null ? null : round2(ebayMedianUsd) };
   if (cost === null) return { ...base, ready: false };
 
   const totalCostRm = cost + (item.shippingRm || 0) + (item.otherRm || 0);
@@ -65,7 +88,7 @@ export function analyse(item, s) {
     const price = priceForMargin(m, totalCostRm, target, s);
     return price === null ? null : { targetMargin: m, price, ...profitAt(price, totalCostRm, target, s) };
   });
-  const result = { ...base, ready: true, costRm: round2(cost), costFrom, totalCostRm: round2(totalCostRm), options };
+  const result = { ...base, ready: true, costRm: round2(cost), costFrom, totalCostRm: round2(totalCostRm), breakEven: priceForMargin(0, totalCostRm, target, s), options };
   if (options.some((o) => o === null)) return { ...result, options: [], verdict: 'impossible' };
 
   const [low, middle, high] = options;

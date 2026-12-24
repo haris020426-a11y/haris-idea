@@ -6,10 +6,11 @@ Klik dua kali `mula.bat`. App dibuka di http://localhost:4321. Biarkan tetingkap
 Nak jadikan app di PC: dalam Chrome atau Edge, tekan ikon pasang di bar alamat.
 
 ## Cara guna
-1. **Products**: isi nama, pilih nak jual di eBay atau Shopee, tampal link dan harga Shopee.
-2. App cari harga eBay dan beri cadangan harga untuk margin 30% hingga 45%.
-3. Pilih harga, lengkapkan listing, tekan **Submit for approval**.
-4. **Approvals**: semak, kemudian luluskan. Tanpa langkah ni, tiada apa dipublish. Kalau listing diubah, kau kena luluskan semula.
+1. **Price check**: taip nama barang atau tampal link Shopee, tekan **Check price**.
+2. **Compare prices**: tengok harga eBay dan Shopee sebelah-menyebelah. Tanpa key, tekan **Open on eBay** / **Open on Shopee**, kemudian isi harga yang kau nampak. **See sold prices** tunjuk harga yang betul-betul terjual.
+3. **Decide**: isi kos dan pos. App tunjuk untung, margin dan harga cadangan. Tekan **Proceed** atau **Skip it**.
+4. **Listing**: Proceed akan isi tajuk, harga, kategori (kalau ada key eBay) dan penerangan. Tambah gambar dan butiran barang; penerangan ditulis semula ikut butiran tu, selagi kau belum ubah sendiri.
+5. **Review and approve**: semak rupa listing, kemudian luluskan. Tanpa langkah ni, tiada apa dipublish. Kalau listing diubah, kau kena luluskan semula.
 
 ## Jejak stok dan duit
 Tekan **+ Record** di Dashboard, kemudian pilih:
@@ -34,26 +35,24 @@ Tekan **+ Record** di Dashboard, kemudian pilih:
 - Yuran asal dalam Settings ialah **anggaran**. Tukar ikut penyata akaun kau.
 - Harga eBay ialah harga yang seller minta, bukan harga yang dah terjual.
 
-## Hidupkan data sebenar
-Salin `.env.example` jadi `.env`, isi, kemudian buka semula app. Jangan hantar key dalam chat atau GitHub.
+## Sambung eBay
+Semua dibuat dalam **Settings → Connect eBay**. Jangan hantar key dalam chat atau GitHub.
+1. Daftar di https://developer.ebay.com dan buat keyset **Production**. Tampal App ID dan Cert ID untuk semakan harga automatik. eBay mungkin minta kelulusan tambahan untuk Browse API.
+2. Buat RuName (User Tokens → Get a Token from eBay via Your Application), tampal, kemudian **Log in to eBay** dan tampal alamat penuh selepas log masuk.
+3. **Load from eBay**, kemudian pilih polisi bayaran, pulangan, penghantaran dan lokasi. Akaun mesti guna business policies.
+4. **Turn on live publishing**. Cuba satu barang dulu dan semak di Seller Hub.
 
-### eBay
-1. Daftar di https://developer.ebay.com dan buat keyset Production.
-2. Isi `EBAY_CLIENT_ID` dan `EBAY_CLIENT_SECRET`. Ini cukup untuk cuba carian harga; eBay mungkin minta kelulusan tambahan untuk Browse API.
-3. Untuk publish: buat RuName (`EBAY_RUNAME`), business policies (bayaran, pulangan, penghantaran) dan lokasi inventori, kemudian isi ID masing-masing.
-4. Dalam app: Settings → Open login for eBay → tampal URL penuh selepas log masuk.
+## Harga Shopee automatik (pilihan)
+Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings. Bahagian ni ditulis tanpa dokumen rasmi Shopee, jadi mungkin perlu dibetulkan bila key sebenar ada.
 
-### Shopee
-1. Mohon akaun developer di https://open.shopee.com. Shopee akan semak permohonan; semak di sana sama ada akaun seller individu layak.
-2. Isi `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY` dan `SHOPEE_REDIRECT_URL` (sama seperti yang didaftarkan di Shopee).
-3. Dalam app: Settings → Open login for Shopee → tampal URL penuh selepas log masuk.
-
-### Publish sebenar
-Tukar `PUBLISH_LIVE=ya` hanya selepas akaun disambung. Cuba satu barang dulu dan semak di Seller Hub atau Seller Center.
+## Publish ke Shopee (pilihan)
+1. Mohon akaun developer di https://open.shopee.com dan semak sama ada akaun seller individu layak.
+2. Salin `.env.example` jadi `.env`, isi `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY` dan `SHOPEE_REDIRECT_URL`, kemudian buka semula app.
+3. Settings → **Log in to Shopee** → tampal alamat penuh selepas log masuk.
 
 ## Buka di phone
 - **WiFi sama**: isi `APP_PASSWORD`, tukar `HOST=0.0.0.0`, kemudian buka `http://<IP PC>:4321`. PC mesti hidup. Sambungan ni tak disulitkan, jadi guna WiFi rumah sahaja.
 - **Website dari mana-mana, dan pasang sebagai app di phone**: perlukan hosting Node.js dengan HTTPS dan storan kekal untuk folder `data`. Isi `APP_PASSWORD`, `HOST=0.0.0.0` dan key di tetapan hosting.
 
 ## Untuk developer
-`npm start` untuk jalankan, `npm test` untuk ujian. Data dan token disimpan dalam `data/db.json`, yang tak naik ke GitHub.
+`npm start` untuk jalankan, `npm test` untuk ujian. Data, key, token dan gambar disimpan dalam folder `data`, yang tak naik ke GitHub.
