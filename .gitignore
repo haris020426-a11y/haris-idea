@@ -5,3 +5,6 @@
 # App banding harga: token dan data sebenar jangan naik ke GitHub
 banding-harga/data/
 node_modules/
+
+# Sasaran hosting (nama akaun)
+banding-harga/.hostinger/

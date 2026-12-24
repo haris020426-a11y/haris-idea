@@ -17,14 +17,18 @@ export function imageType(buf) {
 
 export function openStore(dir) {
   const imageDir = path.join(dir, 'images');
-  fs.mkdirSync(imageDir, { recursive: true });
+  fs.mkdirSync(imageDir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, 'db.json');
-  const raw = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const read = () => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {});
+  const stamp = () => { const s = fs.statSync(file, { throwIfNoEntry: false }); return s ? `${s.ino}:${s.size}:${s.mtimeMs}` : ''; };
+  let seen = '';
+  const raw = read();
   const db = { items: [], ledger: [], tokens: {}, keys: {}, ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
   const save = () => {
-    const tmp = file + '.tmp';
+    const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
     fs.renameSync(tmp, file); // tulis penuh dulu, baru ganti, supaya data tak rosak separuh jalan
+    seen = stamp();
   };
   for (const it of db.items) {
     // Produk daripada versi lama.
@@ -44,8 +48,11 @@ export function openStore(dir) {
     }
   }
   save();
+  const keyFile = path.join(dir, 'session.key');
+  try { fs.writeFileSync(keyFile, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
   return {
-    db, save,
+    db, save, sessionKey: fs.readFileSync(keyFile, 'utf8'),
+    refresh() { if (stamp() === seen) return; const now = stamp(); Object.assign(db, read()); seen = now; },
     isImage: (url) => IMAGE.test(url),
     saveImage(buf) {
       const ext = imageType(buf);

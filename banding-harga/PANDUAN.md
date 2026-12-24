@@ -55,6 +55,12 @@ Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings
 - **WiFi sama**: isi `APP_PASSWORD`, tukar `HOST=0.0.0.0`, kemudian buka `http://<IP PC>:4321`. PC mesti hidup. Sambungan ni tak disulitkan, jadi guna WiFi rumah sahaja.
 - **Website dari mana-mana, dan pasang sebagai app di phone**: perlukan hosting Node.js dengan HTTPS dan storan kekal untuk folder `data`. Isi `APP_PASSWORD`, `HOST=0.0.0.0` dan key di tetapan hosting.
 
+## Buka di hagormy.com
+- App ni berjalan di Hostinger melalui `hosting.js` (Node.js 24, jenis "other", tiada build). PC tak perlu hidup.
+- Ia terkunci sehingga `APP_PASSWORD` (sekurang-kurangnya 12 aksara) diisi dalam Environment variables di hPanel. Tukar kata laluan di situ juga; semua peranti kena log masuk semula.
+- Rekod dan gambar disimpan dalam `~/price-compare-data` di Hostinger, di luar folder app, supaya kekal bila app dikemas kini. Ia berasingan daripada app PC dan versi phone.
+- Untuk kemas kini: zip `package.json`, `server.js`, `hosting.js`, `lib` dan `public` sahaja.
+
 ## Untuk developer
 `npm start` untuk jalankan, `npm test` untuk ujian. Data, key, token dan gambar disimpan dalam folder `data`, yang tak naik ke GitHub.
 
