@@ -15,7 +15,7 @@ const PLATFORM = { ebay: 'eBay', shopee: 'Shopee' };
 
 async function api(method, path, body) {
   let r;
-  try { r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-App': 'banding-harga' }, body: body instanceof Blob ? body : body && JSON.stringify(body) }); } catch { throw Object.assign(new Error('The app isn\'t running. Double-click mula.bat to start it.'), { offline: true }); }
+  try { r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-App': 'banding-harga' }, body: body instanceof Blob ? body : body && JSON.stringify(body) }); } catch { throw new Error('The app isn\'t running. Double-click mula.bat to start it.'); }
   const d = await r.json();
   if (r.status === 401 && path !== '/login') { login(); throw new Error('Log in first.'); }
   if (!r.ok) throw new Error(d.error);
@@ -28,15 +28,6 @@ async function run(fn, btn) {
   try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; }
 }
 async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
-
-// Server mati masa app dibuka: terangkan, dan sambung sendiri bila server hidup semula.
-async function start() {
-  try { await refresh(); } catch (e) {
-    if (!e.offline) return toast(e.message);
-    if (!$('#offline')) main.innerHTML = '<section id="offline"><h2>The app isn\'t running</h2><p>Your records are safe on this computer. To open the app, double-click <strong>mula.bat</strong> in the <strong>banding-harga</strong> folder and keep the black window open.</p><p class="empty">This page connects by itself once the app is running.</p></section>';
-    setTimeout(start, 2000);
-  }
-}
 
 function login() {
   $('#nav').hidden = true; $('#mode').hidden = true; $('#badge').hidden = true;
@@ -130,4 +121,4 @@ document.addEventListener('click', (e) => {
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.outerHTML = BOX; }, true);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-start();
+run(refresh);
