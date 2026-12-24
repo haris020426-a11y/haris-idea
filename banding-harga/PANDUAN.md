@@ -1,7 +1,7 @@
 # Price Compare (Banding Harga eBay & Shopee)
 
 ## Buka app
-Klik dua kali `mula.bat`. App dibuka di http://localhost:4321. Biarkan tetingkap hitam tu terbuka.
+Klik dua kali `mula.bat`. App dibuka di http://localhost:4321. Biarkan tetingkap hitam tu terbuka. Kalau ditutup, app berhenti dan page tunjuk "The app isn't running". Data tak hilang; klik `mula.bat` semula.
 
 Nak jadikan app di PC: dalam Chrome atau Edge, tekan ikon pasang di bar alamat.
 

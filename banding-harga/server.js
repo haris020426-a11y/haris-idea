@@ -1,4 +1,6 @@
 import http from 'node:http';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -299,5 +301,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT) || 4321;
   if (!LOCAL.has(host) && !process.env.APP_PASSWORD) { console.error('HOST is open to the network but APP_PASSWORD is empty. Set it in .env first.'); process.exit(1); }
-  createApp().listen(port, host, () => console.log(`Price Compare: http://localhost:${port}`));
+  const url = `http://localhost:${port}`;
+  // mula.bat guna --open: browser dibuka hanya bila server dah sedia, atau dah memang hidup.
+  const open = () => { if (process.argv.includes('--open') && process.platform === 'win32') spawn('explorer.exe', [url], { detached: true, stdio: 'ignore' }).unref(); };
+  // Semak port dulu, sebelum data dibuka, supaya dua app tak tulis fail data yang sama.
+  const probe = net.createServer();
+  probe.on('error', (e) => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    console.log(`Port ${port} is already in use. If that is Price Compare, it is already running: ${url}`);
+    open(); process.exitCode = 1;
+  }).listen(port, host, () => probe.close(() => {
+    createApp().listen(port, host, () => { console.log(`Price Compare: ${url}\nKeep this window open while you use the app.`); open(); });
+  }));
 }
