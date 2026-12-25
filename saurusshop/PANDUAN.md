@@ -8,11 +8,12 @@ App terkunci sehingga kau sendiri tetapkan kata laluan:
 2. Tambah `APP_PASSWORD`, sekurang-kurangnya 12 aksara. **Jangan padam `DATA_DIR`.**
 3. Simpan, kemudian mulakan semula app.
 
-## Sambung eBay dan Shopee
+## Sambung eBay dan guna harga Shopee
 Jangan hantar key dalam chat atau GitHub.
 - **eBay**: isi App ID, Cert ID dan RuName dalam Settings app. Dalam eBay Developer, alamat selepas log masuk (accepted URL) untuk RuName: `https://saurusshop.com/`.
-- **Shopee**: tambah `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY` dan `SHOPEE_REDIRECT_URL` (`https://saurusshop.com/`) dalam Environment variables di hPanel. Daftarkan domain yang sama dalam Shopee Open Platform.
-- Selepas log masuk eBay atau Shopee, salin alamat penuh di bar alamat dan tampal dalam Settings app.
+- Selepas log masuk eBay, salin alamat penuh di bar alamat dan tampal dalam Settings app.
+- **Harga Shopee**: tak perlu API. Dalam page barang, tekan **Open on Shopee**, kemudian isi harga di **Add a Shopee price**. Server tak boleh ambil harga sendiri sebab Shopee minta log masuk.
+- API Shopee hanya perlu kalau nak publish listing terus ke Shopee. Caranya ada dalam `banding-harga/PANDUAN.md`; di Hostinger, isi key dalam Environment variables.
 
 ## Susunan di Hostinger
 | Apa | Di mana |
