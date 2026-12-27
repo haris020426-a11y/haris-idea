@@ -72,8 +72,16 @@ Isi **Business details** dulu (nama, SSM, alamat, logo, akaun bank), kemudian bu
 ## Best sellers: barang yang terjual dalam 30 hari
 **Penjual di Malaysia sahaja.** Link carian minta eBay tapis ke Malaysia, dan app semak lokasi pada setiap barang yang ditampal: negara lain dibuang. Barang yang eBay tak tunjuk lokasinya tak disimpan, melainkan kau tanda sendiri bahawa halaman tu memang ditapis ke Malaysia. Lokasi ialah apa yang penjual tulis pada barang, bukan bukti pendaftaran syarikat.
 
+### Automatik (perlukan key eBay)
+Selepas eBay disambung dalam **Settings**, tekan satu kategori, **All categories**, atau taip barang dan tekan **Show best sellers**. App tanya API rasmi eBay untuk barang baru yang berada di Malaysia, dan susun ikut anggaran jumlah terjual. **Make listing** siapkan listing untuk kau semak.
+
+- Jumlah terjual ialah anggaran eBay sejak listing tu dibuat, bukan 30 hari lepas. Purata sebulan dikira app kalau listing dah lebih 30 hari.
+- Setiap carian semak sampai 40 listing yang eBay letak di atas (15 setiap kategori untuk **All categories**), jadi bukan semua listing di Malaysia.
+- Hasil diguna semula selama sejam. Tekan **Check again** untuk data baru. Hasil tak disimpan sampai kau pilih satu.
+
+### Jualan 30 hari yang tepat (salin sendiri)
 Senarai ni datang dari halaman **Sold items** eBay yang kau salin sendiri. API jualan eBay tak dibuka kepada developer baru, dan eBay melarang robot membaca laman mereka, jadi app tak ambil data tu sendiri.
-1. Buka **Best sellers**, taip jenis barang, tekan **Find sold items**. eBay dibuka dengan tapisan siap: barang baru, dah terjual, yang terkini di atas.
+1. Buka **Best sellers**, taip jenis barang atau pilih kategori, tekan **Find sold items** (atau **Open sold items on eBay** kalau eBay dah disambung). eBay dibuka dengan tapisan siap: barang baru, dah terjual, yang terkini di atas.
 2. Log masuk eBay kalau diminta (sejak Julai 2026 eBay perlukan log masuk untuk tengok barang terjual) dan pastikan **Item location** ialah Malaysia. Tekan Ctrl+A kemudian Ctrl+C. Balik ke app dan tekan Ctrl+V dalam kotak.
 3. App buang penjual luar Malaysia dan jualan yang lebih 30 hari, kumpulkan barang yang sama, dan susun ikut yang paling banyak terjual. Semak, kemudian **Save this list**.
 4. Barang paling laku keluar sebagai **slide show** di atas halaman. Hanya barang yang bertanda **Sold** di eBay masuk. Tekan satu slide dan listing terus disiapkan: tajuk, penerangan dan harga cadangan.
@@ -140,6 +148,7 @@ API eBay yang diguna (pasaran EBAY_US):
 | Kerja | API |
 |---|---|
 | Semak harga | Browse `item_summary/search` |
+| Barang laku dari Malaysia | Browse `item_summary/search` (`itemLocationCountry:MY`) dan `getItem` (`estimatedSoldQuantity`) |
 | Kategori dan butiran wajib | Taxonomy |
 | Gambar | Media `create_image_from_file` |
 | Polisi | Account (baca sahaja) |

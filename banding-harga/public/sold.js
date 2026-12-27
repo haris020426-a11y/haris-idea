@@ -21,7 +21,7 @@ export function flatten(html) {
 
 export function createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go, open, BOX }) {
   const main = $('#main'); const dialog = $('#dialog');
-  let list = null; let at = null; let more = false; let timer = 0;
+  let list = null; let at = null; let more = false; let timer = 0; let hot = null;
   const usd = (n) => money(n, 'USD');
   const current = () => list?.find((s) => s.id === at) || list?.[0] || null;
   const load = async () => { list = (await api('GET', '/sold')).searches; };
@@ -30,6 +30,14 @@ export function createSold({ $, head, esc, money, api, run, refresh, toast, conf
     <details><summary>See the sales</summary><ul class="sales">${g.rows.slice(0, 12).map((r) => `<li>${r.id ? `<a href="https://www.ebay.com/itm/${r.id}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>` : esc(r.title)}<small>${usd(r.totalUsd)}${r.shippingUsd ? ` including ${usd(r.shippingUsd)} shipping` : ''} · ${day(r.date)}</small></li>`).join('')}</ul></details></span>
     <span class="amount"><strong>${usd(g.mid)}</strong><small>${g.low === g.high ? `about ${money(g.mid * getState().settings.usdMyr)}` : `${usd(g.low)} to ${usd(g.high)}`}</small></span>
     ${g.itemId ? `<button class="pill" data-open="${g.itemId}">Open yours</button>` : `<button class="pill" data-like="${esc(g.key)}">Make listing</button>`}</li>`;
+  const ready = () => getState().ebay?.hasKeys;
+  // Terus dari API eBay: listing aktif dari Malaysia, paling banyak terjual di atas.
+  const hotRow = (r) => { const own = getState().items.find((i) => i.fromSold && i.ebayResults[0]?.url === r.url); return `<li><span class="mini">${r.img ? `<img src="${esc(r.img)}" alt="" loading="lazy">` : BOX}</span><span class="offer-name"><strong>${esc(r.title)}</strong><small>About ${r.sold.toLocaleString('en-MY')} sold${r.monthly ? `, ${r.monthly} a month` : ''}</small><small><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">See on eBay ↗</a></small></span>
+    <span class="amount"><strong>${usd(r.totalUsd)}</strong><small>about ${money(r.totalUsd * getState().settings.usdMyr)}</small></span>${own ? `<button class="pill" data-open="${own.id}">Open yours</button>` : `<button class="pill" data-hot="${esc(r.id)}">Make listing</button>`}</li>`; };
+  const hotList = () => !hot ? '' : `<section id="hot"><div class="bar"><h3>Selling from Malaysia: ${esc(hot.name)}</h3><button data-hot-again>Check again</button></div>
+    ${hot.rows.length ? `<ul class="offers sold">${hot.rows.map(hotRow).join('')}</ul>` : '<p class="mute">None of the listings eBay returned have sold yet. Try a broader word or another category.</p>'}
+    <p class="mute">Checked ${hot.checked} active listing${hot.checked === 1 ? '' : 's'} located in Malaysia.${hot.missed ? ` ${hot.missed} couldn't be read.` : ''} Sold numbers are eBay's estimates since each listing started, so an old listing can show more. To see only the last 30 days, open the sold items page.</p></section>`;
+  const fetchHot = (body, b) => run(async () => { hot = { ...(await api('POST', '/market', body)), body: { ...body, fresh: false } }; if (main.querySelector('#find')) { draw(); $('#hot').scrollIntoView({ block: 'start' }); } }, b);
   // Slide show: barang paling laku dari semua senarai. Tekan satu, listing terus disiapkan.
   function slides() {
     const all = new Map(); for (const s of list || []) for (const g of s.groups) if (!all.has(g.key)) all.set(g.key, { g, s });
@@ -51,9 +59,10 @@ export function createSold({ $, head, esc, money, api, run, refresh, toast, conf
   main.addEventListener('error', (e) => { const h = e.target.closest?.('.shot, .mini'); if (h && main.contains(h) && main.querySelector('#find')) h.innerHTML = BOX; }, true);
   function draw() {
     const s = current();
-    main.innerHTML = `${show()}<section><h3>Find what sellers in Malaysia sold on eBay</h3><form id="find"><label for="sq">What kind of product?</label><div class="search"><input id="sq" name="q" required maxlength="100" autocomplete="off" placeholder="For example steel lunch box"><button class="primary">Find sold items</button></div></form>
+    main.innerHTML = `${show()}<section><h3>Find what sellers in Malaysia sold on eBay</h3><form id="find"><label for="sq">What kind of product?</label><div class="search"><input id="sq" name="q" required maxlength="100" autocomplete="off" placeholder="For example steel lunch box"><button class="primary">${ready() ? 'Show best sellers' : 'Find sold items'}</button></div></form>
+      <p class="mute">Or choose a category:</p><div class="chips">${ready() ? '<button class="pill" data-cat="all">All categories</button>' : ''}${(getState().cats || []).map((c) => `<button class="pill" data-cat="${c.id}">${esc(c.name)}</button>`).join('')}</div>
       <p class="mute">Ideas:</p><div class="chips">${IDEAS.map((x) => `<button class="pill" data-idea="${x}">${x}</button>`).join('')}</div>
-      <p class="mute">eBay opens with new items sold from Malaysia. You copy that page and paste it here, and the app keeps only sellers in Malaysia and the last 30 days.</p></section>
+      ${ready() ? '<p class="mute">The app asks eBay for new items located in Malaysia and puts the most sold at the top. For exact sales in the last 30 days, open the sold items page and paste it here.</p><button data-page>Open sold items on eBay</button>' : `<p class="mute">eBay opens with new items sold from Malaysia. You copy that page and paste it here, and the app keeps only sellers in Malaysia and the last 30 days.</p>${getState().phone ? '' : '<p class="note">Connect eBay in Settings and this list fills in by itself, with nothing to copy.</p>'}`}</section>${hotList()}
       ${!list ? '<p class="mute">Loading…</p>' : !s ? '' : `<div class="bar"><h2>Sold from Malaysia in the last 30 days</h2>${list.length > 1 ? `<div class="chips tabs">${list.map((x) => `<button class="pill" data-sold="${x.id}" aria-pressed="${x === s}">${esc(x.q)}</button>`).join('')}</div>` : ''}</div>
       <section><div class="bar"><h3>${esc(s.q)}</h3>${oldSold(s) || s.unchecked ? '<span class="tag late">! Update needed</span>' : ''}</div>
         <p>${s.count ? `<strong>${s.count} sale${s.count === 1 ? '' : 's'}</strong>, typical price ${usd(s.mid)} with shipping.` : s.unchecked ? 'This list was saved before the Malaysia-only rule. Press Update to make a new one.' : 'No sales left within the last 30 days.'} <span class="mute">Updated ${since(s.at)}.</span></p>
@@ -63,14 +72,15 @@ export function createSold({ $, head, esc, money, api, run, refresh, toast, conf
         <p class="mute">Counts come only from the page you pasted, so the real number can be higher. Location is what the seller wrote on the item. Use this for ideas, prices and keywords. Take your own photos and write your own description, and check that you're allowed to sell the brand.</p></section>`}`;
     $('#track')?.addEventListener('scroll', (e) => { const t = e.target; $('#where').textContent = `${spot(t) + 1} of ${t.children.length}`; }, { passive: true });
     $('#track')?.addEventListener('pointerdown', () => play(false)); play(!matchMedia('(prefers-reduced-motion: reduce)').matches);
-    $('#find').onsubmit = (e) => { e.preventDefault(); ask(e.target.q.value.trim(), true); };
+    $('#find').onsubmit = (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (ready()) fetchHot({ q }, e.submitter); else ask(q, true); };
   }
   function view() { head('Best sellers'); draw(); if (!list) run(async () => { await load(); if (main.querySelector('#find')) draw(); }); }
 
   // Buka eBay, terima tampalan, tunjuk apa yang dijumpai, dan simpan hanya bila kau tekan.
   function ask(q, go) {
     if (!q) return;
-    const url = getState().soldUrl.replace('QUERY', encodeURIComponent(q));
+    const cat = (getState().cats || []).find((c) => c.name === q);
+    const url = getState().soldUrl.replace('QUERY', cat ? '' : encodeURIComponent(q)) + (cat ? `&_sacat=${cat.id}` : '');
     if (go) window.open(url, '_blank', 'noopener,noreferrer');
     dialog.className = '';
     dialog.innerHTML = `<h2>Sold from Malaysia: ${esc(q)}</h2><ol class="todo"><li>On the eBay page, check that <strong>Item location</strong> is set to Malaysia. eBay may ask you to sign in before it shows sold items.</li><li>Select the whole page and copy it. On a computer, press Ctrl+A, then Ctrl+C.</li><li>Come back here and paste it in the box.</li></ol>
@@ -100,7 +110,11 @@ export function createSold({ $, head, esc, money, api, run, refresh, toast, conf
   }, b);
   function click(b) {
     const d = b.dataset; const s = current();
-    if (d.idea) ask(d.idea, true);
+    if (d.idea) { if (ready()) fetchHot({ q: d.idea }, b); else ask(d.idea, true); }
+    else if (d.cat) { if (d.cat === 'all') fetchHot({ all: true }, b); else if (ready()) fetchHot({ category: Number(d.cat) }, b); else ask(getState().cats.find((c) => c.id === Number(d.cat)).name, true); }
+    else if ('hotAgain' in d) fetchHot({ ...hot.body, fresh: true }, b);
+    else if ('page' in d) { const q = $('#sq').value.trim() || hot?.body.q || getState().cats.find((c) => c.id === hot?.body.category)?.name; if (q) ask(q, true); else { $('#sq').focus(); toast('Enter a product first.'); } }
+    else if (d.hot) run(async () => { const it = await api('POST', '/market/use', { id: d.hot, q: hot.body.q }); play(false); open(it.id); go('barang'); await refresh(); document.querySelector('#listing')?.scrollIntoView(); toast('Listing filled in. Add your photo and check the details.'); }, b);
     else if (d.sold) { at = d.sold; more = false; draw(); }
     else if (d.again) ask(s.q, true);
     else if ('more' in d) { more = true; draw(); }

@@ -4,6 +4,14 @@ export const DAYS = 30;
 // Penjual di Malaysia sahaja. saslc + _salic=127 ialah tapisan "Located in Malaysia" eBay (kod dari senarai pihak ketiga), jadi parseSold semak lokasi setiap barang juga.
 export const soldUrl = (q) => 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: q, LH_Sold: '1', LH_Complete: '1', LH_BIN: '1', LH_ItemCondition: '1000', _sargn: '-1', saslc: '1', _salic: '127', _sop: '13', _ipg: '240' });
 
+// Jenis barang yang laporan eBay sebut untuk penjual Malaysia, dengan nombor kategori eBay.com.
+export const CATS = [['Auto parts', 6028], ['Home and garden', 11700], ['Health and beauty', 26395], ['Phones and accessories', 15032], ['Collectibles', 1], ['Sporting goods', 888], ['Toys and hobbies', 220], ['Baby', 2984], ['Jewellery and watches', 281], ['Crafts', 14339]].map(([name, id]) => ({ name, id }));
+// Listing aktif dari API eBay: susun ikut jumlah terjual. eBay beri jumlah sejak listing dibuat, jadi purata sebulan dikira sendiri.
+export function rankActive(rows, now = Date.now()) {
+  const seen = new Map(); for (const r of rows) if (r.sold > 0 && !(seen.get(r.id)?.sold >= r.sold)) seen.set(r.id, r);
+  return [...seen.values()].map((r) => { const d = r.listed ? (now - Date.parse(r.listed)) / 864e5 : NaN; return { ...r, monthly: d >= 30 ? Math.round(r.sold / (d / 30.4)) : null }; }).sort((a, b) => b.sold - a.sold);
+}
+
 const clean = (s) => String(s ?? '').replace(/[\s\u200b-\u200f\u2060]+/g, ' ').trim();
 const MONTH = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;

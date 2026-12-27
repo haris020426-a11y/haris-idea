@@ -170,7 +170,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       ${it.categoryOptions?.length > 1 ? `<label>Other matches<select id="cat">${it.categoryOptions.map((c) => `<option value="${esc(c.id)}" ${c.id === it.listing.categoryId ? 'selected' : ''}>${esc(c.path)}</option>`).join('')}</select></label>` : ''}
       <form data-cat class="search"><input name="q" required value="${esc(it.listing.title)}" aria-label="Find a category"><button>Find category</button></form></section>`;
   }
-  const fromSold = (it) => (locked(it) ? '' : `<p class="hint">Title, description and price are filled in from ${it.fromSold.n} sold item${it.fromSold.n === 1 ? '' : 's'}. ${photos.length ? 'Check' : 'Add your own photo, then check'} that every detail matches your item.${it.analysis.budget?.most > 0 ? ` To keep your margin, buy it for ${money(it.analysis.budget.most)} or less.` : ''}</p>`);
+  const fromSold = (it) => (locked(it) ? '' : `<p class="hint">Title, description and price are filled in from ${it.fromSold.live ? `a listing that has sold about ${it.fromSold.n}` : `${it.fromSold.n} sold item${it.fromSold.n === 1 ? '' : 's'}`}. ${photos.length ? 'Check' : 'Add your own photo, then check'} that every detail matches your item.${it.fromSold.live ? ' Put the title in your own words.' : ''}${it.analysis.budget?.most > 0 ? ` To keep your margin, buy it for ${money(it.analysis.budget.most)} or less.` : ''}</p>`);
   function editor(it) {
     const l = it.listing; const eb = it.target === 'ebay'; const lock = locked(it);
     return `${it.fromSold ? `<div id="from">${fromSold(it)}</div>` : ''}<div class="build"><div>

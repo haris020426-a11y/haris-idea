@@ -6,7 +6,7 @@ import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledg
 import { demoSearch } from './demo.js';
 import { orderRows } from './orders.js';
 import { RATES } from './shipping.js';
-import { daysAgo, factsFrom, groupSold, merge, parseSold, soldUrl } from './sold.js';
+import { daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, soldUrl } from './sold.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -31,6 +31,7 @@ const link = (v, name) => {
 
 export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage, readImage, dropImages, reader, hash }) {
   const id4 = (p) => p + hex(4);
+  const market = new Map(); // hasil carian eBay, dalam memori sejam sahaja; tak disimpan ke fail
   const maxTitle = (it) => (it.target === 'ebay' ? 80 : 120);
   const view = (it) => {
     const analysis = analyse(it, db.settings, db.items);
@@ -200,7 +201,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     categories: CATEGORIES, business: db.business || {},
     report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
-    items: db.items.map(view), settings: db.settings, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
+    items: db.items.map(view), settings: db.settings, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
   });
 
   async function route(m, p, b) {
@@ -222,6 +223,34 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       const s = fromShare(b.text); const key = shopeeKey(s.url); const name = s.name.toLowerCase();
       const same = db.items.find((i) => key && [i.shopeeUrl, ...i.shopeeOffers.map((o) => o.url)].some((u) => u && shopeeKey(u) === key)) || db.items.find((i) => name && i.name.toLowerCase() === name);
       return { ...s, match: same ? { id: same.id, name: same.name, priceRm: same.shopeePrice } : null };
+    }
+    // Listing aktif dari Malaysia yang paling banyak terjual, terus dari API eBay. Tiada apa disimpan sebelum kau pilih satu.
+    if (p === '/api/market' && m === 'POST') {
+      if (!ebay.hasKeys) throw new UserError('Connect eBay in Settings first.');
+      const q = str(b.q, 100); const cat = CATS.find((c) => c.id === Number(b.category)); const every = b.all === true;
+      if (!q && !cat && !every) throw new UserError('Enter a product or choose a category.');
+      const key = every ? '*' : `${cat?.id || ''}|${q.toLowerCase()}`; const old = market.get(key);
+      if (old && Date.now() - old.at < 36e5 && b.fresh !== true) return old;
+      const parts = [];
+      if (every) for (const c of CATS) { try { parts.push(await ebay.fromMalaysia({ category: c.id, take: 15 })); } catch (e) { if (!parts.length || [401, 403, 429].includes(e.status)) { if (parts.length) break; throw e; } } }
+      else parts.push(await ebay.fromMalaysia({ q, category: cat?.id }));
+      const sum = (k) => parts.reduce((a, x) => a + x[k], 0);
+      const r = { name: every ? 'All categories' : [q, cat?.name].filter(Boolean).join(', '), at: Date.now(), checked: sum('checked'), missed: sum('missed'), rows: rankActive(parts.flatMap((x) => x.rows)).slice(0, 60) };
+      market.delete(key); market.set(key, r); if (market.size > 30) market.delete(market.keys().next().value);
+      return r;
+    }
+    if (p === '/api/market/use' && m === 'POST') {
+      const found = [...market.values()].reverse().find((s) => s.rows.some((r) => r.id === b.id)); const r = found?.rows.find((x) => x.id === b.id);
+      if (!r) throw new UserError('That result has expired. Search again.', 409);
+      const same = db.items.find((i) => i.fromSold && i.ebayResults[0]?.url === r.url); if (same) return view(same); // ditekan dua kali = buka yang sama
+      const near = groupSold(found.rows.map((x) => ({ ...x, date: nowLocal().slice(0, 10) })), nowLocal().slice(0, 10)).find((g) => g.rows.some((x) => x.id === r.id));
+      const it = newItem({ name: near.name, target: 'ebay' });
+      it.ebayQuery = str(b.q, 100) || r.title.split(/\s+/).slice(0, 5).join(' '); it.ebayAt = new Date(found.at).toISOString();
+      it.ebayResults = [r, ...near.rows.filter((x) => x.id !== r.id)].slice(0, 30).map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.img, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }));
+      setSource(it); it.fromSold = { n: r.sold, live: true }; it.facts.features = factsFrom([r.title]);
+      it.listing.price = it.autoPrice = analyse(it, db.settings, db.items).budget?.price ?? null;
+      db.items.unshift(it); await build(it);
+      return view(it);
     }
     // Barang terjual 30 hari: dibaca dari halaman yang pengguna tampal. /read tak simpan apa-apa.
     if (p.startsWith('/api/sold')) {
