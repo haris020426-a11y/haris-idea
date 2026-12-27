@@ -3,6 +3,7 @@ import { analyse, decide } from './pricing.js';
 import { cutTitle, makeDescription, nameFromLink, popularWords } from './listing.js';
 import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
 import { demoSearch } from './demo.js';
+import { orderRows } from './orders.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -117,14 +118,14 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     return it;
   }
 
-  function addEntry(b) {
+  function addEntry(b, extra) {
     const now = nowLocal();
     const type = b.type;
     if (!ENTRY_TYPES.includes(type)) throw new UserError('Choose what to record.');
     const at = str(b.at, 16) || now;
     if (!validAt(at)) throw new UserError('Date is not valid.');
     if (at > now) throw new UserError('Date can\'t be in the future.');
-    const e = { id: 'TX' + hex(6), type, at, note: str(b.note, 300), savedAt: Date.now() };
+    const e = { id: 'TX' + hex(6), type, at, note: str(b.note, 300), savedAt: Date.now(), ...extra };
     let created = null;
     if (['sale', 'purchase', 'adjust'].includes(type)) {
       if (type === 'purchase' && !b.itemId && str(b.newName, 200)) created = newItem({ name: b.newName, target: 'ebay' });
@@ -176,6 +177,27 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       const it = newItem(b);
       db.items.unshift(it); save();
       return view(it);
+    }
+
+    // Order eBay: ditunjuk dulu, dan hanya masuk rekod bila kau tekan Add.
+    if (p === '/api/ebay/orders') {
+      if (!ebay.connected) throw new UserError('Connect your eBay account first.');
+      if (m === 'POST' && Array.isArray(b.hide)) {
+        db.hidden = [...new Set([...(db.hidden || []), ...b.hide.map((x) => str(x, 80))])].slice(-2000); save();
+        return { ok: true };
+      }
+      const orders = await ebay.orders();
+      const now = () => orderRows(orders, { ...db, hidden: db.hidden || [] });
+      if (m === 'GET') return now();
+      let added = 0; const failed = [];
+      for (const w of (Array.isArray(b.add) ? b.add : []).slice(0, 200)) {
+        const r = now().rows.find((x) => x.key === w?.key); if (!r) continue; // dah direkod atau dibatalkan
+        try {
+          if (r.amountRm === null) throw new UserError('This order isn\'t in US$ or RM. Record it yourself.');
+          addEntry({ type: 'sale', itemId: str(w.itemId, 20) || r.itemId, qty: r.qty, amountRm: r.amountRm, feeRm: r.feeRm, channel: 'ebay', at: r.at, note: `eBay order ${r.orderId}` }, { ebayLine: r.key }); added++;
+        } catch (e) { if (!(e instanceof UserError)) throw e; failed.push({ key: r.key, error: e.message }); }
+      }
+      return { added, failed, ...now() };
     }
 
     if (p === '/api/ledger' && m === 'POST') return addEntry(b);

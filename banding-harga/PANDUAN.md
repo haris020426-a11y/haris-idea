@@ -26,7 +26,7 @@ Tekan **+ Record** di Dashboard, kemudian pilih:
 - Mula dengan stok yang kau ada sekarang: guna **Stock bought** dan isi jumlah yang kau bayar dulu. Tarikhkan ikut masa beli supaya duit keluar bulan ni tak lari.
 - Bila duit jualan masuk bank, buka **Money** dan tekan **Mark received**. Sebelum tu ia duduk dalam Upcoming payouts dan belum dikira sebagai Money in.
 - **Net cash** ialah duit masuk tolak duit keluar, bukan untung. Beli stok banyak akan buat ia negatif walaupun jualan elok.
-- Rekod diisi sendiri. App belum tarik order dari Shopee, eBay atau payment gateway.
+- Rekod diisi sendiri. Order eBay boleh ditarik selepas akaun disambung: buka **Money → eBay orders**, pilih produk, kemudian **Add**. Tiada order masuk rekod tanpa ditekan. Order Shopee dan payment gateway masih diisi sendiri.
 - **Export for Excel** simpan semua rekod sebagai CSV. Buat selalu sebagai salinan, sebab data hanya ada dalam PC ni.
 
 ## Kiraan
@@ -37,9 +37,10 @@ Tekan **+ Record** di Dashboard, kemudian pilih:
 
 ## Sambung eBay
 Semua dibuat dalam **Settings → Connect eBay**. Jangan hantar key dalam chat atau GitHub.
-1. Daftar di https://developer.ebay.com dan buat keyset **Production**. Tampal App ID dan Cert ID untuk semakan harga automatik. eBay mungkin minta kelulusan tambahan untuk Browse API.
-2. Buat RuName (User Tokens → Get a Token from eBay via Your Application), tampal, kemudian **Log in to eBay** dan tampal alamat penuh selepas log masuk.
-3. **Load from eBay**, kemudian pilih polisi bayaran, pulangan, penghantaran dan lokasi. Akaun mesti guna business policies.
+1. Daftar di https://developer.ebay.com dan buat keyset **Production**. eBay biarkan ia tak aktif sehingga notis padam akaun ditetapkan: tekan **Notifications** di sebelah App ID, pilih **Marketplace Account Deletion**, isi email kau, kemudian tampal **Notification endpoint** dan **Verification token** dari Settings app (ada pada versi website sahaja, sebab eBay perlukan alamat https).
+2. Tampal App ID dan Cert ID. App terus uji key tu. Carian harga (Browse API) mungkin perlukan kelulusan eBay (Application Growth Check, percuma); sementara tu isi harga eBay sendiri.
+3. Buat RuName (User Tokens → Get a Token from eBay via Your Application). Untuk **auth accepted URL**, guna alamat yang Settings app tunjuk. Tampal RuName dalam app, kemudian **Log in to eBay**. Di website, app sambung sendiri selepas log masuk; di PC, tampal alamat penuh.
+4. **Load from eBay**, kemudian pilih polisi bayaran, pulangan, penghantaran dan lokasi. Akaun mesti guna business policies.
 4. **Turn on live publishing**. Cuba satu barang dulu dan semak di Seller Hub.
 
 ## Harga Shopee automatik (pilihan)
@@ -67,5 +68,18 @@ Ini satu-satunya website untuk app ni. Susunan di Hostinger dan cara sambung aka
 
 ## Untuk developer
 `npm start` untuk jalankan, `npm test` untuk ujian. Data, key, token dan gambar disimpan dalam folder `data`, yang tak naik ke GitHub.
+
+API eBay yang diguna (pasaran EBAY_US):
+| Kerja | API |
+|---|---|
+| Semak harga | Browse `item_summary/search` |
+| Kategori dan butiran wajib | Taxonomy |
+| Gambar | Media `create_image_from_file` |
+| Polisi | Account (baca sahaja) |
+| Listing selepas diluluskan | Inventory: item, offer, publish |
+| Order 90 hari | Fulfillment `getOrders` (baca sahaja) |
+| Notis padam akaun | `/ebay/account-deletion` dalam `server.js` |
+
+Nama, alamat dan username pembeli tak disimpan. Kalau suatu hari nanti disimpan, notis padam akaun mesti disahkan tandatangannya dan data pembeli tu dipadam.
 
 Logik dikongsi dalam `lib/core.js`. Versi phone guna `phone/index.html` dan `phone/backend.js`, serta fail lain dari `public` dan `lib`.

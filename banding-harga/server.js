@@ -22,6 +22,7 @@ const KEYS = {
   affiliate: ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'],
 };
 const LOCKED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price Compare is locked</title><h1>Price Compare is locked</h1><p>The owner still needs to create a password with a setup link.</p></html>';
+const NOTICE = '/ebay/account-deletion';
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export const listingHash = (item, live) => crypto.createHash('sha256').update(JSON.stringify([item.id, item.target, live, item.listing])).digest('hex');
@@ -36,6 +37,8 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const isLive = () => env.PUBLISH_LIVE === 'ya' || db.settings.live === true;
   const core = createCore({ db, save, ebay, shopee, affiliate, isLive, isImage: store.isImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
   const auth = createAuth({ env, dataDir, hosted });
+  if (hosted && !db.noticeToken) { db.noticeToken = crypto.randomBytes(24).toString('hex'); save(); } // eBay: 32 hingga 80 aksara
+  const noticeUrl = (req) => `https://${req.headers.host}${NOTICE}`;
   let fails = [];
   let busy = 0;
 
@@ -97,7 +100,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       return {
         ...core.state(url.searchParams.get('period')), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys },
-        ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected },
+        ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
       };
     }
@@ -111,9 +114,18 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     if (conn) {
       const c = conn[1] === 'ebay' ? ebay : shopee;
       if (!c.canConnect) throw new UserError('API keys are incomplete in the .env file.');
-      if (m === 'GET') return { url: c.connectUrl() };
+      if (m === 'GET') {
+        const state = crypto.randomBytes(16).toString('hex');
+        if (c === ebay) { db.login = { state, until: Date.now() + 30 * 60000 }; save(); }
+        return { url: c.connectUrl(state) };
+      }
       let params;
       try { params = new URL(str(b.url, 8000)).searchParams; } catch { throw new UserError('Paste the full URL from the address bar.'); }
+      if (c === ebay && params.has('state')) { // pautan orang lain tak boleh sambungkan akaun mereka ke app kau
+        const ok = db.login && db.login.until > Date.now() && db.login.state === params.get('state');
+        delete db.login; save();
+        if (!ok) throw new UserError('That eBay login has expired. Press Log in to eBay again.');
+      }
       await c.finishConnect(params);
       return { ok: true };
     }
@@ -134,6 +146,10 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       if (b.on === true && !ebay.connected && !shopee.connected) throw new UserError('Connect your eBay account first.');
       db.settings.live = b.on === true; save();
       return { ok: true };
+    }
+    if (p === '/api/ebay/check' && m === 'POST') {
+      if (!ebay.hasKeys) throw new UserError('Save your App ID and Cert ID first.');
+      return ebay.check();
     }
     if (p === '/api/ebay/setup') {
       if (!ebay.connected) throw new UserError('Connect your eBay account first.');
@@ -162,6 +178,14 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     try {
       const url = new URL(req.url, 'http://x');
       if (hosted && req.headers['x-forwarded-proto'] === 'http') { res.writeHead(308, { Location: `https://${req.headers.host}${req.url}` }); return res.end(); }
+      // eBay wajibkan alamat ini sebelum key Production aktif. App tak simpan data pembeli, jadi tiada apa
+      // untuk dipadam: notis diterima sahaja, dan kandungannya tak dibaca atau dipercayai.
+      if (hosted && url.pathname === NOTICE) {
+        if (req.method === 'POST') { await readRaw(req, 100000); res.writeHead(204); return res.end(); }
+        const code = url.searchParams.get('challenge_code');
+        if (req.method !== 'GET' || !code || code.length > 500) return json(400, { error: 'Missing challenge_code.' });
+        return json(200, { challengeResponse: crypto.createHash('sha256').update(code).update(db.noticeToken).update(noticeUrl(req)).digest('hex') });
+      }
       if (hosted && !auth.secret() && !auth.canCreate()) { // di internet, terkunci terus selagi tiada kata laluan atau link
         res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(LOCKED);
       }

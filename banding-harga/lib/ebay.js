@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { requestJson } from './http.js';
 import { toHtml } from './listing.js';
 
-export const SELL_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.account.readonly';
+export const SELL_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.account.readonly https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly';
 
 export function createEbay(cfg, store) {
   const sandbox = cfg('EBAY_ENV') === 'sandbox';
@@ -23,9 +23,10 @@ export function createEbay(cfg, store) {
   });
 
   async function getAppToken() {
-    if (appToken && appToken.id === cfg('EBAY_CLIENT_ID') && appToken.expires > Date.now()) return appToken.value;
+    const id = `${cfg('EBAY_CLIENT_ID')}\n${cfg('EBAY_CLIENT_SECRET')}`;
+    if (appToken && appToken.id === id && appToken.expires > Date.now()) return appToken.value;
     const t = await tokenCall({ grant_type: 'client_credentials', scope: 'https://api.ebay.com/oauth/api_scope' });
-    appToken = { id: cfg('EBAY_CLIENT_ID'), value: t.access_token, expires: Date.now() + (t.expires_in - 120) * 1000 };
+    appToken = { id, value: t.access_token, expires: Date.now() + (t.expires_in - 120) * 1000 };
     return appToken.value;
   }
 
@@ -78,6 +79,25 @@ export function createEbay(cfg, store) {
       });
     },
 
+    // Uji key: log masuk app dulu, kemudian satu carian. Carian perlukan kebenaran Browse API.
+    async check() {
+      try { await getAppToken(); } catch (e) { return { ok: false, search: false, reason: e.message }; }
+      try { await this.search('lunch box'); return { ok: true, search: true }; } catch (e) { return { ok: true, search: false, reason: e.message }; }
+    },
+
+    // Order 90 hari lepas. Baca sahaja.
+    async orders() {
+      const headers = { Authorization: `Bearer ${await getUserToken()}` };
+      const filter = `creationdate:[${new Date(Date.now() - 90 * 864e5).toISOString()}..]`;
+      const all = [];
+      for (let offset = 0; offset < 1000; offset += 200) {
+        const r = await requestJson('eBay orders', `${api}/sell/fulfillment/v1/order?` + new URLSearchParams({ filter, limit: '200', offset: String(offset) }), { headers });
+        all.push(...(r.orders || []));
+        if (!r.next) break;
+      }
+      return all;
+    },
+
     async categories(q) {
       const r = await taxonomy('eBay category', 'get_category_suggestions', { q });
       return (r.categorySuggestions || []).slice(0, 8).map((x) => ({ id: x.category.categoryId, name: x.category.categoryName, path: (x.categoryTreeNodeAncestors || []).toReversed().map((n) => n.categoryName).concat(x.category.categoryName).join(' › ') }));
@@ -108,8 +128,8 @@ export function createEbay(cfg, store) {
       return key;
     },
 
-    connectUrl() {
-      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: cfg('EBAY_CLIENT_ID'), redirect_uri: cfg('EBAY_RUNAME'), response_type: 'code', scope: SELL_SCOPES });
+    connectUrl(state) {
+      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: cfg('EBAY_CLIENT_ID'), redirect_uri: cfg('EBAY_RUNAME'), response_type: 'code', scope: SELL_SCOPES, state });
     },
 
     async finishConnect(params) {

@@ -13,6 +13,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
   const dialog = $('#dialog');
   let filter = 'all';
   let charts = [];
+  let orders = null; let tried = 0; let trouble = ''; // order eBay yang belum masuk rekod
 
   const day = (s) => `${DAYS[new Date(s + ':00Z').getUTCDay()]} ${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]}`;
   const when = (s) => `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}, ${s.slice(11)}`;
@@ -89,12 +90,36 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     return list.map((e) => `<div class="line"><span><strong>${money(e.netRm)}</strong><small>${esc(e.itemName)} · ${CHANNEL[e.channel]} · sold ${when(e.at)}</small></span>${e.receivedAt ? '<span class="tag ok">✓ Received</span>' : `<span class="end-col">${e.overdue ? '<span class="tag late">! Over 7 days</span>' : ''}<button data-received="${e.id}">Mark received</button></span>`}</div>`).join('');
   }
 
+  // Semak order eBay sendiri bila Dashboard atau Money dibuka, paling kerap setiap 10 minit.
+  async function loadOrders(force) {
+    if (!getState().ebay.connected) { orders = null; tried = 0; return; }
+    if (!force && Date.now() - tried < 6e5) return;
+    tried = Date.now();
+    try { orders = await api('GET', '/ebay/orders'); trouble = ''; } catch (e) { trouble = e.message; if (force) throw e; }
+    if (!force && !dialog.open && !document.activeElement?.matches('input, textarea, select')) await refresh();
+  }
+
+  function orderSection() {
+    const s = getState(); if (!s.ebay.connected) return '';
+    const rows = orders?.rows || []; const matched = rows.filter((r) => r.itemId && r.amountRm !== null);
+    return `<section id="orders"><div class="bar"><h3>eBay orders</h3><button data-orders>Check now</button></div>
+      ${trouble ? `<p class="hint">${esc(trouble)}</p>` : ''}${(orders?.changed || []).map((c) => `<p class="hint">Order ${esc(c.orderId)} (${esc(c.title)}) was cancelled or refunded on eBay. Delete its sale below if the item came back.</p>`).join('')}
+      ${rows.length ? `<p class="mute">Paid orders from the last 90 days that aren't in your records yet. Adding one takes the units out of stock and adds the sale to upcoming payouts.</p>${matched.length > 1 ? `<div class="actions"><button class="primary" data-addall>Add all ${matched.length} matched orders</button></div>` : ''}` : `<p class="mute empty">${orders ? 'All paid orders are in your records.' : trouble ? '' : 'Checking eBay…'}</p>`}
+      ${rows.map((r) => `<div class="line order"><span><strong>${esc(r.title)}</strong><small>${when(r.at)} · ${count(r.qty, 'unit')} · ${r.amountRm === null ? 'not in US$ or RM, record it yourself' : `${money(r.amountRm)}, fees ${r.estimated ? 'about ' : ''}${money(r.feeRm)}`}${r.partRefund ? ' · partly refunded, check the amount' : ''}</small></span><span class="end-col"><select aria-label="Product for ${esc(r.title)}" data-for="${esc(r.key)}"><option value="">Choose a product</option>${s.items.map((i) => `<option value="${i.id}" ${i.id === r.itemId ? 'selected' : ''}>${esc(i.name)} (${i.stock.onHand} in stock)</option>`).join('')}</select><button data-add="${esc(r.key)}" ${r.amountRm === null ? 'disabled' : ''}>Add</button><button data-hide="${esc(r.key)}">Hide</button></span></div>`).join('')}</section>`;
+  }
+  async function addOrders(add) {
+    const r = await api('POST', '/ebay/orders', { add }); orders = { rows: r.rows, changed: r.changed };
+    await refresh();
+    toast([r.added ? `${count(r.added, 'order')} added.` : '', r.failed.length > 1 ? `${r.failed.length} not added. ${r.failed[0].error}` : r.failed[0]?.error].filter(Boolean).join(' ') || 'Nothing to add.');
+  }
+
   function attention() {
     const s = getState(); const out = [];
     const tracked = s.items.filter((i) => i.stock.moves);
     for (const i of tracked.filter((x) => x.stock.onHand <= s.settings.lowStock)) out.push([i.stock.onHand ? `${esc(i.name)}: only ${i.stock.onHand} left` : `${esc(i.name)}: out of stock`, `<button data-record="purchase" data-item="${i.id}">Restock</button>`]);
     const late = s.report.payouts.waiting.filter((e) => e.overdue);
     if (late.length) out.push([`${count(late.length, 'payout')} waiting more than 7 days`, '<button data-tab="duit">View</button>']);
+    const fresh = orders?.rows.length; if (fresh) out.push([`${count(fresh, 'eBay order')} not in your records yet`, '<button data-tab="duit">View</button>']);
     const wait = s.items.filter((i) => i.status === 'pending').length;
     if (wait) out.push([`${count(wait, 'listing')} awaiting your approval`, '<button data-tab="lulus">Review</button>']);
     for (const i of s.items.filter((x) => x.status === 'failed')) out.push([`${esc(i.name)}: publish failed`, `<button data-open="${i.id}">Open</button>`]);
@@ -116,7 +141,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     <section><div class="bar"><h3>Sales by channel</h3><small>Share of sales, ${PERIOD[r.period].toLowerCase()}</small></div>${channels.map(([k, v]) => `<div class="line channel"><span class="logo ${k}">${CHANNEL[k]}</span><span>${count(v.orders, 'order')}</span><span class="amount">${money(v.sales)}</span><span class="share">${c.sales ? ((v.sales / c.sales) * 100).toFixed(1) : '0.0'}%</span></div>`).join('')}</section></div>
     <div><section><div class="bar"><h3>Payouts</h3><button class="link" data-tab="duit">View all</button></div><div class="bank"><span>Waiting to reach your bank</span><strong>${money(r.payouts.totalRm)}</strong><small>${wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting'}</small></div>${payoutRows(wait.slice(0, 3)) + payoutRows(r.payouts.recent.slice(0, wait.length ? 2 : 4)) || '<p class="mute empty">Sales you record show up here until the money reaches your bank.</p>'}</section>
     <section><div class="bar"><h3>Stock on hand</h3><button class="link" data-tab="stok">View all</button></div>${stock.length ? `<table><thead><tr><th>Product</th><th>Units</th></tr></thead><tbody>${stock.toSorted((a, b) => a.stock.onHand - b.stock.onHand).slice(0, 6).map((i) => `<tr><td>${esc(i.name)}</td><td>${i.stock.onHand}</td></tr>`).join('')}</tbody></table>` : '<p class="mute empty">No stock recorded yet.</p>'}</section></div></div>`;
-    charts.forEach(draw);
+    charts.forEach(draw); loadOrders().catch(() => {});
   }
 
   function entryRows(list) {
@@ -143,8 +168,9 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const s = getState(); const p = s.report.payouts;
     const list = s.ledger.filter((e) => e.type !== 'adjust' && (filter === 'all' || (filter === 'in' ? ['sale', 'income'] : ['purchase', 'expense']).includes(e.type)));
     head('Money', `<button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button>${s.phone ? '<button data-export>Export for Excel</button>' : '<a class="btn" href="/api/export.csv" download>Export for Excel</a>'}`);
-    main.innerHTML = `<section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
+    main.innerHTML = `${orderSection()}<section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
     <section><div class="bar"><h3>Transactions</h3><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['in', 'In'], ['out', 'Out']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${l}</button>`).join('')}</div></div>${entryRows(list)}${older(s)}</section>`;
+    loadOrders().catch(() => {});
   }
 
   function form(type, itemId = '', keep = {}) {
@@ -186,6 +212,10 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     else if ('close' in d) dialog.close();
     else if (d.filter) { filter = d.filter; moneyView(); }
     else if (d.received) run(async () => { await api('POST', `/ledger/${d.received}/received`); await refresh(); toast('Payout marked as received.'); }, b);
+    else if ('orders' in d) run(async () => { await loadOrders(true); await refresh(); toast(orders.rows.length ? `${count(orders.rows.length, 'order')} to add.` : 'No new orders.'); }, b);
+    else if (d.add) { const itemId = b.parentElement.querySelector('select').value; if (itemId) run(() => addOrders([{ key: d.add, itemId }]), b); else toast('Choose which product this is first.'); }
+    else if ('addall' in d) run(() => addOrders(orders.rows.filter((r) => r.itemId && r.amountRm !== null).map((r) => ({ key: r.key }))), b);
+    else if (d.hide) run(async () => { await api('POST', '/ebay/orders', { hide: [d.hide] }); orders.rows = orders.rows.filter((r) => r.key !== d.hide); await refresh(); }, b);
     else if (d.undo) confirmBox('Delete this record?', 'Your stock and money totals will be recalculated. This can\'t be undone.', 'Delete', async () => { await api('DELETE', `/ledger/${d.undo}`); });
     else return false;
     return true;

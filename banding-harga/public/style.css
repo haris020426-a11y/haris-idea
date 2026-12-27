@@ -106,3 +106,6 @@ dialog { border:1px solid #41518f; border-radius:14px; background:var(--panel); 
 }
 @media (max-width:640px) { header { position:static; } .long { display:none; } .steps li { flex-direction:column; align-items:flex-start; gap:.3rem; font-size:.87rem; } .dock { padding-left:.9rem; } .dock strong { font-size:.95rem; line-height:1.3; } }
 @media (max-width:480px) { .offers li { flex-wrap:wrap; } .offer-name { flex-basis:calc(100% - 56px); } .offers .amount { margin-left:54px; margin-right:auto; text-align:left; } .choose button, .start button { width:100%; } .start .actions { width:100%; } .setup > li { gap:.7rem; } .setup .search { flex-direction:column; align-items:stretch; } .bar .seg { flex-wrap:wrap; } }
+.setup code { display:block; overflow-wrap:anywhere; user-select:all; font-size:.88rem; } .setup .line { border-top:1px solid var(--line); } .setup .line small { display:block; }
+.order .end-col { flex-wrap:wrap; justify-content:flex-end; } .order select { width:auto; max-width:220px; margin:0; }
+@media (max-width:640px) { .order { flex-direction:column; align-items:stretch; } .order .end-col { justify-content:flex-start; } .order select { flex:1 1 100%; max-width:none; } }

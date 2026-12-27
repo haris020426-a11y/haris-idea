@@ -9,8 +9,8 @@ Link dibuat dengan menulis `setup.json` ke `~/saurusshop-data` (cara penuh dalam
 
 ## Sambung eBay dan guna harga Shopee
 Jangan hantar key dalam chat atau GitHub.
-- **eBay**: isi App ID, Cert ID dan RuName dalam Settings app. Dalam eBay Developer, alamat selepas log masuk (accepted URL) untuk RuName: `https://saurusshop.com/`.
-- Selepas log masuk eBay, salin alamat penuh di bar alamat dan tampal dalam Settings app.
+- **eBay**: ikut **Settings → Connect eBay** dari atas ke bawah; semua alamat dan token yang eBay minta ada butang **Copy** di situ. Langkah penuh ada dalam `banding-harga/PANDUAN.md`.
+- Alamat notis padam akaun: `https://saurusshop.com/ebay/account-deletion`. Accepted URL untuk RuName: `https://saurusshop.com/`. Selepas log masuk eBay, app sambung sendiri.
 - **Harga Shopee**: tak perlu API. Dalam page barang, tekan **Open on Shopee**, kemudian isi harga di **Add a Shopee price**. Server tak boleh ambil harga sendiri sebab Shopee minta log masuk.
 - API Shopee hanya perlu kalau nak publish listing terus ke Shopee. Caranya ada dalam `banding-harga/PANDUAN.md`; di Hostinger, isi key dalam Environment variables.
 

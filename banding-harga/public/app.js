@@ -9,6 +9,8 @@ let state = null;
 let tab = 'papan';
 let period = 'today';
 let setup = null; // polisi dan lokasi eBay yang dah dimuat
+let tested = null; // keputusan uji key eBay
+let landed = null; // alamat selepas log masuk eBay
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const money = (n, cur) => (n === null || n === undefined ? '–' : (cur === 'USD' ? 'US$' : 'RM') + Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -64,7 +66,7 @@ addEventListener('hashchange', () => { if (setupCode()) createPassword(setupCode
 function login(why = '') {
   document.body.classList.add('locked'); $('#mode').hidden = true;
   main.innerHTML = `<section class="login">${BRAND}<h2>Log in</h2>${/setup link/.test(why) ? `<p class="note">${esc(why)}</p>` : ''}<form id="login"><label>App password<input type="password" name="password" autocomplete="current-password" required></label><div class="actions"><button class="primary">Log in</button></div></form></section>`;
-  $('#login').onsubmit = (e) => { e.preventDefault(); run(async () => { await api('POST', '/login', { password: e.target.password.value }); await refresh(); }); };
+  $('#login').onsubmit = (e) => { e.preventDefault(); run(async () => { await api('POST', '/login', { password: e.target.password.value }); await refresh(); await land(); }); };
 }
 
 function render() {
@@ -85,7 +87,15 @@ const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const KEY = { EBAY_CLIENT_ID: 'App ID (Client ID)', EBAY_CLIENT_SECRET: 'Cert ID (Client Secret)', EBAY_RUNAME: 'RuName (eBay Redirect URL name)', SHOPEE_AFFILIATE_ID: 'Affiliate App ID', SHOPEE_AFFILIATE_SECRET: 'Affiliate Secret' };
 const site = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`;
 const keyForm = (group, names) => `<form data-keys="${group}" class="grid">${names.map((k) => `<label>${KEY[k]}<input name="${k}" type="password" autocomplete="off" placeholder="${state.keys[k] ? 'Saved. Paste to replace.' : ''}"></label>`).join('')}<div class="actions wide"><button>Save keys</button>${names.some((k) => state.keys[k]) ? `<button type="button" class="danger" data-forget="${group}">Remove keys</button>` : ''}</div></form>`;
-const finish = (k) => `<div class="actions"><button data-connect="${k}">Log in to ${PLATFORM[k]}</button></div><form data-finish="${k}" class="search"><input name="url" required autocomplete="off" aria-label="Address after logging in" placeholder="Paste the full address you land on after logging in"><button>Connect</button></form>`;
+const copyRow = (label, value) => `<div class="line"><span><small>${label}</small><code>${esc(value)}</code></span><button type="button" data-clip="${esc(value)}">Copy</button></div>`;
+const finish = (k) => `<div class="actions"><button data-connect="${k}">Log in to ${PLATFORM[k]}</button></div>${k === 'ebay' && state.ebay.notice ? '<details><summary>Didn\'t come back here after logging in?</summary>' : ''}<form data-finish="${k}" class="search"><input name="url" required autocomplete="off" aria-label="Address after logging in" placeholder="Paste the full address you land on after logging in"><button>Connect</button></form>${k === 'ebay' && state.ebay.notice ? '</details>' : ''}`;
+// Kembali dari eBay: sambung terus, tanpa perlu salin alamat.
+async function land() {
+  if (!landed) return;
+  const url = landed; landed = null; tab = 'tetapan';
+  try { await api('POST', '/connect/ebay', { url }); toast('eBay account connected. Now choose your policies.'); } catch (e) { toast(e.message); }
+  await refresh();
+}
 
 function ebaySetup() {
   const e = state.ebay; const s = state.settings.ebay;
@@ -95,11 +105,14 @@ function ebaySetup() {
   const policies = !e.connected ? '<p class="mute">Available after you connect.</p>' : setup ? `<form id="policies" class="grid">${Object.entries(names).map(([k, l]) => `<label>${l}<select name="${k}"><option value="">${setup[k].length ? 'Choose' : 'None found on eBay'}</option>${setup[k].map((x) => `<option value="${esc(x.id)}" ${x.id === s[k] ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`).join('')}<div class="actions wide"><button>Save choices</button></div></form>
     ${['payment', 'returns', 'fulfillment'].some((k) => !setup[k].length) ? `<p class="hint">Create the missing policies in ${site('https://www.ebay.com/bp/manage', 'eBay business policies')}, then load again.</p>` : ''}
     ${setup.location.length ? '' : '<form id="location" class="grid"><p class="wide">Your account has no ship-from location yet. Add one in Malaysia:</p><label>City<input name="city" required></label><label>State<input name="state" required></label><label>Postcode<input name="postcode" required inputmode="numeric" pattern="[0-9]{5}"></label><div class="actions wide"><button>Add location to eBay</button></div></form>'}` : `<p class="mute">${ready ? 'Saved.' : 'Choose how buyers pay, return and receive items.'}</p><div class="actions"><button data-setup>${ready ? 'Change' : 'Load from eBay'}</button></div>`;
-  return `<section><h3>Connect eBay</h3><ol class="setup">
-    ${step(1, 'Add your eBay keys', e.hasKeys, `<p class="mute">Get a Production keyset from ${site('https://developer.ebay.com/my/keys', 'eBay Developers')}. The first two turn on automatic price checks. The RuName lets the app list for you.</p>${keyForm('ebay', ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME'])}`)}
-    ${step(2, 'Connect your seller account', e.connected, e.canConnect ? (e.connected ? '<p class="good">Connected.</p>' : '') + finish('ebay') : '<p class="mute">Add all three keys first.</p>')}
-    ${step(3, 'Choose policies and location', ready, policies)}
-    ${step(4, 'Turn on live publishing', state.live, `<p class="mute">${state.live ? 'On. Listings go to your store after you approve each one.' : 'Off. Approving only runs a simulation.'}</p><div class="actions"><button data-live="${state.live ? 'off' : 'on'}" ${state.liveFixed ? 'disabled' : ''}>${state.live ? 'Turn off' : 'Turn on'}</button></div>`)}</ol></section>`;
+  const n = e.notice ? 1 : 0; const keysPage = site('https://developer.ebay.com/my/keys', 'eBay Developers');
+  const result = !tested ? '' : tested.search ? '<p class="good">✓ Keys work. Automatic price checks are on.</p>' : tested.ok ? `<p class="hint">Your keys work, but price search didn\'t (${esc(tested.reason)}). eBay may need to approve your app for price search first. Listing and orders can still be connected, and you can add eBay prices yourself.</p>` : `<p class="hint">eBay refused these keys (${esc(tested.reason)}). Check that both come from the Production keyset${n ? ' and that step 1 is saved on eBay' : ''}.</p>`;
+  return `<section><h3>Connect eBay</h3><p class="mute">Turns on automatic eBay prices, listing after you approve, and eBay orders in Stock and Money.</p><ol class="setup">
+    ${n ? step(1, 'Unlock your Production keys', e.hasKeys, `<p class="mute">Create a Production keyset at ${keysPage}. eBay keeps it disabled until you set up account deletion notices. Press Notifications next to the App ID, choose Marketplace Account Deletion, enter your email and paste these two:</p>${copyRow('Notification endpoint', e.notice.url)}${copyRow('Verification token', e.notice.token)}`) : ''}
+    ${step(n + 1, 'Add your eBay keys', e.hasKeys, `<p class="mute">Paste the App ID and Cert ID from ${keysPage}. For the RuName, press User Tokens next to the App ID, then Get a Token from eBay via Your Application.</p>${n ? copyRow('Your auth accepted URL', location.origin + '/') : ''}${keyForm('ebay', ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME'])}${e.hasKeys ? `${result}<div class="actions"><button data-test>Test keys</button></div>` : ''}`)}
+    ${step(n + 2, 'Connect your seller account', e.connected, e.canConnect ? (e.connected ? '<p class="good">Connected.</p>' : '') + finish('ebay') : '<p class="mute">Add all three keys first.</p>')}
+    ${step(n + 3, 'Choose policies and location', ready, policies)}
+    ${step(n + 4, 'Turn on live publishing', state.live, `<p class="mute">${state.live ? 'On. Listings go to your store after you approve each one.' : 'Off. Approving only runs a simulation.'}</p><div class="actions"><button data-live="${state.live ? 'off' : 'on'}" ${state.liveFixed ? 'disabled' : ''}>${state.live ? 'Turn off' : 'Turn on'}</button></div>`)}</ol></section>`;
 }
 
 function settings() {
@@ -120,7 +133,7 @@ function settings() {
   const send = (f, fn) => { f.onsubmit = (e) => { e.preventDefault(); run(() => fn(Object.fromEntries(new FormData(f))), e.submitter); }; };
   const saved = async (path, body, msg) => { await api('POST', path, body); await refresh(); toast(msg); };
   send($('#set'), (v) => saved('/settings', v, 'Settings saved.'));
-  document.querySelectorAll('[data-keys]').forEach((f) => send(f, (v) => saved(`/keys/${f.dataset.keys}`, v, 'Keys saved.')));
+  document.querySelectorAll('[data-keys]').forEach((f) => send(f, async (v) => { tested = null; await saved(`/keys/${f.dataset.keys}`, v, 'Keys saved.'); if (f.dataset.keys === 'ebay' && state.ebay.hasKeys) { tested = await api('POST', '/ebay/check'); render(); } }));
   document.querySelectorAll('[data-finish]').forEach((f) => send(f, (v) => saved(`/connect/${f.dataset.finish}`, v, 'Account connected.')));
   if ($('#policies')) send($('#policies'), async (v) => { await api('POST', '/ebay/setup', v); setup = null; await refresh(); toast('Choices saved.'); });
   if ($('#location')) send($('#location'), async (v) => { await api('POST', '/ebay/location', v); setup = await api('GET', '/ebay/setup'); await refresh(); toast('Location added.'); });
@@ -146,9 +159,12 @@ document.addEventListener('click', (e) => {
   else if ('export' in d) run(backend.exportCsv, b);
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Rate updated.'); }, b);
   else if ('setup' in d) run(async () => { setup = await api('GET', '/ebay/setup'); render(); }, b);
-  else if (d.forget) confirmBox('Remove these keys?', d.forget === 'ebay' ? 'eBay will be disconnected and live publishing turned off.' : 'Automatic Shopee search will stop.', 'Remove keys', async () => { await api('DELETE', `/keys/${d.forget}`); setup = null; });
+  else if (d.forget) confirmBox('Remove these keys?', d.forget === 'ebay' ? 'eBay will be disconnected and live publishing turned off.' : 'Automatic Shopee search will stop.', 'Remove keys', async () => { await api('DELETE', `/keys/${d.forget}`); setup = tested = null; });
   else if (d.live === 'on') confirmBox('Turn on live publishing?', 'From now on, approving a listing puts it on your real store. Each listing still waits for your approval.', 'Turn on', () => api('POST', '/live', { on: true }));
   else if (d.live === 'off') run(async () => { await api('POST', '/live', { on: false }); await refresh(); }, b);
+  else if ('test' in d) run(async () => { tested = await api('POST', '/ebay/check'); render(); }, b);
+  else if (d.clip) run(async () => { try { await navigator.clipboard.writeText(d.clip); } catch { throw new Error('Couldn\'t copy. Select the text and copy it yourself.'); } toast('Copied.'); });
+  else if (d.connect === 'ebay' && state.ebay.notice) run(async () => { location.assign((await api('GET', '/connect/ebay')).url); }, b);
   else if (d.connect) { const w = open('', '_blank'); if (w) w.opener = null; run(async () => { try { const { url } = await api('GET', `/connect/${d.connect}`); if (w) w.location = url; else location = url; } catch (x) { w?.close(); throw x; } }, b); }
 });
 
@@ -161,9 +177,11 @@ if (!backend.phone && 'serviceWorker' in navigator) navigator.serviceWorker.regi
 const changed = (msg) => { if (msg) toast(msg); else if (!dialog.open && !document.activeElement?.matches('input, textarea, select')) run(refresh); };
 const boot = (was) => run(async () => {
   if (setupCode()) return createPassword(setupCode());
+  const back = new URLSearchParams(backend.phone ? '' : location.search);
+  if (back.has('state') && (back.has('code') || back.has('error'))) { landed = location.href; history.replaceState(null, '', '/'); }
   if (was?.tab) { tab = was.tab; period = was.period; products.show(was.open); }
   try { await backend.start(changed); } catch (e) { main.textContent = e.message; return; }
-  await refresh();
+  await refresh(); await land();
   if (was?.q && $('#q')) $('#q').value = was.q;
 });
 const hot = window.claude?.hot;
