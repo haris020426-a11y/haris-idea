@@ -27,7 +27,7 @@ const MENU = [
 
 async function api(method, path, body) {
   try { return await backend.call(method, path, body); } catch (e) {
-    if (e.status === 401 && path !== '/login') { login(); throw new Error('Log in first.'); }
+    if (e.status === 401 && path !== '/login') { login(e.message); throw new Error(e.message); }
     throw e;
   }
 }
@@ -45,9 +45,25 @@ async function run(fn, btn) {
 }
 async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
 
-function login() {
+const BRAND = '<div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>';
+const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
+// Link sekali guna: pemilik cipta kata laluan sendiri.
+function createPassword(code) {
   document.body.classList.add('locked'); $('#mode').hidden = true;
-  main.innerHTML = `<section class="login"><div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div><h2>Log in</h2><form id="login"><label>App password<input type="password" name="password" autocomplete="current-password" required></label><div class="actions"><button class="primary">Log in</button></div></form></section>`;
+  main.innerHTML = `<section class="login">${BRAND}<h2>Create your password</h2><p class="mute">Only someone with this password can open your records. Use at least 12 characters, and save it somewhere safe.</p><form id="create" class="stack"><input type="text" name="username" value="Price Compare" autocomplete="username" hidden><label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="200" required></label><label>Type it again<input type="password" name="again" autocomplete="new-password" required></label><label class="check"><input type="checkbox" id="see"> Show password</label><div class="actions"><button class="primary">Create password</button></div></form></section>`;
+  const f = $('#create');
+  $('#see').onchange = (e) => { for (const n of ['password', 'again']) f[n].type = e.target.checked ? 'text' : 'password'; };
+  f.onsubmit = (e) => { e.preventDefault(); run(async () => {
+    if (f.password.value !== f.again.value) throw new Error('The two passwords don\'t match.');
+    try { await api('POST', '/setup', { code, password: f.password.value }); } catch (x) { if (x.status === 410) { history.replaceState(null, '', '/'); login(x.message); } throw x; }
+    history.replaceState(null, '', '/'); await refresh(); toast('Password created. Use it to log in on your other devices.');
+  }, e.submitter); };
+}
+addEventListener('hashchange', () => { if (setupCode()) createPassword(setupCode()); });
+
+function login(why = '') {
+  document.body.classList.add('locked'); $('#mode').hidden = true;
+  main.innerHTML = `<section class="login">${BRAND}<h2>Log in</h2>${/setup link/.test(why) ? `<p class="note">${esc(why)}</p>` : ''}<form id="login"><label>App password<input type="password" name="password" autocomplete="current-password" required></label><div class="actions"><button class="primary">Log in</button></div></form></section>`;
   $('#login').onsubmit = (e) => { e.preventDefault(); run(async () => { await api('POST', '/login', { password: e.target.password.value }); await refresh(); }); };
 }
 
@@ -144,6 +160,7 @@ if (!backend.phone && 'serviceWorker' in navigator) navigator.serviceWorker.regi
 // Peranti lain ubah data: lukis semula, kecuali kau tengah menaip atau ada tetingkap terbuka.
 const changed = (msg) => { if (msg) toast(msg); else if (!dialog.open && !document.activeElement?.matches('input, textarea, select')) run(refresh); };
 const boot = (was) => run(async () => {
+  if (setupCode()) return createPassword(setupCode());
   if (was?.tab) { tab = was.tab; period = was.period; products.show(was.open); }
   try { await backend.start(changed); } catch (e) { main.textContent = e.message; return; }
   await refresh();

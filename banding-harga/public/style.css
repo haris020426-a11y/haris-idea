@@ -23,7 +23,7 @@ header { position:sticky; top:0; z-index:6; display:flex; align-items:center; fl
 #clock { margin-left:auto; font-size:.87rem; color:var(--mute); border:1px solid var(--line); border-radius:var(--r); padding:.35rem .7rem; font-variant-numeric:tabular-nums; } #clock span { padding-right:.6rem; margin-right:.6rem; border-right:1px solid var(--line); } #clock b { color:#fff; }
 #tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; } #tools:empty { display:none; }
 main { width:100%; max-width:1720px; padding:1rem 1.1rem 1.5rem; }
-.locked .rail, .locked header { display:none; } .locked .shell { display:block; } .locked .page { min-height:100vh; } .locked main { margin:auto; max-width:420px; } .login .brand { margin:-1.1rem -1.1rem 1rem; }
+.locked .rail, .locked header { display:none; } .locked .shell { display:block; } .locked .page { min-height:100vh; } .locked main { margin:auto; max-width:420px; } .stack > label { margin-top:.9rem; } .login .brand { margin:-1.1rem -1.1rem 1rem; }
 
 /* Butang dan borang */
 button, .btn { font:inherit; font-weight:600; border-radius:var(--r); border:1px solid var(--line); background:var(--chip); color:var(--ink); padding:.35rem .9rem; min-height:36px; cursor:pointer; }

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,4 +47,36 @@ test('di internet: 10 kali salah, alamat tu sahaja disekat', async (t) => {
   for (let i = 0; i < 10; i++) assert.equal((await go('salah', '1.1.1.1')).status, 401);
   assert.equal((await go('ujian-sahaja-panjang', '1.1.1.1')).status, 429);
   assert.equal((await go('ujian-sahaja-panjang', '2.2.2.2')).status, 200);
+});
+
+test('di internet: link sekali guna cipta kata laluan', async (t) => {
+  const dir = tmp(t); const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const link = (code, ms = 6e4) => fs.writeFileSync(path.join(dir, 'setup.json'), JSON.stringify({ hash: sha(code), until: Date.now() + ms }));
+  const call = await run(t, dir, {});
+  const setup = (code, password) => call('POST', '/api/setup', { code, password });
+  assert.equal((await setup('kod-satu', 'kata-laluan-panjang')).status, 503);
+  link('kod-lama', -1); assert.equal((await setup('kod-lama', 'kata-laluan-panjang')).status, 503);
+  link('kod-satu');
+  assert.equal((await call('GET', '/')).status, 200);
+  for (const p of ['/api/state', '/api/export.csv']) assert.equal((await call('GET', p)).status, 401);
+  assert.equal((await call('POST', '/api/items', { name: 'x' })).status, 401);
+  assert.equal((await call('POST', '/api/login', { password: '' })).status, 401);
+  assert.equal((await setup('salah', 'kata-laluan-panjang')).status, 410);
+  assert.equal((await setup(undefined, 'kata-laluan-panjang')).status, 410);
+  assert.equal((await setup('kod-satu', 'pendek')).status, 400);
+  // Serentak: seorang sahaja berjaya.
+  const both = await Promise.all([setup('kod-satu', 'kata-laluan-panjang'), setup('kod-satu', 'kata-laluan-panjang')]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 410]);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'auth.json'), 'utf8'), /kata-laluan/);
+  const h = { Cookie: both.find((r) => r.status === 200).headers.get('set-cookie').split(';')[0] };
+  assert.equal((await call('GET', '/api/state', null, h)).status, 200);
+  assert.equal((await setup('kod-satu', 'penceroboh-panjang')).status, 410);
+  assert.equal((await call('POST', '/api/login', { password: 'penceroboh-panjang' })).status, 401);
+  const again = await run(t, dir, {}); // selepas restart
+  assert.equal((await again('GET', '/api/state', null, h)).status, 200);
+  assert.equal((await again('POST', '/api/login', { password: 'kata-laluan-panjang' })).status, 200);
+  // Link baru menukar kata laluan dan melog keluar peranti lama.
+  link('kod-dua'); assert.equal((await setup('kod-dua', 'kata-laluan-baru-ni')).status, 200);
+  assert.equal((await call('GET', '/api/state', null, h)).status, 401);
+  assert.equal((await call('POST', '/api/login', { password: 'kata-laluan-panjang' })).status, 401);
 });

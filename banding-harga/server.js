@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './lib/store.js';
 import { UserError, createCore, str } from './lib/core.js';
+import { MIN, createAuth } from './lib/auth.js';
 import { createAffiliate } from './lib/affiliate.js';
 import { createEbay } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
@@ -20,7 +21,7 @@ const KEYS = {
   ebay: ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME'],
   affiliate: ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'],
 };
-const LOCKED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price Compare is locked</title><h1>Price Compare is locked</h1><p>The owner still needs to set a password. In Hostinger, add an environment variable named APP_PASSWORD with at least 12 characters, then restart the app.</p></html>';
+const LOCKED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price Compare is locked</title><h1>Price Compare is locked</h1><p>The owner still needs to create a password with a setup link.</p></html>';
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export const listingHash = (item, live) => crypto.createHash('sha256').update(JSON.stringify([item.id, item.target, live, item.listing])).digest('hex');
@@ -34,9 +35,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   affiliate ??= createAffiliate(cfg);
   const isLive = () => env.PUBLISH_LIVE === 'ya' || db.settings.live === true;
   const core = createCore({ db, save, ebay, shopee, affiliate, isLive, isImage: store.isImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
-  const password = env.APP_PASSWORD || '';
-  // Di internet, app dikunci terus selagi kata laluan belum cukup kuat.
-  const locked = hosted && password.length < 12;
+  const auth = createAuth({ env, dataDir, hosted });
   let fails = [];
   let busy = 0;
 
@@ -51,11 +50,18 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   }
 
   // Log masuk kekal walaupun server restart. Tukar kata laluan = semua peranti kena log masuk semula.
-  const sign = (until) => crypto.createHmac('sha256', store.sessionKey).update(`${until}\n${password}`).digest('hex');
+  const sign = (until) => crypto.createHmac('sha256', store.sessionKey).update(`${until}\n${auth.secret()}`).digest('hex');
   const loggedIn = (req) => {
-    if (!password) return true;
+    if (!auth.secret()) return !hosted;
     const [, until, sig] = /(?:^|;\s*)sid=(\d{13})\.([a-f0-9]{64})/.exec(req.headers.cookie || '') || [];
     return Boolean(sig && Number(until) > Date.now() && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(sign(until))));
+  };
+
+  const welcome = (res, req) => {
+    const until = String(Date.now() + 30 * 864e5);
+    const secure = hosted || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `sid=${until}.${sign(until)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`);
+    return { ok: true };
   };
 
   async function api(req, res, url) {
@@ -70,22 +76,26 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     }
     const b = m === 'GET' ? {} : await readBody(req);
 
-    if (p === '/api/login' && m === 'POST') {
+    if ((p === '/api/login' || p === '/api/setup') && m === 'POST') {
       const ip = String(hosted ? req.headers['x-forwarded-for'] || '' : '').split(',')[0].trim();
       fails = fails.filter((x) => x.t > Date.now() - 15 * 60000);
       if (fails.length >= 200 || fails.filter((x) => x.ip === ip).length >= 10) throw new UserError('Too many attempts. Try again in 15 minutes.', 429);
-      const h = (s) => crypto.createHash('sha256').update(String(s)).digest();
-      if (!password || !crypto.timingSafeEqual(h(b.password), h(password))) { fails.push({ t: Date.now(), ip }); throw new UserError('Wrong password.', 401); }
-      const until = String(Date.now() + 30 * 864e5);
-      const secure = hosted || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-      res.setHeader('Set-Cookie', `sid=${until}.${sign(until)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`);
-      return { ok: true };
+      const fail = { t: Date.now(), ip }; fails.push(fail); // dikira dulu, supaya cubaan serentak pun terhad
+      if (p === '/api/setup') {
+        const gone = () => new UserError('This setup link has expired or was already used. Ask for a new one.', 410);
+        if (!auth.validCode(b.code)) throw gone();
+        const pw = typeof b.password === 'string' ? b.password : '';
+        if (pw.length < MIN || pw.length > 200) { fails = fails.filter((x) => x !== fail); throw new UserError(`Use a password with at least ${MIN} characters.`); }
+        if (!await auth.create(b.code, pw)) throw gone();
+      } else if (!await auth.check(b.password)) throw new UserError('Wrong password.', 401);
+      fails = fails.filter((x) => x !== fail);
+      return welcome(res, req);
     }
-    if (!loggedIn(req)) throw new UserError('Log in first.', 401);
+    if (!loggedIn(req)) throw new UserError(auth.secret() ? 'Log in first.' : 'Open your setup link to create a password.', 401);
 
     if (p === '/api/state' && m === 'GET') {
       return {
-        ...core.state(url.searchParams.get('period')), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(password),
+        ...core.state(url.searchParams.get('period')), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys },
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
@@ -152,9 +162,11 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     try {
       const url = new URL(req.url, 'http://x');
       if (hosted && req.headers['x-forwarded-proto'] === 'http') { res.writeHead(308, { Location: `https://${req.headers.host}${req.url}` }); return res.end(); }
-      if (locked) { res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(LOCKED); }
+      if (hosted && !auth.secret() && !auth.canCreate()) { // di internet, terkunci terus selagi tiada kata laluan atau link
+        res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(LOCKED);
+      }
       const hostname = (req.headers.host || '').replace(/:\d+$/, '');
-      if (!password && !LOCAL.has(hostname)) return json(403, { error: 'Set APP_PASSWORD in .env to open the app from outside this PC.' });
+      if (!hosted && !auth.secret() && !LOCAL.has(hostname)) return json(403, { error: 'Set APP_PASSWORD in .env to open the app from outside this PC.' });
       if (req.method === 'GET' && store.isImage(url.pathname)) {
         if (!loggedIn(req)) return json(401, { error: 'Log in first.' });
         const img = store.readImage(url.pathname);

@@ -57,7 +57,9 @@ Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings
 
 ## Buka di hagormy.com
 - App ni berjalan di Hostinger melalui `hosting.js` (Node.js 24, jenis "other", tiada build). PC tak perlu hidup.
-- Ia terkunci sehingga `APP_PASSWORD` (sekurang-kurangnya 12 aksara) diisi dalam Environment variables di hPanel. Tukar kata laluan di situ juga; semua peranti kena log masuk semula.
+- Kata laluan dicipta sendiri melalui link sekali guna (`https://hagormy.com/#setup=KOD`). Tanpa kata laluan atau link yang sah, app terkunci. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang, dan semua peranti kena log masuk semula.
+- Link dibuat dengan menulis `setup.json` (`hash` SHA-256 bagi kod, `until` dalam milisaat) ke `~/price-compare-data`. Kod asal jangan disimpan dalam repo.
+- `APP_PASSWORD` dalam Environment variables di hPanel masih boleh diguna, dan ia mengatasi kata laluan tadi.
 - Rekod dan gambar disimpan dalam `~/price-compare-data` di Hostinger, di luar folder app, supaya kekal bila app dikemas kini. Ia berasingan daripada app PC dan versi phone.
 - Untuk kemas kini: zip `package.json`, `server.js`, `hosting.js`, `lib` dan `public` sahaja.
 
