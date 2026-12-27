@@ -65,6 +65,11 @@ export function decide(item, a, s) {
   if (item.target === 'ebay' && a.ebay && a.ebay.count < 3) warn.push(`Only ${a.ebay.count} eBay price${a.ebay.count === 1 ? '' : 's'}. Add a few more for a fairer comparison.`);
   if (item.target === 'ebay' && a.ready && item.costRm == null) warn.push('Your cost is set to the Shopee price. If you buy from a supplier, enter that cost instead.');
   const out = (level, title, text) => ({ level, title, text, warn });
+  if (!a.ready && a.budget) {
+    const b = a.budget; const rm = (n) => `RM${n.toFixed(2)}`; const rest = b.shipping ? '' : ' Shipping isn\'t included yet.';
+    if (b.most <= 0) return out('no', 'Too cheap to make a profit', `At the typical eBay price of US$${a.market.toFixed(2)}, fees and shipping leave no room for a ${s.marginMin}% margin.`);
+    return out('wait', `Buy it for ${rm(b.most)} or less`, `At US$${b.price.toFixed(2)}, that keeps at least a ${s.marginMin}% margin.${b.best > b.most * 0.3 ? ` At ${rm(b.best)} or less you keep ${s.marginMax}%.` : ''}${rest} Add your cost to check it.`);
+  }
   if (!a.ready) return out('wait', 'Add your cost to see the profit', item.target === 'ebay' ? 'Pick a Shopee price above, or enter what the product costs you.' : 'Enter what the product costs you, or check eBay prices above.');
   if (a.verdict === 'impossible') return out('no', 'Fees and margin are over 100%', 'Check the fees and margin in Settings.');
   if (a.market === null) return out('wait', `Check ${other} prices first`, 'The suggested price below only covers your cost and margin. It isn\'t compared with other sellers yet.');
@@ -92,7 +97,13 @@ export function analyse(item, s, others = []) {
   const totals = (item.ebayResults || []).map((r) => r.totalUsd).filter((n) => n > 0);
   const ebay = totals.length ? { low: Math.min(...totals), high: Math.max(...totals), count: totals.length } : null;
   const base = { ship, ebay, currency, market: market === null ? null : round2(market), ebayMedianUsd: ebayMedianUsd === null ? null : round2(ebayMedianUsd) };
-  if (cost === null) return { ...base, ready: false };
+  if (cost === null) {
+    // Belum ada kos: harga ikut apa yang laku, dan berapa paling mahal kau patut beli untuk capai margin.
+    if (target !== 'ebay' || !(market > 0)) return { ...base, ready: false };
+    const c = channel(target, s); const price = round2(market * 0.98); const spend = (item.shippingRm ?? ship?.rateRm ?? 0) + (item.otherRm || 0) + c.fixedRm;
+    const most = (m) => Math.floor((price * c.rate * (1 - (c.feePct + c.dutyPct + m) / 100) - spend) * 100) / 100;
+    return { ...base, ready: false, budget: { price, most: most(s.marginMin), best: most(s.marginMax), shipping: Boolean(item.shippingRm ?? ship?.rateRm) } };
+  }
 
   const shipRm = item.shippingRm ?? ship?.rateRm ?? 0;
   const totalCostRm = cost + shipRm + (item.otherRm || 0);

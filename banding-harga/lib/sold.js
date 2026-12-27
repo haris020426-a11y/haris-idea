@@ -1,7 +1,8 @@
 // Barang yang terjual di eBay dalam 30 hari lepas. Datanya datang dari halaman "Sold items" yang pengguna buka dan salin sendiri:
 // API jualan eBay tak dibuka kepada developer baru, dan eBay melarang robot membaca halamannya.
 export const DAYS = 30;
-export const soldUrl = (q) => 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: q, LH_Sold: '1', LH_Complete: '1', LH_BIN: '1', LH_ItemCondition: '1000', _sop: '13', _ipg: '240' });
+// Penjual di Malaysia sahaja. saslc + _salic=127 ialah tapisan "Located in Malaysia" eBay (kod dari senarai pihak ketiga), jadi parseSold semak lokasi setiap barang juga.
+export const soldUrl = (q) => 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: q, LH_Sold: '1', LH_Complete: '1', LH_BIN: '1', LH_ItemCondition: '1000', _sargn: '-1', saslc: '1', _salic: '127', _sop: '13', _ipg: '240' });
 
 const clean = (s) => String(s ?? '').replace(/[\s\u200b-\u200f\u2060]+/g, ' ').trim();
 const MONTH = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -25,18 +26,24 @@ function money(line, usdMyr) {
 const SHIP = /(delivery|shipping|postage)/i;
 const META = /^(brand new|new( \(other\))?|new with.*|new without.*|new other.*|pre-owned|open box.*|for parts.*|refurbished.*|sponsored|new listing|opens in a new window or tab|image|picture|\d+(\.\d+)? out of 5 stars.*|view similar.*|sell one like this|shop on ebay)\.?$/i;
 
+// Lokasi yang tertulis pada kad: true = Malaysia, false = negara lain, null = tak tertulis.
+function place(line) {
+  const m = /^(?:item )?(?:located in|location)\s*:?\s*(.+)$/i.exec(line) || /^from\s+(\p{Lu}[\p{L} ,.'()-]+)$/u.exec(line) || (SHIP.test(line) && /\bfrom\s+(\p{Lu}[\p{L} ,.'()-]+)$/u.exec(line));
+  return m ? /\bmalaysia\b/i.test(m[1]) : null;
+}
+
 export function parseSold(text, today, usdMyr = 4) {
-  const rows = []; let skipped = 0; let cur = null; let id = null; let img = null;
+  const rows = []; let skipped = 0; let cur = null; let id = null; let img = null; let half = '';
   const done = () => {
     if (!cur) return;
-    if (cur.title && cur.price > 0) rows.push({ id: cur.id, title: cur.title.slice(0, 200), date: cur.date, img: cur.img, priceUsd: round2(cur.price), shippingUsd: round2(cur.ship || 0), totalUsd: round2(cur.price + (cur.ship || 0)) });
+    if (cur.title && cur.price > 0) rows.push({ my: cur.my ?? null, id: cur.id, title: cur.title.slice(0, 200), date: cur.date, img: cur.img, priceUsd: round2(cur.price), shippingUsd: round2(cur.ship || 0), totalUsd: round2(cur.price + (cur.ship || 0)) });
     else skipped++;
     cur = null;
   };
   for (const raw of String(text).split(/[\n\t]+/)) {
     let line = clean(raw); if (!line) continue;
     let m = /^@@ITM:(\d{9,15})$/.exec(line);
-    if (m) { if (cur && !cur.price && !cur.title) cur.id = m[1]; else id = m[1]; continue; }
+    if (m) { if (cur && cur.price !== undefined && m[1] !== cur.id) done(); /* kad baru; kalau ia tak bertanda Sold, ia tak dikira */ if (cur && !cur.price && !cur.title) cur.id = m[1]; else id = m[1]; continue; }
     m = /^@@IMG:(https:\/\/i\.ebayimg\.com\/\S+)$/.exec(line);
     if (m) { img = m[1].slice(0, 300); continue; }
     const s = soldDate(line);
@@ -44,6 +51,9 @@ export function parseSold(text, today, usdMyr = 4) {
     if (!cur) continue;
     line = clean(line.replace(/^new listing\s*/i, '').replace(/opens in a new window or tab\.?$/i, ''));
     if (!line || META.test(line)) continue;
+    if (half) { line = `${half} ${line}`; half = ''; }
+    if (cur.title && /^(?:item )?(?:located in|location|from)\s*:?$/i.test(line)) { half = line; continue; } // label dan negara dalam baris berasingan
+    if (cur.title) cur.my ??= place(line);
     if (!cur.title) { if (/[a-z]{2}/i.test(line) && line.length >= 5) cur.title = line; continue; }
     if (cur.price === undefined) { const p = money(line, usdMyr); if (p !== null && !SHIP.test(line)) cur.price = p; else if (p !== null && !Number.isNaN(p)) cur.ship ??= p; } // julat harga: ambil yang rendah
     else if (cur.ship === undefined && SHIP.test(line)) { const p = money(line, usdMyr); cur.ship = p && !Number.isNaN(p) ? p : 0; }
@@ -51,7 +61,7 @@ export function parseSold(text, today, usdMyr = 4) {
   done();
   const age = (r) => daysAgo(r.date, today);
   const recent = merge([], rows.filter((r) => age(r) >= -1 && age(r) <= DAYS), today);
-  return { rows: recent, older: rows.filter((r) => age(r) > DAYS).length, skipped };
+  return { rows: recent.filter((r) => r.my), unknown: recent.filter((r) => r.my === null), abroad: recent.filter((r) => r.my === false).length, older: rows.filter((r) => age(r) > DAYS).length, skipped };
 }
 
 const keyOf = (r) => `${r.id || r.title.toLowerCase()}|${r.date}|${r.id ? '' : r.priceUsd}`;
@@ -78,6 +88,18 @@ export function groupSold(rows, today) {
     const p = g.map((r) => r.totalUsd);
     return { key: keyOf(g[0]), name: commonName(g.map((r) => r.title)), n: g.length, week: g.filter((r) => daysAgo(r.date, today) <= 7).length, last: g[0].date, low: Math.min(...p), high: Math.max(...p), mid: round2(mid(p)), img: g.find((r) => r.img)?.img || null, rows: g };
   }).sort((a, b) => b.n - a.n || b.week - a.week || b.last.localeCompare(a.last));
+}
+const MATERIAL = ['stainless steel', 'steel', 'sterling silver', 'pewter', 'cotton', 'silk', 'leather', 'bamboo', 'rattan', 'wood', 'wooden', 'brass', 'copper', 'ceramic', 'porcelain', 'glass', 'silicone', 'linen', 'satin', 'polyester', 'rayon', 'plastic'];
+const TRAIT = ['handmade', 'hand drawn', 'hand painted', 'hand woven', 'leakproof', 'waterproof', 'foldable', 'adjustable', 'rechargeable', 'reusable', 'microwave safe', 'dishwasher safe', 'insulated', 'wireless'];
+// Butiran permulaan untuk penerangan: hanya apa yang disebut kebanyakan tajuk terjual. Pengguna mesti semak dengan barangnya sendiri.
+export function factsFrom(titles) {
+  const text = titles.map((t) => ` ${t.toLowerCase().replace(/[-\s]+/g, ' ')} `); const common = (f) => text.filter(f).length * 2 > titles.length;
+  const has = (w) => common((t) => new RegExp(`(?<![a-z])${w}(?![a-z])`).test(t)); const cap = (s) => s[0].toUpperCase() + s.slice(1); const out = ['Brand new'];
+  const m = MATERIAL.find(has); if (m) out.push(`Material: ${m === 'wooden' ? 'wood' : m}`);
+  const size = /(?<![\w.])\d+(?:\.\d+)?\s?(?:ml|l|cm|mm|inch|inches|oz|kg|g)(?![a-z])/g;
+  for (const v of new Set(text[0].match(size) || [])) if (common((t) => t.includes(v))) out.push(`${/(ml|l|oz)$/.test(v) ? 'Capacity' : /g$/.test(v) ? 'Weight' : 'Size'}: ${v.replace(/(\d)\s?l$/, '$1L')}`);
+  for (const t of TRAIT) if (has(t)) out.push(cap(t));
+  return [...out, 'Ships from Malaysia'];
 }
 // Nama cadangan: perkataan yang dikongsi kebanyakan penjual, bukan tajuk seorang penjual bulat-bulat.
 export function commonName(titles) {

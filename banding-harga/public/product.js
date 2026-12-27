@@ -4,6 +4,8 @@ const STATUS = { pending: 'Awaiting approval', publishing: 'Publishing', publish
 const LEVEL = { go: '✓', thin: '!', no: '✕', wait: '?' };
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const BASIC = ['Brand', 'Type', 'Color', 'Material', 'Size'];
+import { preparePhoto } from './photo.js';
+
 const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No photo yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#5d676f"/></svg>';
 
 // Harga Shopee yang dah lama tak disemak, untuk barang yang kau teruskan.
@@ -14,7 +16,7 @@ const ago = (iso) => { const d = Math.floor((Date.now() - Date.parse(iso)) / 864
 
 export function createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go }) {
   const main = $('#main'); const dialog = $('#dialog');
-  let openId = null; let filter = 'all'; let saving = Promise.resolve(); let down = false; let photos = [];
+  let openId = null; let filter = 'all'; let saving = Promise.resolve(); let down = false; let photos = []; let tidy = true;
   for (const [t, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(t, () => { down = v; }, true);
 
   const items = () => getState().items;
@@ -168,10 +170,11 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       ${it.categoryOptions?.length > 1 ? `<label>Other matches<select id="cat">${it.categoryOptions.map((c) => `<option value="${esc(c.id)}" ${c.id === it.listing.categoryId ? 'selected' : ''}>${esc(c.path)}</option>`).join('')}</select></label>` : ''}
       <form data-cat class="search"><input name="q" required value="${esc(it.listing.title)}" aria-label="Find a category"><button>Find category</button></form></section>`;
   }
+  const fromSold = (it) => (locked(it) ? '' : `<p class="hint">Title, description and price are filled in from ${it.fromSold.n} sold item${it.fromSold.n === 1 ? '' : 's'}. ${photos.length ? 'Check' : 'Add your own photo, then check'} that every detail matches your item.${it.analysis.budget?.most > 0 ? ` To keep your margin, buy it for ${money(it.analysis.budget.most)} or less.` : ''}</p>`);
   function editor(it) {
     const l = it.listing; const eb = it.target === 'ebay'; const lock = locked(it);
-    return `<div class="build"><div>
-      <section><h3>Photos</h3><ul class="photos" id="photos">${photoGrid(lock)}</ul>${lock ? '' : `<label class="drop" id="drop"><input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Tap to choose, or drop them here. Up to 12, at least 500 pixels wide or tall.</small></label>
+    return `${it.fromSold ? `<div id="from">${fromSold(it)}</div>` : ''}<div class="build"><div>
+      <section><h3>Photos</h3><ul class="photos" id="photos">${photoGrid(lock)}</ul>${lock ? '' : `<label class="drop" id="drop"><input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Tap to choose, or drop them here. Up to 12, at least 500 pixels wide or tall.</small></label><label class="check"><input type="checkbox" id="tidy"${tidy ? ' checked' : ''}> Edit my photos for me</label><p class="mute">Brightens them. If the background is already plain and light, it becomes pure white and your item is centred.</p>
         ${getState().phone ? '' : '<details><summary>Add a photo by link</summary><form id="photo-link" class="search"><input name="url" type="url" required placeholder="https://" aria-label="Photo link"><button>Add</button></form></details>'}<small>Use your own photos, or ones you have permission to use.</small>`}</section>
       ${category(it)}
       <form id="edit"><fieldset ${lock ? 'disabled' : ''}>
@@ -221,7 +224,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     $('#hero').innerHTML = hero(it); $('#steps').innerHTML = steps(it); $('#verdict').innerHTML = verdict(it); $('#ship').innerHTML = shipping(it); $('#costs [name=shippingRm]').placeholder = shipHint(it); const wf = $('#costs [name=packedKg]'); if (wf) wf.placeholder = weightHint(it); $('#dock').innerHTML = dock(it);
     const again = $('.again'); if (again && usedOffer(it) && !again.contains(document.activeElement) && !$('[data-recheck]').price.value) again.outerHTML = recheck(it, usedOffer(it));
     if (!$('#edit')) return;
-    $('#preview').innerHTML = preview(it); $('#words').innerHTML = words(it); $('#photos').innerHTML = photoGrid(locked(it));
+    $('#preview').innerHTML = preview(it); if ($('#from')) $('#from').innerHTML = fromSold(it); $('#words').innerHTML = words(it); $('#photos').innerHTML = photoGrid(locked(it));
     const d = $('[name="l.description"]'); if (d !== document.activeElement) d.value = it.listing.description;
     const p = $('[name="l.price"]'); if (p !== document.activeElement) p.value = it.listing.price ?? '';
     counter();
@@ -255,19 +258,11 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     return it;
   }
 
-  async function shrink(file) {
-    let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`Couldn't open ${file.name}. Use a JPG, PNG or WebP photo.`); }
-    if (Math.max(bmp.width, bmp.height) < 500) throw new Error(`${file.name} is too small. Use a photo at least 500 pixels wide or tall.`);
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)); const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
-    return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
-  }
   async function addPhotos(files) {
     const id = openId; let bad = null;
     for (const f of files) {
       if (photos.length >= 12) { bad = 'You can add up to 12 photos.'; break; }
-      try { const blob = await shrink(f); const { url } = await api('POST', '/images', blob); if (openId !== id) return; photos.push(url); } catch (e) { bad = e.message; }
+      try { const blob = await preparePhoto(f, tidy); const { url } = await api('POST', '/images', blob); if (openId !== id) return; photos.push(url); } catch (e) { bad = e.message; }
     }
     await patch(); if (bad) toast(bad);
   }
@@ -297,7 +292,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   }
 
   // ---------- Peristiwa ----------
-  main.addEventListener('input', (e) => { if (e.target.name === 'l.title') counter(); });
+  main.addEventListener('input', (e) => { if (e.target.name === 'l.title') counter(); if (e.target.id === 'tidy') tidy = e.target.checked; });
   main.addEventListener('change', (e) => {
     if (e.target.id === 'files') { const f = [...e.target.files]; e.target.value = ''; run(() => addPhotos(f)); }
     else if (e.target.id === 'cat') run(() => act('POST', 'category', { id: e.target.value }));

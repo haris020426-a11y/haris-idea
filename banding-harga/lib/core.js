@@ -5,7 +5,7 @@ import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledg
 import { demoSearch } from './demo.js';
 import { orderRows } from './orders.js';
 import { RATES } from './shipping.js';
-import { daysAgo, groupSold, merge, parseSold, soldUrl } from './sold.js';
+import { daysAgo, factsFrom, groupSold, merge, parseSold, soldUrl } from './sold.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -44,6 +44,25 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   };
   const setSource = (it) => { const r = it.ebayResults; it.ebaySource = !r.length ? null : r.some((x) => x.demo) ? 'demo' : r.some((x) => !x.manual) ? 'live' : 'manual'; };
   const useOffer = (it, id) => { const o = it.shopeeOffers.find((x) => x.id === id); it.shopeeUsed = o?.id || null; it.shopeePrice = o?.priceRm ?? null; it.shopeeUrl = o?.url || it.shopeeUrl; };
+  // Harga cadangan ikut kos yang terbaru, selagi kau belum ubah harga tu sendiri.
+  const reprice = (it) => {
+    if (it.autoPrice == null) return;
+    if (it.listing.price !== it.autoPrice) { it.autoPrice = null; return; }
+    const a = analyse(it, db.settings, db.items); const p = a.recommended?.price ?? a.budget?.price;
+    if (p > 0) it.listing.price = it.autoPrice = p;
+  };
+  // Teruskan = siapkan listing. Publish masih perlukan kelulusan.
+  async function build(it) {
+    const a = analyse(it, db.settings, db.items); const l = it.listing;
+    it.decision = 'proceed'; it.status = 'draft';
+    l.title ||= cutTitle(it.name, maxTitle(it));
+    if (!(l.price > 0) && a.recommended) l.price = a.recommended.price;
+    describe(it); save();
+    if (it.target === 'ebay' && ebay.hasKeys && !l.categoryId) {
+      try { await setCategory(it, l.title); it.categoryError = null; } catch (e) { it.categoryError = e.message; }
+      save();
+    }
+  }
   const find = (id) => db.items.find((i) => i.id === id) || (() => { throw new UserError('Product not found.', 404); })();
 
   function applyInput(it, b) {
@@ -79,6 +98,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     if (l.title.length > max) out.push(`Title is too long (maximum ${max} characters).`);
     if (!l.description) out.push('Enter a listing description.');
     if (!(l.price > 0)) out.push('Choose or enter a selling price.');
+    if (it.autoPrice != null && !(it.costRm > 0) && !(it.shopeePrice > 0)) out.push('Add your cost, so the suggested price can be checked.');
     if (!(l.stock >= 1)) out.push('Stock must be at least 1.');
     if (it.target === 'shopee' && !(l.weightKg > 0)) out.push('Enter the product weight for Shopee.');
     // Berat tekaan tak boleh jadi asas listing. Kau sahkan dulu, atau isi kos pos sendiri.
@@ -188,20 +208,22 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     // Barang terjual 30 hari: dibaca dari halaman yang pengguna tampal. /read tak simpan apa-apa.
     if (p.startsWith('/api/sold')) {
       const today = nowLocal().slice(0, 10); db.sold ||= [];
+      const madeFrom = (g) => { const ids = new Set(g.rows.map((r) => r.id).filter(Boolean).map((x) => `https://www.ebay.com/itm/${x}`)); return db.items.find((i) => i.ebayResults.some((r) => r.sold && (ids.has(r.url) || (!r.url && g.rows.some((x) => !x.id && x.title === r.title))))); };
       const mid = (g) => { const a = g.flatMap((x) => x.rows.map((r) => r.totalUsd)).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
       if (p === '/api/sold' && m === 'GET') return { searches: db.sold.map((s) => {
-        const rows = s.rows.filter((r) => daysAgo(r.date, today) <= 30); const groups = groupSold(rows, today);
-        for (const g of groups) { const ids = new Set(g.rows.map((r) => r.id).filter(Boolean).map((x) => `https://www.ebay.com/itm/${x}`)); g.itemId = db.items.find((i) => i.ebayResults.some((r) => r.sold && ids.has(r.url)))?.id || null; }
-        return { id: s.id, q: s.q, at: s.at, count: rows.length, mid: mid(groups), words: popularWords(rows.map((r) => r.title), s.q), groups };
+        const rows = s.rows.filter((r) => r.my && daysAgo(r.date, today) <= 30); const groups = groupSold(rows, today);
+        for (const g of groups) g.itemId = madeFrom(g)?.id || null;
+        return { id: s.id, q: s.q, at: s.at, unchecked: s.rows.some((r) => !r.my), count: rows.length, mid: mid(groups), words: popularWords(rows.map((r) => r.title), s.q), groups };
       }) };
       if ((p === '/api/sold' || p === '/api/sold/read') && m === 'POST') {
-        const r = parseSold(String(b.text ?? '').slice(0, 1e6), today, db.settings.usdMyr);
-        if (p.endsWith('/read')) { const g = groupSold(r.rows, today); return { count: r.rows.length, older: r.older, skipped: r.skipped, mid: mid(g), top: g.slice(0, 5).map(({ name, n, mid: x }) => ({ name, n, mid: x })) }; }
+        const r = parseSold(String(b.text ?? '').slice(0, 1e6), today, db.settings.usdMyr); const blank = r.unknown.length;
+        if (b.malaysia === true) r.rows = merge(r.rows, r.unknown.map((x) => ({ ...x, my: true })), today); // pengguna sahkan halaman tu ditapis ke Malaysia
+        if (p.endsWith('/read')) { const g = groupSold(r.rows, today); return { count: r.rows.length, unknown: blank, abroad: r.abroad, older: r.older, skipped: r.skipped, mid: mid(g), top: g.slice(0, 5).map(({ name, n, mid: x }) => ({ name, n, mid: x })) }; }
         const q = str(b.q, 100); if (!q) throw new UserError('Enter what you searched for.');
-        if (!r.rows.length) throw new UserError('No sold items from the last 30 days were found in that page.');
+        if (!r.rows.length) throw new UserError('No items sold by sellers in Malaysia in the last 30 days were found in that page.');
         let s = db.sold.find((x) => x.q.toLowerCase() === q.toLowerCase());
         if (!s) { if (db.sold.length >= 30) throw new UserError('You can keep up to 30 lists. Remove one first.'); s = { id: id4('Q'), q, rows: [] }; }
-        s.rows = merge(s.rows, r.rows, today); s.at = new Date().toISOString();
+        s.rows = merge(s.rows.filter((x) => x.my), r.rows, today); s.at = new Date().toISOString();
         db.sold = [s, ...db.sold.filter((x) => x !== s)]; save();
         return { id: s.id };
       }
@@ -209,12 +231,15 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       if (!s) throw new UserError('List not found.', 404);
       if (!use && m === 'DELETE') { db.sold = db.sold.filter((x) => x !== s); save(); return { ok: true }; }
       if (use && m === 'POST') {
-        const g = groupSold(s.rows.filter((r) => daysAgo(r.date, today) <= 30), today).find((x) => x.key === b.key);
+        const g = groupSold(s.rows.filter((r) => r.my && daysAgo(r.date, today) <= 30), today).find((x) => x.key === b.key);
         if (!g) throw new UserError('That list has changed. Open it again.', 409);
-        const it = newItem({ name: str(b.name, 200), target: 'ebay' });
+        const old = madeFrom(g); if (old) return view(old); // ditekan dua kali = buka yang sama
+        const it = newItem({ name: str(b.name, 200) || g.name, target: 'ebay' });
         it.ebayQuery = s.q; it.ebayAt = s.at;
         it.ebayResults = g.rows.slice(0, 30).map((r) => ({ id: id4('E'), manual: true, sold: r.date, title: r.title, url: r.id ? `https://www.ebay.com/itm/${r.id}` : null, image: r.img, priceUsd: r.priceUsd, shippingUsd: r.shippingUsd, totalUsd: r.totalUsd }));
-        setSource(it); db.items.unshift(it); save();
+        setSource(it); it.fromSold = { n: g.n, last: g.last }; it.facts.features = factsFrom(g.rows.map((r) => r.title));
+        it.listing.price = it.autoPrice = analyse(it, db.settings, db.items).budget?.price ?? null;
+        db.items.unshift(it); await build(it); // tajuk, penerangan dan harga siap; publish tetap tunggu kelulusan
         return view(it);
       }
       throw new UserError('Not found.', 404);
@@ -282,7 +307,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       const used = it.shopeeOffers.find((x) => x.id === it.shopeeUsed); const at = new Date().toISOString();
       if (used) { it.shopeeWas = { priceRm: used.priceRm, at: used.at || it.createdAt }; Object.assign(used, { priceRm: price, at }); if (url) used.url = url; useOffer(it, used.id); }
       else { const o = { id: id4('S'), manual: true, title: it.name, url: url || it.shopeeUrl || null, priceRm: price, at }; it.shopeeOffers.unshift(o); useOffer(it, o.id); }
-      if (it.status !== 'published') it.status = 'draft'; // kos berubah: semak dan luluskan semula
+      if (it.status !== 'published') { it.status = 'draft'; reprice(it); } // kos berubah: semak dan luluskan semula
       save();
       return view(it);
     }
@@ -290,7 +315,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
 
     if (!action && m === 'PATCH') {
       const copy = structuredClone(it);
-      applyInput(copy, b);
+      applyInput(copy, b); reprice(copy);
       Object.assign(it, copy, { status: 'draft', error: null }); // apa-apa perubahan perlukan kelulusan baru
       save();
       return view(it);
@@ -324,6 +349,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
         it.shopeeOffers.unshift(o);
         if (!it.shopeeUsed) useOffer(it, o.id);
       }
+      reprice(it);
       it.status = 'draft'; save();
       return view(it);
     }
@@ -331,10 +357,11 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       it.ebayResults = it.ebayResults.filter((x) => x.id !== rowId); setSource(it);
       it.shopeeOffers = it.shopeeOffers.filter((x) => x.id !== rowId);
       if (it.shopeeUsed === rowId) useOffer(it, null);
+      reprice(it);
       it.status = 'draft'; save();
       return view(it);
     }
-    if (action === 'use' && rowId && m === 'POST') { useOffer(it, rowId); it.status = 'draft'; save(); return view(it); }
+    if (action === 'use' && rowId && m === 'POST') { useOffer(it, rowId); reprice(it); it.status = 'draft'; save(); return view(it); }
     if (action === 'category' && m === 'POST') {
       if (!ebay.hasKeys) throw new UserError('Add your eBay keys in Settings to look up categories.');
       await setCategory(it, str(b.q, 200), str(b.id, 20)); it.status = 'draft'; describe(it); save();
@@ -343,16 +370,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     if (action === 'describe' && m === 'POST') { describe(it, true); it.status = 'draft'; save(); return view(it); }
     if (action === 'skip' && m === 'POST') { Object.assign(it, { decision: 'skipped', status: 'draft' }); save(); return view(it); }
     if (action === 'proceed' && m === 'POST') {
-      // Teruskan = siapkan listing. Publish masih perlukan kelulusan di bawah.
-      const a = analyse(it, db.settings, db.items); const l = it.listing;
-      it.decision = 'proceed'; it.status = 'draft';
-      l.title ||= cutTitle(it.name, maxTitle(it));
-      if (!(l.price > 0) && a.recommended) l.price = a.recommended.price;
-      describe(it); save();
-      if (it.target === 'ebay' && ebay.hasKeys && !l.categoryId) {
-        try { await setCategory(it, l.title); it.categoryError = null; } catch (e) { it.categoryError = e.message; }
-        save();
-      }
+      await build(it);
       return view(it);
     }
     if (action === 'submit' && m === 'POST') { checkListing(it); it.status = 'pending'; it.decision = 'proceed'; it.error = null; save(); return view(it); }

@@ -36,11 +36,17 @@ Tekan **+ Record** di Dashboard, kemudian pilih:
 - Harga eBay ialah harga yang seller minta, bukan harga yang dah terjual.
 
 ## Best sellers: barang yang terjual dalam 30 hari
+**Penjual di Malaysia sahaja.** Link carian minta eBay tapis ke Malaysia, dan app semak lokasi pada setiap barang yang ditampal: negara lain dibuang. Barang yang eBay tak tunjuk lokasinya tak disimpan, melainkan kau tanda sendiri bahawa halaman tu memang ditapis ke Malaysia. Lokasi ialah apa yang penjual tulis pada barang, bukan bukti pendaftaran syarikat.
+
 Senarai ni datang dari halaman **Sold items** eBay yang kau salin sendiri. API jualan eBay tak dibuka kepada developer baru, dan eBay melarang robot membaca laman mereka, jadi app tak ambil data tu sendiri.
 1. Buka **Best sellers**, taip jenis barang, tekan **Find sold items**. eBay dibuka dengan tapisan siap: barang baru, dah terjual, yang terkini di atas.
-2. Di halaman eBay, tekan Ctrl+A kemudian Ctrl+C. Balik ke app dan tekan Ctrl+V dalam kotak.
-3. App buang jualan yang lebih 30 hari, kumpulkan barang yang sama, dan susun ikut yang paling banyak terjual. Semak, kemudian **Save this list**.
-4. **List similar** jadikan ia produk baru dengan harga terjual sebagai rujukan. Sambung macam biasa: harga Shopee, berat, Decide, Listing, Approve.
+2. Log masuk eBay kalau diminta (sejak Julai 2026 eBay perlukan log masuk untuk tengok barang terjual) dan pastikan **Item location** ialah Malaysia. Tekan Ctrl+A kemudian Ctrl+C. Balik ke app dan tekan Ctrl+V dalam kotak.
+3. App buang penjual luar Malaysia dan jualan yang lebih 30 hari, kumpulkan barang yang sama, dan susun ikut yang paling banyak terjual. Semak, kemudian **Save this list**.
+4. Barang paling laku keluar sebagai **slide show** di atas halaman. Hanya barang yang bertanda **Sold** di eBay masuk. Tekan satu slide dan listing terus disiapkan: tajuk, penerangan dan harga cadangan.
+   - Penerangan hanya guna butiran yang disebut kebanyakan tajuk terjual (bahan, saiz, ciri). Semak dengan barang kau sendiri.
+   - Harga ikut harga terjual, dan app beritahu berapa paling mahal kau patut beli untuk capai margin. Bila kos diisi, harga dikira semula selagi kau belum ubah sendiri. Tanpa kos, listing tak boleh dihantar untuk kelulusan.
+   - Tambah gambar kau sendiri. **Edit my photos for me** cerahkan gambar; kalau latarnya kosong dan cerah, ia diputihkan dan barang diletak di tengah.
+   - Masih perlukan **Review** dan approve sebelum apa-apa dipublish.
 5. Tekan **Update** setiap minggu dan tampal halaman baru. Jualan baru ditambah dan yang lama gugur sendiri. Dashboard ingatkan selepas 7 hari.
 
 Bilangan terjual dikira dari halaman yang ditampal sahaja, jadi jumlah sebenar mungkin lebih. App tak salin gambar atau penerangan penjual lain: guna gambar dan ayat sendiri, dan pastikan kau dibenarkan jual jenama tu.
