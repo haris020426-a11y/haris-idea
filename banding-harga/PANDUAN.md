@@ -64,7 +64,7 @@ Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings
 - Untuk kemas kini: zip `package.json`, `server.js`, `hosting.js`, `lib` dan `public` sahaja.
 
 ## Buka di saurusshop.com
-App yang sama, dengan rekod berasingan. Cara buka kunci dan sambung akaun ada dalam `saurusshop/PANDUAN.md`.
+**Website utama untuk app ni.** App yang sama, dengan rekod berasingan daripada hagormy.com. Kemas kini di sini dulu. Cara buka kunci dan sambung akaun ada dalam `saurusshop/PANDUAN.md`.
 
 ## Untuk developer
 `npm start` untuk jalankan, `npm test` untuk ujian. Data, key, token dan gambar disimpan dalam folder `data`, yang tak naik ke GitHub.

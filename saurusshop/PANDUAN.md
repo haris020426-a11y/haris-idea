@@ -3,10 +3,9 @@
 Laman ini menjalankan app Price Compare (folder `banding-harga` dalam repo ini) di Hostinger. Dipasang 25 Disember 2026.
 
 ## Buka kunci app
-App terkunci sehingga kau sendiri tetapkan kata laluan:
-1. hPanel → Websites → saurusshop.com → Environment variables.
-2. Tambah `APP_PASSWORD`, sekurang-kurangnya 12 aksara. **Jangan padam `DATA_DIR`.**
-3. Simpan, kemudian mulakan semula app.
+Ini website utama untuk Price Compare. Kata laluan dicipta sendiri melalui link sekali guna (`https://saurusshop.com/#setup=KOD`), tak perlu masuk hPanel. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang.
+
+Link dibuat dengan menulis `setup.json` ke `~/saurusshop-data` (cara penuh dalam `banding-harga/PANDUAN.md`). **Jangan padam `DATA_DIR`** dalam Environment variables.
 
 ## Sambung eBay dan guna harga Shopee
 Jangan hantar key dalam chat atau GitHub.
