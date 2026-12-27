@@ -26,3 +26,7 @@ ROAS ikut Meta: **1.31**. Lebihan atas kos iklan: RM23.61, belum tolak kos lain.
 2. Jangan ubah bajet atau off apa-apa hari ini.
 3. Nilai semula guna data 7 hari ikut ad set, dibandingkan dengan order berbayar WooCommerce.
 4. Ad set baru: kalau cecah ~RM99 spend (harga satu Pakej Lengkap) tanpa ATC, off.
+
+## Kemas kini: semakan order
+
+User sahkan ada **1 order** hari ini. Bilangan tally dengan Meta (1 purchase). Status bayaran order belum dinyatakan.
