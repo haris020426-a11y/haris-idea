@@ -92,7 +92,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   const offer = (it, o, kind) => {
     const used = o.id === it.shopeeUsed; const lock = locked(it);
     return `<li class="${used ? 'used' : ''}"><span class="mini">${o.image ? img(o.image) : BOX}</span><span class="offer-name">${o.url ? ext(o.url, esc(o.title)) : esc(o.title)}</span>
-      <span class="amount"><strong>${kind === 'ebay' ? money(o.totalUsd, 'USD') : money(o.priceRm)}</strong><small>${kind === 'ebay' ? money(o.totalUsd * getState().settings.usdMyr) : ''}</small></span>
+      <span class="amount"><strong>${kind === 'ebay' ? money(o.totalUsd, 'USD') : money(o.priceRm)}</strong><small>${kind === 'ebay' ? `${money(o.totalUsd * getState().settings.usdMyr)}${o.sold ? `<br>Sold ${o.sold.slice(8)}/${o.sold.slice(5, 7)}` : ''}` : ''}</small></span>
       ${kind === 'shopee' ? `<button class="pill" data-use="${o.id}" ${used || lock ? 'disabled' : ''}>${used ? '✓ Using' : 'Use'}</button>` : ''}<button class="x" data-drop="${o.id}" ${lock ? 'disabled' : ''} aria-label="Remove ${esc(o.title)}">×</button></li>`;
   };
   const offers = (it, list, kind) => (list.length ? `<ul class="offers">${list.slice(0, 5).map((o) => offer(it, o, kind)).join('')}</ul>${list.length > 5 ? `<details><summary>Show ${list.length - 5} more</summary><ul class="offers">${list.slice(5).map((o) => offer(it, o, kind)).join('')}</ul></details>` : ''}` : '');
@@ -101,7 +101,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     const used = it.shopeeOffers.find((o) => o.id === it.shopeeUsed);
     const ebay = `https://www.ebay.com/sch/i.html?_nkw=${q}&LH_BIN=1&LH_ItemCondition=1000`;
     return `<section class="market"><div class="bar"><h3>eBay</h3>${it.ebaySource === 'demo' ? '<span class="tag late">Sample prices</span>' : ''}</div>
-        <div class="big">${a.ebayMedianUsd === null ? '–' : money(a.ebayMedianUsd, 'USD')}</div><p class="mute">${a.ebay ? `Middle price, shipping included. ${a.ebay.count} listing${a.ebay.count === 1 ? '' : 's'} from ${money(a.ebay.low, 'USD')} to ${money(a.ebay.high, 'USD')}.` : 'No eBay prices yet.'}</p>
+        <div class="big">${a.ebayMedianUsd === null ? '–' : money(a.ebayMedianUsd, 'USD')}</div><p class="mute">${a.ebay ? `Middle price, shipping included. ${a.ebay.count} ${it.ebayResults.every((x) => x.sold) ? 'sold item' : 'listing'}${a.ebay.count === 1 ? '' : 's'} from ${money(a.ebay.low, 'USD')} to ${money(a.ebay.high, 'USD')}.` : 'No eBay prices yet.'}</p>
         <div class="actions">${ext(ebay, 'Open on eBay ↗', 'btn')}${ext(ebay + '&LH_Sold=1&LH_Complete=1', 'See sold prices ↗', 'btn')}</div>
         ${s.ebay.hasKeys ? `<form data-search="search" class="search"><input name="q" value="${esc(it.ebayQuery || it.name)}" aria-label="eBay search words" ${lock}><button ${lock}>Search</button></form>` : ''}
         ${offers(it, it.ebayResults, 'ebay')}

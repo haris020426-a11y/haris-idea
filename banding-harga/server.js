@@ -47,8 +47,8 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     for await (const c of req) { size += c.length; if (size > max) throw new UserError('Request is too large.', 413); parts.push(c); }
     return Buffer.concat(parts);
   }
-  async function readBody(req) {
-    const raw = await readRaw(req, 200000);
+  async function readBody(req, max = 200000) {
+    const raw = await readRaw(req, max);
     try { return raw.length ? JSON.parse(raw.toString('utf8')) : {}; } catch { throw new UserError('Invalid data.'); }
   }
 
@@ -77,7 +77,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       if (!url) throw new UserError('Use a JPG, PNG or WebP photo.');
       return { url };
     }
-    const b = m === 'GET' ? {} : await readBody(req);
+    const b = m === 'GET' ? {} : await readBody(req, p.startsWith('/api/sold') && loggedIn(req) ? 2e6 : undefined); // halaman eBay yang ditampal lebih besar
 
     if ((p === '/api/login' || p === '/api/setup') && m === 'POST') {
       const ip = String(hosted ? req.headers['x-forwarded-for'] || '' : '').split(',')[0].trim();

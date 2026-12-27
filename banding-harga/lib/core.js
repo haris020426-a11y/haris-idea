@@ -5,6 +5,7 @@ import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledg
 import { demoSearch } from './demo.js';
 import { orderRows } from './orders.js';
 import { RATES } from './shipping.js';
+import { daysAgo, groupSold, merge, parseSold, soldUrl } from './sold.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -33,7 +34,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   const view = (it) => {
     const analysis = analyse(it, db.settings, db.items);
     return { ...it, analysis, advice: decide(it, analysis, db.settings), hash: hash(it), stock: stockOf(db.ledger, it.id), missing: missing(it),
-      words: popularWords(it.ebayResults.filter((r) => !r.demo && !r.manual).map((r) => r.title), it.listing.title) };
+      words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
   };
   // Penerangan ikut butiran secara automatik, selagi kau belum ubah sendiri.
   const describe = (it, force) => {
@@ -161,7 +162,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   const state = (period) => ({
     report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
-    items: db.items.map(view), settings: db.settings, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, live: isLive(),
+    items: db.items.map(view), settings: db.settings, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
   });
 
   async function route(m, p, b) {
@@ -183,6 +184,40 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       const s = fromShare(b.text); const key = shopeeKey(s.url); const name = s.name.toLowerCase();
       const same = db.items.find((i) => key && [i.shopeeUrl, ...i.shopeeOffers.map((o) => o.url)].some((u) => u && shopeeKey(u) === key)) || db.items.find((i) => name && i.name.toLowerCase() === name);
       return { ...s, match: same ? { id: same.id, name: same.name, priceRm: same.shopeePrice } : null };
+    }
+    // Barang terjual 30 hari: dibaca dari halaman yang pengguna tampal. /read tak simpan apa-apa.
+    if (p.startsWith('/api/sold')) {
+      const today = nowLocal().slice(0, 10); db.sold ||= [];
+      const mid = (g) => { const a = g.flatMap((x) => x.rows.map((r) => r.totalUsd)).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
+      if (p === '/api/sold' && m === 'GET') return { searches: db.sold.map((s) => {
+        const rows = s.rows.filter((r) => daysAgo(r.date, today) <= 30); const groups = groupSold(rows, today);
+        for (const g of groups) { const ids = new Set(g.rows.map((r) => r.id).filter(Boolean).map((x) => `https://www.ebay.com/itm/${x}`)); g.itemId = db.items.find((i) => i.ebayResults.some((r) => r.sold && ids.has(r.url)))?.id || null; }
+        return { id: s.id, q: s.q, at: s.at, count: rows.length, mid: mid(groups), words: popularWords(rows.map((r) => r.title), s.q), groups };
+      }) };
+      if ((p === '/api/sold' || p === '/api/sold/read') && m === 'POST') {
+        const r = parseSold(String(b.text ?? '').slice(0, 1e6), today, db.settings.usdMyr);
+        if (p.endsWith('/read')) { const g = groupSold(r.rows, today); return { count: r.rows.length, older: r.older, skipped: r.skipped, mid: mid(g), top: g.slice(0, 5).map(({ name, n, mid: x }) => ({ name, n, mid: x })) }; }
+        const q = str(b.q, 100); if (!q) throw new UserError('Enter what you searched for.');
+        if (!r.rows.length) throw new UserError('No sold items from the last 30 days were found in that page.');
+        let s = db.sold.find((x) => x.q.toLowerCase() === q.toLowerCase());
+        if (!s) { if (db.sold.length >= 30) throw new UserError('You can keep up to 30 lists. Remove one first.'); s = { id: id4('Q'), q, rows: [] }; }
+        s.rows = merge(s.rows, r.rows, today); s.at = new Date().toISOString();
+        db.sold = [s, ...db.sold.filter((x) => x !== s)]; save();
+        return { id: s.id };
+      }
+      const [, sid, use] = /^\/api\/sold\/(\w+)(\/use)?$/.exec(p) || []; const s = db.sold.find((x) => x.id === sid);
+      if (!s) throw new UserError('List not found.', 404);
+      if (!use && m === 'DELETE') { db.sold = db.sold.filter((x) => x !== s); save(); return { ok: true }; }
+      if (use && m === 'POST') {
+        const g = groupSold(s.rows.filter((r) => daysAgo(r.date, today) <= 30), today).find((x) => x.key === b.key);
+        if (!g) throw new UserError('That list has changed. Open it again.', 409);
+        const it = newItem({ name: str(b.name, 200), target: 'ebay' });
+        it.ebayQuery = s.q; it.ebayAt = s.at;
+        it.ebayResults = g.rows.slice(0, 30).map((r) => ({ id: id4('E'), manual: true, sold: r.date, title: r.title, url: r.id ? `https://www.ebay.com/itm/${r.id}` : null, image: r.img, priceUsd: r.priceUsd, shippingUsd: r.shippingUsd, totalUsd: r.totalUsd }));
+        setSource(it); db.items.unshift(it); save();
+        return view(it);
+      }
+      throw new UserError('Not found.', 404);
     }
     if (p === '/api/items' && m === 'POST') {
       const it = newItem(b);

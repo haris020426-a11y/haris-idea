@@ -35,6 +35,16 @@ Tekan **+ Record** di Dashboard, kemudian pilih:
 - Yuran asal dalam Settings ialah **anggaran**. Tukar ikut penyata akaun kau.
 - Harga eBay ialah harga yang seller minta, bukan harga yang dah terjual.
 
+## Best sellers: barang yang terjual dalam 30 hari
+Senarai ni datang dari halaman **Sold items** eBay yang kau salin sendiri. API jualan eBay tak dibuka kepada developer baru, dan eBay melarang robot membaca laman mereka, jadi app tak ambil data tu sendiri.
+1. Buka **Best sellers**, taip jenis barang, tekan **Find sold items**. eBay dibuka dengan tapisan siap: barang baru, dah terjual, yang terkini di atas.
+2. Di halaman eBay, tekan Ctrl+A kemudian Ctrl+C. Balik ke app dan tekan Ctrl+V dalam kotak.
+3. App buang jualan yang lebih 30 hari, kumpulkan barang yang sama, dan susun ikut yang paling banyak terjual. Semak, kemudian **Save this list**.
+4. **List similar** jadikan ia produk baru dengan harga terjual sebagai rujukan. Sambung macam biasa: harga Shopee, berat, Decide, Listing, Approve.
+5. Tekan **Update** setiap minggu dan tampal halaman baru. Jualan baru ditambah dan yang lama gugur sendiri. Dashboard ingatkan selepas 7 hari.
+
+Bilangan terjual dikira dari halaman yang ditampal sahaja, jadi jumlah sebenar mungkin lebih. App tak salin gambar atau penerangan penjual lain: guna gambar dan ayat sendiri, dan pastikan kau dibenarkan jual jenama tu.
+
 ## Jambatan dengan Shopee (tanpa API)
 Semua langkah perlu disahkan oleh kau. App tak simpan, ubah atau publish apa-apa sendiri.
 1. Dalam Shopee, tekan **Share** dan salin pautan, kemudian **Paste from Shopee** dalam Price check. Di Android, app yang dah dipasang juga ada dalam senarai Share.
