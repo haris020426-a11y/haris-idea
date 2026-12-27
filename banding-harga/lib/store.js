@@ -33,6 +33,7 @@ export function openStore(dir) {
   for (const it of db.items) {
     // Produk daripada versi lama.
     it.decision ??= it.status === 'draft' ? null : 'proceed';
+    it.packedKg ??= null;
     it.facts ??= { features: [], box: [] };
     it.listing.aspects ??= it.listing.brand ? { Brand: it.listing.brand } : {};
     delete it.listing.brand;

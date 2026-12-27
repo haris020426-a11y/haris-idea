@@ -36,7 +36,7 @@ test('kongsi dari Shopee tak simpan apa-apa, dan barang yang sama dikenali', asy
 test('semak semula: listing live tak disentuh, yang belum live perlu diluluskan semula', async (t) => {
   let sent = 0; const ebay = { hasKeys: false, canConnect: false, connected: true, publish: async () => { sent++; return { listingId: '1', url: 'https://www.ebay.com/itm/1' }; } };
   const call = await start(t, { ebay });
-  const it = (await call('POST', '/items', { name: 'Kotak', target: 'ebay', shopeePrice: 20, listing: { description: 'd', price: 12, stock: 1, images: ['https://contoh.test/a.jpg'] } })).body; const u = `/items/${it.id}`;
+  const it = (await call('POST', '/items', { name: 'Kotak', target: 'ebay', shopeePrice: 20, packedKg: 0.1, listing: { description: 'd', price: 12, stock: 1, images: ['https://contoh.test/a.jpg'] } })).body; const u = `/items/${it.id}`;
   await call('POST', '/live', { on: true });
   let r = await call('POST', u + '/submit'); const old = r.body.hash;
   r = await call('POST', u + '/recheck', { price: 22 });

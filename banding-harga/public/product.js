@@ -131,15 +131,30 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   function verdict(it) {
     const v = it.advice; const a = it.analysis; const p = price(it);
     return `<div class="verdict ${v.level}"><span class="mark" aria-hidden="true">${LEVEL[v.level]}</span><div><h3>${v.title}</h3><p>${v.text}</p></div></div>
-      ${p ? `<dl class="sum"><div><dt>${p.label}</dt><dd>${money(p.v, a.currency)}</dd></div><div><dt>In ringgit</dt><dd>${money(p.revenueRm)}</dd></div><div><dt>Platform fees (estimate)</dt><dd>−${money(p.feesRm)}</dd></div><div><dt>Your total cost</dt><dd>−${money(a.totalCostRm)}</dd></div><div class="total"><dt>You keep</dt><dd class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} <small>${p.marginPct}%</small></dd></div></dl>${range(it)}` : ''}
+      ${p ? `<dl class="sum"><div><dt>${p.label}</dt><dd>${money(p.v, a.currency)}</dd></div><div><dt>In ringgit</dt><dd>${money(p.revenueRm)}</dd></div><div><dt>Platform fees (estimate)</dt><dd>−${money(p.feesRm)}</dd></div>${p.dutyRm ? `<div><dt>US import duty (estimate)</dt><dd>−${money(p.dutyRm)}</dd></div>` : ''}<div><dt>Product and other costs</dt><dd>−${money(a.totalCostRm - a.shipRm)}</dd></div><div><dt>Shipping${a.ship && !a.ship.manual && a.shipRm ? `, SpeedPAK${a.ship.confirmed ? '' : ' (estimate)'}` : ''}</dt><dd>${a.shipRm ? `−${money(a.shipRm)}` : '–'}</dd></div><div class="total"><dt>You keep</dt><dd class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} <small>${p.marginPct}%</small></dd></div></dl>${range(it)}` : ''}
       ${v.warn.map((w) => `<p class="hint">${w}</p>`).join('')}
       ${it.decision === 'proceed' || locked(it) ? '' : `<div class="actions choose"><button class="primary go" data-proceed>${it.decision === 'skipped' ? 'Proceed after all' : `Proceed: build ${PLATFORM[it.target]} listing`}</button>${it.decision === 'skipped' ? '<span class="mute">You skipped this product.</span>' : '<button data-skip>Skip it</button>'}</div>`}`;
   }
+  const weightHint = (it) => (it.analysis.ship?.guess ? `${it.analysis.ship.guess.kg} estimated` : '');
+  const shipHint = (it) => (it.analysis.ship?.rateRm ? `${it.analysis.ship.rateRm.toFixed(2)} SpeedPAK` : '');
+  // Berat dianggar oleh app, tapi kau yang sahkan. Kos pos ikut kadar Orange Connex.
+  function shipping(it) {
+    const h = it.analysis.ship; if (!h) return '';
+    const g = h.guess; const lock = locked(it); const r = getState().rates;
+    const calc = ext(r.link, 'Orange Connex calculator ↗');
+    const cost = h.manual ? `<p>Using the ${money(it.shippingRm)} you entered.${h.rateRm ? ` SpeedPAK would be ${money(h.rateRm)} at ${h.kg} kg.` : ''}</p>`
+      : h.rateRm ? `<p><strong>${money(h.rateRm)}</strong> to the US at ${h.kg} kg${h.range && h.range[0] !== h.range[1] ? `<small>${h.range[1] ? `Between ${money(h.range[0])} and ${money(h.range[1])}, depending on the real weight` : `From ${money(h.range[0])}, and could go over the 5 kg limit`}</small>` : ''}</p>`
+        : h.over ? `<p>Over the ${r.maxKg} kg limit for this service. Get a FedEx or DHL price from the ${calc} and enter it above.</p>` : '<p>Enter the packed weight to see the shipping cost.</p>';
+    return `<div class="again"><h4>Shipping with SpeedPAK ${h.confirmed ? '<span class="tag ok">✓ Weight confirmed</span>' : g ? '<span class="tag late">! Estimated weight</span>' : ''}</h4>${cost}
+      ${h.confirmed ? '' : g ? `<p class="mute">${esc(g.why)} Likely ${g.low} to ${g.high} kg packed.</p>${lock ? '' : `<button type="button" data-weight="${g.kg}">Confirm ${g.kg} kg</button>`}` : '<p class="mute">The app can\'t judge this one from its name. Weigh it with its box, or add the weight to the product name, like "500g".</p>'}
+      <p class="mute">Via Quantium, by actual weight. Longest side up to 60 cm, and length + width + height up to 90 cm. Rates checked ${esc(r.checked)} on the ${calc}. Peak season and other surcharges can be added to your bill.</p></div>`;
+  }
   const costs = (it) => `<form id="costs"><fieldset ${locked(it) ? 'disabled' : ''}><h3>Your costs</h3><div class="grid two">
       ${field('Product cost (RM)', 'costRm', it.costRm, `${NUM} placeholder="${it.target === 'ebay' && it.shopeePrice ? `${it.shopeePrice.toFixed(2)} from Shopee` : ''}"`)}
-      ${field('Shipping you pay (RM)', 'shippingRm', it.shippingRm, NUM)}
+      ${it.target === 'ebay' ? field('Packed weight (kg)', 'packedKg', it.packedKg, `${NUM} placeholder="${weightHint(it)}"`) : ''}
+      ${field('Shipping you pay (RM)', 'shippingRm', it.shippingRm, `${NUM} placeholder="${shipHint(it)}"`)}
       ${field('Other costs (RM)', 'otherRm', it.otherRm, NUM, 'Packaging, ads, tax')}
-      <label>Sell on<select name="target"><option value="ebay" ${it.target === 'ebay' ? 'selected' : ''}>eBay</option><option value="shopee" ${it.target === 'shopee' ? 'selected' : ''}>Shopee</option></select></label></div></fieldset></form>`;
+      <label>Sell on<select name="target"><option value="ebay" ${it.target === 'ebay' ? 'selected' : ''}>eBay</option><option value="shopee" ${it.target === 'shopee' ? 'selected' : ''}>Shopee</option></select></label></div></fieldset></form><div id="ship">${shipping(it)}</div>`;
 
   function aspectFields(it) {
     const v = it.listing.aspects; const defs = it.aspectDefs || BASIC.map((name) => ({ name, values: [] }));
@@ -203,7 +218,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   async function paint(it) {
     await idle();
     if (openId !== it.id || !$('#hero')) return;
-    $('#hero').innerHTML = hero(it); $('#steps').innerHTML = steps(it); $('#verdict').innerHTML = verdict(it); $('#dock').innerHTML = dock(it);
+    $('#hero').innerHTML = hero(it); $('#steps').innerHTML = steps(it); $('#verdict').innerHTML = verdict(it); $('#ship').innerHTML = shipping(it); $('#costs [name=shippingRm]').placeholder = shipHint(it); const wf = $('#costs [name=packedKg]'); if (wf) wf.placeholder = weightHint(it); $('#dock').innerHTML = dock(it);
     const again = $('.again'); if (again && usedOffer(it) && !again.contains(document.activeElement) && !$('[data-recheck]').price.value) again.outerHTML = recheck(it, usedOffer(it));
     if (!$('#edit')) return;
     $('#preview').innerHTML = preview(it); $('#words').innerHTML = words(it); $('#photos').innerHTML = photoGrid(locked(it));
@@ -261,7 +276,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   function review(it) {
     const s = getState(); const p = price(it); const l = it.listing; const where = PLATFORM[it.target]; const copy = byHand(it);
     dialog.className = 'wide-dialog';
-    dialog.innerHTML = `<h2>${copy ? 'Copy your listing' : s.live ? `Publish to ${where}?` : 'Check your listing'}</h2><div class="review"><div>${preview(it)}</div><div><dl class="sum"><div><dt>Price</dt><dd>${money(l.price, it.analysis.currency)}</dd></div><div><dt>You keep per unit</dt><dd class="${p?.profitRm > 0 ? 'good' : 'bad'}">${p ? `${money(p.profitRm)} <small>${p.marginPct}%</small>` : '–'}</dd></div><div><dt>Quantity</dt><dd>${l.stock}</dd></div><div><dt>Photos</dt><dd>${l.images.length}</dd></div><div><dt>Category</dt><dd>${esc(it.category?.id === l.categoryId ? it.category.name : l.categoryId || `${where} will suggest one`)}</dd></div>${Object.entries(l.aspects).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    dialog.innerHTML = `<h2>${copy ? 'Copy your listing' : s.live ? `Publish to ${where}?` : 'Check your listing'}</h2><div class="review"><div>${preview(it)}</div><div><dl class="sum"><div><dt>Price</dt><dd>${money(l.price, it.analysis.currency)}</dd></div><div><dt>You keep per unit</dt><dd class="${p?.profitRm > 0 ? 'good' : 'bad'}">${p ? `${money(p.profitRm)} <small>${p.marginPct}%</small>` : '–'}</dd></div>${it.target === 'ebay' ? `<div><dt>Packed weight</dt><dd>${it.packedKg ? `${it.packedKg} kg` : 'Not entered'}</dd></div><div><dt>Shipping included</dt><dd>${money(it.analysis.shipRm || 0)}</dd></div>` : ''}<div><dt>Quantity</dt><dd>${l.stock}</dd></div><div><dt>Photos</dt><dd>${l.images.length}</dd></div><div><dt>Category</dt><dd>${esc(it.category?.id === l.categoryId ? it.category.name : l.categoryId || `${where} will suggest one`)}</dd></div>${Object.entries(l.aspects).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${p && p.marginPct < s.settings.marginMin ? `<p class="hint">Margin is below your ${s.settings.marginMin}% target.</p>` : ''}
       ${copy ? `<p class="mute">Copy each part into ${where}, then add your photos there. The app doesn't publish this one for you.</p><div class="actions"><button class="primary" data-copy="title">Copy title</button><button class="primary" data-copy="description">Copy description</button>${ext(it.target === 'ebay' ? 'https://www.ebay.com/sl/sell' : 'https://seller.shopee.com.my', `Open ${where} ↗`, 'btn')}<button id="no">Close</button></div>` : `<p class="mute">${s.live ? `Approving sends this to your ${where} store and buyers can see it right away.` : 'Simulation mode is on, so approving won\'t publish anything.'}</p>
       <div class="actions"><button class="primary go" id="yes">${s.live ? `Approve and publish to ${where}` : 'Approve (simulation)'}</button><button id="no">Not yet</button></div>`}</div></div>`;
@@ -319,6 +334,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     else if ('home' in d) { openId = null; run(refresh); scrollTo(0, 0); }
     else if (d.step) { const a = items(); openId = a[(a.indexOf(it) + Number(d.step) + a.length) % a.length].id; detail(current()); scrollTo(0, 0); }
     else if (d.price) run(async () => { const f = $('[name="l.price"]'); if (f) f.value = d.price; await patch(f ? undefined : { listing: { price: d.price } }); }, b);
+    else if (d.weight) run(async () => { $('#costs [name=packedKg]').value = d.weight; await patch(); toast(`Packed weight set to ${d.weight} kg.`); }, b);
     else if (d.use) run(() => act('POST', `use/${d.use}`), b);
     else if (d.drop) run(() => act('DELETE', `offers/${d.drop}`), b);
     else if ('sample' in d) run(() => act('POST', 'search', {}), b);

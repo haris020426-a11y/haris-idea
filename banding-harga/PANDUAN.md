@@ -44,6 +44,14 @@ Semua langkah perlu disahkan oleh kau. App tak simpan, ubah atau publish apa-apa
 
 Guna gambar sendiri atau yang kau ada kebenaran.
 
+## Kos pos Orange Connex dan berat barang
+- Kos pos ikut kadar **eBay SpeedPAK via Quantium, Malaysia ke US**, disemak di kalkulator rasmi Orange Connex pada 28 Disember 2026. Dicaj ikut berat sebenar: setiap 100 g sampai 2 kg, kemudian setiap 0.5 kg sampai 5 kg. Kotak maksimum 60 cm panjang, dan panjang + lebar + tinggi 90 cm.
+- App anggarkan berat siap bungkus daripada berat yang tertulis (contoh "500g x 2"), barang serupa yang kau dah timbang, atau jenis barang. Kalau tak pasti, app biarkan kosong.
+- Anggaran bukan muktamad. Timbang barang dengan kotaknya, isi **Packed weight**, atau tekan **Confirm**. Listing eBay tak boleh dihantar untuk kelulusan sebelum berat disahkan atau kos pos diisi sendiri.
+- Kos yang kau isi dalam **Shipping you pay** sentiasa mengatasi kiraan app. Lebih 5 kg, atau nak guna FedEx/DHL: ambil harga di kalkulator dan isi sendiri.
+- **Duti US** dicaj oleh Orange Connex kepada kau, ditambah 4.5% yuran proses. Isi peratusnya dalam **Settings** (salin dari SpeedPAK Seller Portal). Selagi kosong, app beri amaran dan untung yang ditunjuk belum tolak duti.
+- Kadar naik? Isi **Add to SpeedPAK rates (%)** dalam Settings. Jadual kadar ada dalam `lib/shipping.js`.
+
 ## Sambung eBay
 Semua dibuat dalam **Settings → Connect eBay**. Jangan hantar key dalam chat atau GitHub.
 1. Daftar di https://developer.ebay.com dan buat keyset **Production**. eBay biarkan ia tak aktif sehingga notis padam akaun ditetapkan: tekan **Notifications** di sebelah App ID, pilih **Marketplace Account Deletion**, isi email kau, kemudian tampal **Notification endpoint** dan **Verification token** dari Settings app (ada pada versi website sahaja, sebab eBay perlukan alamat https).

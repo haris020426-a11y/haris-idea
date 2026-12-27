@@ -163,6 +163,7 @@ export function createEbay(cfg, store) {
         body: JSON.stringify({
           availability: { shipToLocationAvailability: { quantity: l.stock } },
           condition: 'NEW',
+          ...(item.packedKg > 0 && { packageWeightAndSize: { weight: { value: item.packedKg, unit: 'KILOGRAM' } } }),
           product: { title: l.title, description: l.description, imageUrls, aspects },
         }),
       });

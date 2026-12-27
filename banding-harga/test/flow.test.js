@@ -52,7 +52,8 @@ test('aliran: semak, pilih harga, teruskan, listing siap, luluskan', async (t) =
   assert.equal(r.body.items[0].advice.level, 'wait', 'data contoh bukan asas keputusan');
   for (const price of [30, 32, 34]) r = await call('POST', u + '/offers', { on: 'ebay', price, shipping: 0 });
   assert.equal(r.body.ebaySource, 'manual'); assert.equal(r.body.ebayResults.length, 3);
-  assert.equal(r.body.advice.level, 'go');
+  assert.equal(r.body.analysis.shipRm, 52.78, 'pos dianggar ikut berat'); assert.equal(r.body.advice.level, 'thin');
+  r = await call('PATCH', u, { packedKg: 0.2 }); assert.equal(r.body.analysis.shipRm, 35.89); assert.equal(r.body.advice.level, 'go');
   r = await call('POST', u + '/skip'); assert.equal(r.body.decision, 'skipped');
   r = await call('POST', u + '/proceed');
   assert.equal(r.body.status, 'draft', 'teruskan tak bermaksud publish');
@@ -94,7 +95,7 @@ test('key tak pernah dihantar balik, dan live perlukan akaun', async (t) => {
 test('tukar ke live batalkan semakan lama', async (t) => {
   let calls = 0; const e = { hasKeys: false, canConnect: false, connected: true, publish: async () => { calls++; return { listingId: '1', url: 'https://www.ebay.com/itm/1' }; } };
   const call = await start(t, { ebay: e });
-  let r = await call('POST', '/api/items', { name: 'Kotak', target: 'ebay', listing: { description: 'd', price: 9, stock: 1, images: ['https://contoh.test/a.jpg'] } });
+  let r = await call('POST', '/api/items', { name: 'Kotak', target: 'ebay', packedKg: 0.1, listing: { description: 'd', price: 9, stock: 1, images: ['https://contoh.test/a.jpg'] } });
   const u = `/api/items/${r.body.id}`;
   r = await call('POST', u + '/submit'); const old = r.body.hash;
   assert.equal((await call('POST', '/api/live', { on: true })).status, 200);

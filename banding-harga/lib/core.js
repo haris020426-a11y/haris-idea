@@ -4,8 +4,9 @@ import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWo
 import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
 import { demoSearch } from './demo.js';
 import { orderRows } from './orders.js';
+import { RATES } from './shipping.js';
 
-const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
+const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 export class UserError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
@@ -30,7 +31,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   const id4 = (p) => p + hex(4);
   const maxTitle = (it) => (it.target === 'ebay' ? 80 : 120);
   const view = (it) => {
-    const analysis = analyse(it, db.settings);
+    const analysis = analyse(it, db.settings, db.items);
     return { ...it, analysis, advice: decide(it, analysis, db.settings), hash: hash(it), stock: stockOf(db.ledger, it.id), missing: missing(it),
       words: popularWords(it.ebayResults.filter((r) => !r.demo && !r.manual).map((r) => r.title), it.listing.title) };
   };
@@ -54,6 +55,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     }
     if (b.facts) for (const k of ['features', 'box']) if (k in b.facts) it.facts[k] = String(b.facts[k] ?? '').split('\n').map((x) => str(x.replace(/^\s*[•*-]\s*/, ''), 200)).filter(Boolean).slice(0, 20);
     for (const [k, label] of [['costRm', 'Product cost'], ['shippingRm', 'Shipping cost'], ['otherRm', 'Other costs']]) if (k in b) it[k] = num(b[k], label);
+    if ('packedKg' in b) { it.packedKg = num(b.packedKg, 'Packed weight', { max: 1000 }); if (it.packedKg === 0) throw new UserError('Packed weight must be above 0.'); }
     if (b.listing) {
       const l = b.listing;
       const t = it.listing;
@@ -78,6 +80,8 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     if (!(l.price > 0)) out.push('Choose or enter a selling price.');
     if (!(l.stock >= 1)) out.push('Stock must be at least 1.');
     if (it.target === 'shopee' && !(l.weightKg > 0)) out.push('Enter the product weight for Shopee.');
+    // Berat tekaan tak boleh jadi asas listing. Kau sahkan dulu, atau isi kos pos sendiri.
+    if (it.target === 'ebay' && it.shippingRm == null && !(it.packedKg > 0)) out.push('Confirm the packed weight, or enter the shipping cost.');
     if (it.target === 'ebay') for (const d of it.aspectDefs || []) if (d.required && d.name !== 'Brand' && !l.aspects[d.name]) out.push(`Fill in "${d.name}". eBay requires it for this category.`);
     if (isLive() && !l.images.length) out.push('Add at least one image.');
     if (isLive() && it.ebaySource === 'demo') out.push('This product\'s eBay prices are sample data. Replace them with real prices first.');
@@ -100,7 +104,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   function newItem(b) {
     const it = { id: 'BH' + hex(6), createdAt: new Date().toISOString(), status: 'draft', ebayResults: [], ebaySource: null,
       decision: null, facts: { features: [], box: [] }, autoDescription: '', shopeeOffers: [], shopeeUsed: null,
-      shopeeUrl: '', shopeePrice: null, costRm: null, shippingRm: null, otherRm: null,
+      shopeeUrl: '', shopeePrice: null, costRm: null, packedKg: null, shippingRm: null, otherRm: null,
       listing: { title: '', description: '', price: null, stock: 1, weightKg: null, aspects: {}, categoryId: '', images: [] } };
     // Pautan Shopee boleh ditampal terus dalam kotak nama.
     let name = str(b.name, 2000); let url = link(b.shopeeUrl, 'Shopee link');
@@ -157,14 +161,15 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   const state = (period) => ({
     report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
-    items: db.items.map(view), settings: db.settings, live: isLive(),
+    items: db.items.map(view), settings: db.settings, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, live: isLive(),
   });
 
   async function route(m, p, b) {
     if (p === '/api/settings' && m === 'POST') {
       const next = { ...db.settings };
-      for (const k of ['usdMyr', 'ebayFeePct', 'ebayFxPct', 'ebayFixedUsd', 'shopeeFeePct', 'shopeeFixedRm', 'marginMin', 'marginMax', 'lowStock']) {
-        if (k in b) { const v = num(b[k], LABELS[k], { max: 100 }); if (v === null) throw new UserError('Fill in every setting.'); next[k] = v; }
+      for (const k of ['usdMyr', 'ebayFeePct', 'ebayFxPct', 'ebayFixedUsd', 'shopeeFeePct', 'shopeeFixedRm', 'usDutyPct', 'shipExtraPct', 'marginMin', 'marginMax', 'lowStock']) {
+        if (k === 'usDutyPct' && k in b) next[k] = num(b[k], LABELS[k], { max: 100 }); // boleh dibiarkan kosong
+        else if (k in b) { const v = num(b[k], LABELS[k], { max: 100 }); if (v === null) throw new UserError('Fill in every setting.'); next[k] = v; }
       }
       if ('listingNote' in b) next.listingNote = String(b.listingNote ?? '').replace(/\r\n/g, '\n').trim().slice(0, 1500);
       if (!(next.usdMyr > 0)) throw new UserError('The USD rate must be above 0.');
@@ -304,7 +309,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     if (action === 'skip' && m === 'POST') { Object.assign(it, { decision: 'skipped', status: 'draft' }); save(); return view(it); }
     if (action === 'proceed' && m === 'POST') {
       // Teruskan = siapkan listing. Publish masih perlukan kelulusan di bawah.
-      const a = analyse(it, db.settings); const l = it.listing;
+      const a = analyse(it, db.settings, db.items); const l = it.listing;
       it.decision = 'proceed'; it.status = 'draft';
       l.title ||= cutTitle(it.name, maxTitle(it));
       if (!(l.price > 0) && a.recommended) l.price = a.recommended.price;
