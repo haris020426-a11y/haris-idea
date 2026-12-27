@@ -41,11 +41,11 @@ function range(period, now) {
   const d = new Date(toMs(now));
   const [y, m, day] = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
   const at = (...a) => Date.UTC(...a);
-  if (period === 'week') { const s = at(y, m, day) - ((d.getUTCDay() + 6) % 7) * DAY; return { start: s, prev: s - 7 * DAY, n: 7, edge: (i) => s + i * DAY }; }
-  if (period === 'month') return { start: at(y, m, 1), prev: at(y, m - 1, 1), n: new Date(at(y, m + 1, 0)).getUTCDate(), edge: (i) => at(y, m, 1 + i) };
-  if (period === 'year') return { start: at(y, 0, 1), prev: at(y - 1, 0, 1), n: 12, edge: (i) => at(y, i, 1) };
+  if (period === 'week') { const s = at(y, m, day) - ((d.getUTCDay() + 6) % 7) * DAY; return { start: s, prev: s - 7 * DAY, n: 7, edge: (i) => s + i * DAY, was: (i) => s + (i - 7) * DAY }; }
+  if (period === 'month') return { start: at(y, m, 1), prev: at(y, m - 1, 1), n: new Date(at(y, m + 1, 0)).getUTCDate(), edge: (i) => at(y, m, 1 + i), was: (i) => at(y, m - 1, 1 + i) };
+  if (period === 'year') return { start: at(y, 0, 1), prev: at(y - 1, 0, 1), n: 12, edge: (i) => at(y, i, 1), was: (i) => at(y - 1, i, 1) };
   const s = at(y, m, day);
-  return { start: s, prev: s - DAY, n: 24, edge: (i) => s + i * 36e5 };
+  return { start: s, prev: s - DAY, n: 24, edge: (i) => s + i * 36e5, was: (i) => s - DAY + i * 36e5 };
 }
 
 function totals(ledger, from, to) {
@@ -71,11 +71,14 @@ export function report(ledger, period, now) {
   const r = range(period, now);
   const end = toMs(now);
   const prevEnd = Math.min(r.prev + (end - r.start), r.start - 60000);
-  const buckets = Array.from({ length: r.n }, (_, i) => ({ at: fromMs(r.edge(i)), moneyIn: 0, moneyOut: 0, unitsIn: 0, unitsOut: 0 }));
-  const slot = (s) => { const ms = toMs(s); if (ms < r.start || ms > end) return null; let i = r.n - 1; while (i > 0 && r.edge(i) > ms) i--; return buckets[i]; };
+  const buckets = Array.from({ length: r.n }, (_, i) => ({ at: fromMs(r.edge(i)), moneyIn: 0, moneyOut: 0, unitsIn: 0, unitsOut: 0, before: 0 }));
+  const find = (edge, ms) => { let i = r.n - 1; while (i > 0 && edge(i) > ms) i--; return buckets[i]; };
+  const slot = (s) => { const ms = toMs(s); return ms < r.start || ms > end ? null : find(r.edge, ms); };
   for (const e of ledger) {
     const c = cash(e);
     const b = c && slot(c.at);
+    const ago = c && toMs(c.at);
+    if (c && ago >= r.prev && ago < r.start) { const w = find(r.was, ago); w.before = round2(w.before + c.in); } // garis putus-putus: tempoh sebelumnya
     if (b) { b.moneyIn = round2(b.moneyIn + c.in); b.moneyOut = round2(b.moneyOut + c.out); }
     const u = units(e);
     const s = u && slot(e.at);

@@ -77,3 +77,13 @@ test('API: stok tak boleh negatif, payout sekali, dan rekod dilindungi', async (
   assert.equal(s.report.current.moneyIn, 102);
   assert.equal(s.report.current.moneyOut, 90);
 });
+
+test('garis tempoh sebelumnya jatuh pada petak yang sama', () => {
+  const inc = (at, amountRm) => ({ id: at, type: 'income', amountRm, at });
+  const at = (p, now, L) => report(L, p, now).buckets.map((b) => b.before);
+  const d = at('today', '2026-12-24T03:47', [inc('2026-12-23T11:20', 99), inc('2026-12-22T11:20', 5), inc('2026-12-24T01:00', 7)]);
+  assert.equal(d[11], 99); assert.equal(d.reduce((a, b) => a + b), 99);
+  const m = at('month', '2026-02-10T10:00', [inc('2026-01-03T10:00', 20), inc('2026-01-31T10:00', 30)]);
+  assert.equal(m[2], 20); assert.equal(m.at(-1), 30);
+  assert.equal(at('year', '2026-02-10T10:00', [inc('2025-06-03T10:00', 12)])[5], 12);
+});

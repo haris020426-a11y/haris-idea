@@ -4,21 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Price Compare</title>
-<meta name="theme-color" content="#2b3036">
+<meta name="theme-color" content="#0b1130">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="frame">
-<header>
-  <h1><span aria-hidden="true">PC</span>Price Compare</h1>
+<div class="shell">
+<div class="rail">
+  <div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>
   <nav id="nav" aria-label="Main menu"></nav>
-  <span id="badge" hidden></span>
-</header>
-<p id="mode" role="status" hidden></p>
-<main id="main"></main>
+  <div class="foot"><span id="badge" hidden></span></div>
+</div>
+<div class="page">
+  <p id="mode" role="status" hidden></p>
+  <header><h1 id="title">Price Compare</h1><time id="clock"></time><div id="tools"></div></header>
+  <main id="main"></main>
+</div>
 </div>
 <div id="toast" role="alert" popover="manual"></div>
 <dialog id="dialog"></dialog>

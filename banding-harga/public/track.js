@@ -2,12 +2,13 @@
 const TYPE = { sale: 'Sale', purchase: 'Stock bought', expense: 'Expense', income: 'Other income', adjust: 'Stock adjustment' };
 const CHANNEL = { shopee: 'Shopee', ebay: 'eBay', other: 'Other' };
 const PERIOD = { today: 'Today', week: 'This week', month: 'This month', year: 'This year' };
+const LAST = { today: 'Yesterday', week: 'Last week', month: 'Last month', year: 'Last year' };
 const BEFORE = { today: 'yesterday by this time', week: 'last week by this point', month: 'last month by this point', year: 'last year by this point' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NS = 'http://www.w3.org/2000/svg';
 
-export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBox, getState }) {
+export function createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState }) {
   const main = $('#main');
   const dialog = $('#dialog');
   let filter = 'all';
@@ -28,11 +29,12 @@ export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBo
   }
   const svg = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent?.append(n); return n; };
 
-  function draw({ id, keys, fmt }) {
+  function draw({ id, keys, fmt, floor, tall }) {
     const box = $('#' + id); if (!box) return;
-    const { buckets, period } = getState().report;
-    const w = box.clientWidth; const h = 220; const L = 48; const R = 8; const T = 10; const B = 26;
-    const max = niceMax(Math.max(...buckets.flatMap((b) => keys.map((k) => b[k]))));
+    const { buckets, period, now } = getState().report; const line = tall && buckets.some((b) => b.before);
+    const w = box.clientWidth; const h = tall ? 250 : 210; const L = 48; const R = 8; const T = 10; const B = 26;
+    const max = niceMax(Math.max(...buckets.flatMap((b) => [...keys.map((k) => b[k]), line ? b.before : 0])) || floor);
+    const today = buckets.findLastIndex((b) => b.at <= now);
     const band = (w - L - R) / buckets.length;
     const bw = Math.max(1.5, Math.min(24, (band * 0.72 - 2) / 2));
     const y = (v) => T + (h - T - B) * (1 - v / max);
@@ -53,29 +55,31 @@ export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBo
         const x = j ? cx + 1 : cx - 1 - bw; const top = Math.min(y(b[k]), y(0) - 1.5); const r = Math.min(4, bw / 2, y(0) - top);
         svg('path', { class: j ? 'out' : 'in', d: `M${x} ${y(0)}V${top + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y(0)}z` }, g);
       });
-      if (i % every === 0) svg('text', { x: cx, y: h - 6, 'text-anchor': 'middle' }, root).textContent = label(b, period);
+      if (i % every === 0) svg('text', { x: cx, y: h - 6, 'text-anchor': 'middle', class: i === today ? 'now' : '' }, root).textContent = label(b, period);
       const show = () => {
         tip.replaceChildren();
         const head = document.createElement('div'); head.textContent = label(b, period); tip.append(head);
         keys.forEach((k, j) => { const r = document.createElement('div'); const key = document.createElement('i'); key.className = j ? 'out' : 'in'; const v = document.createElement('b'); v.textContent = fmt(b[k]); r.append(key, v, j ? ' out' : ' in'); tip.append(r); });
+        if (line) { const r = document.createElement('div'); const key = document.createElement('i'); key.className = 'was'; const v = document.createElement('b'); v.textContent = fmt(b.before); r.append(key, v, ` in, ${LAST[period].toLowerCase()}`); tip.append(r); }
         tip.hidden = false;
         tip.style.left = Math.max(0, Math.min(w - tip.offsetWidth, cx - tip.offsetWidth / 2)) + 'px';
       };
       g.addEventListener('pointerenter', show); g.addEventListener('focus', show);
       g.addEventListener('pointerleave', () => { tip.hidden = true; }); g.addEventListener('blur', () => { tip.hidden = true; });
     });
+    if (line) svg('path', { class: 'before', d: buckets.map((b, i) => `${i ? 'L' : 'M'}${L + band * (i + 0.5)} ${y(b.before)}`).join('') }, root);
     box.replaceChildren(root, tip);
+    if (!buckets.some((b) => keys.some((k) => b[k]))) { const p = document.createElement('p'); p.className = 'nothing'; p.textContent = box.dataset.empty; box.append(p); }
   }
   let resizeTimer;
   addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => charts.forEach(draw), 120); });
 
-  function chartCard(id, title, keys, fmt, empty) {
+  function chartCard(id, title, keys, fmt, empty, floor, tall) {
     const { buckets, period } = getState().report;
     const used = buckets.filter((b) => keys.some((k) => b[k]));
-    if (!used.length) return `<section><h3>${title}</h3><p class="mute empty">${empty}</p></section>`;
-    charts.push({ id, keys, fmt });
-    return `<section><div class="bar"><h3>${title}</h3><span class="legend"><i class="in"></i>In <i class="out"></i>Out</span></div><div class="chart" id="${id}"></div>
-      <details><summary>Show as table</summary><table><thead><tr><th>${PERIOD[period]}</th><th class="n">In</th><th>Out</th></tr></thead><tbody>${used.map((b) => `<tr><td>${label(b, period)}</td><td class="n">${fmt(b[keys[0]])}</td><td>${fmt(b[keys[1]])}</td></tr>`).join('')}</tbody></table></details></section>`;
+    charts.push({ id, keys, fmt, floor, tall });
+    return `<section><div class="bar"><h3>${title}</h3><span class="legend"><i class="in"></i>In <i class="out"></i>Out${tall && buckets.some((b) => b.before) ? ` <i class="was"></i>In, ${LAST[period].toLowerCase()}` : ''}</span></div><div class="chart" id="${id}" data-empty="${empty}"></div>
+      ${used.length ? `<details><summary>Show as table</summary><table><thead><tr><th>${PERIOD[period]}</th><th class="n">In</th><th>Out</th></tr></thead><tbody>${used.map((b) => `<tr><td>${label(b, period)}</td><td class="n">${fmt(b[keys[0]])}</td><td>${fmt(b[keys[1]])}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>`;
   }
 
   const tile = (name, value, sub, cls = '') => `<div><span class="mute">${name}</span><strong class="${cls}">${value}</strong><small>${sub}</small></div>`;
@@ -94,7 +98,7 @@ export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBo
     const wait = s.items.filter((i) => i.status === 'pending').length;
     if (wait) out.push([`${count(wait, 'listing')} awaiting your approval`, '<button data-tab="lulus">Review</button>']);
     for (const i of s.items.filter((x) => x.status === 'failed')) out.push([`${esc(i.name)}: publish failed`, `<button data-open="${i.id}">Open</button>`]);
-    return `<section><h3>Needs your attention</h3>${out.length ? out.map(([t, b]) => `<div class="line"><span>${t}</span>${b}</div>`).join('') : '<p class="mute empty"><span class="good">✓ All clear.</span> No low stock, late payouts or listings waiting for you.</p>'}</section>`;
+    return `<section><h3>Needs your attention</h3>${out.length ? out.map(([t, b]) => `<div class="line"><span>${t}</span>${b}</div>`).join('') : '<div class="clear"><span aria-hidden="true">✓</span><strong>All clear</strong><p class="mute">Nothing needs your attention right now.</p><p class="mute checks"><span>✓ No low stock</span><span>✓ No late payouts</span><span>✓ No listings waiting</span></p></div>'}</section>`;
   }
 
   function dashboard() {
@@ -103,14 +107,15 @@ export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBo
     const stock = s.items.filter((i) => i.stock.moves);
     const channels = Object.keys(CHANNEL).map((k) => [k, c.channels[k] || { orders: 0, sales: 0 }]);
     charts = [];
-    main.innerHTML = `<div class="bar top"><h2>Dashboard</h2><span class="mute">${day(r.now)}, ${r.now.slice(11)} MYT</span><div class="seg" role="group" aria-label="Period">${Object.entries(PERIOD).map(([k, l]) => `<button data-period="${k}" aria-pressed="${k === r.period}">${l}</button>`).join('')}</div>${recordBtn}</div>
-    ${s.ledgerCount ? '' : '<p class="note">Nothing recorded yet. Start with the stock you have: press Record, choose "Stock bought", then add sales as they happen.</p>'}
+    head('Dashboard', `<div class="seg" role="group" aria-label="Period">${Object.entries(PERIOD).map(([k, l]) => `<button data-period="${k}" aria-pressed="${k === r.period}">${l}</button>`).join('')}</div>${recordBtn}`);
+    main.innerHTML = `${s.ledgerCount ? '' : '<section class="start"><div><strong>Start here</strong><p class="mute">Your numbers fill in as you record what you buy and sell.</p></div><div class="actions"><button class="primary" data-record="purchase">Add stock you have</button><button data-record="sale">Record a sale</button><button data-tab="barang">Check a price</button></div></section>'}
     <section class="tiles">${tile('Money in', money(c.moneyIn), vs(p.moneyIn))}${tile('Money out', money(c.moneyOut), vs(p.moneyOut))}${tile('Net cash', signed(c.net), c.net < 0 ? 'More out than in' : 'Money in minus money out', c.net < 0 ? 'bad' : '')}${tile('Upcoming payouts', money(r.payouts.totalRm), wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting')}</section>
+    ${chartCard('c-money', 'Money in and out (RM)', ['moneyIn', 'moneyOut'], money, 'No money moved in this period.', 200, true)}
     <section class="tiles small">${tile('Orders', c.orders, vs(p.orders, String))}${tile('Average order', c.avgOrder === null ? '–' : money(c.avgOrder), c.orders ? 'Before fees' : 'No orders yet')}${tile('Stock in', count(c.unitsIn, 'unit'), vs(p.unitsIn, String))}${tile('Stock out', count(c.unitsOut, 'unit'), vs(p.unitsOut, String))}</section>
-    <div class="cols">${chartCard('c-money', 'Money in and out (RM)', ['moneyIn', 'moneyOut'], money, 'No money moved in this period.')}${chartCard('c-stock', 'Stock in and out (units)', ['unitsIn', 'unitsOut'], (v) => v.toLocaleString('en-MY'), 'No stock moved in this period.')}</div>
-    <div class="cols">${attention()}<section><div class="bar"><h3>Payouts</h3><button data-tab="duit">View all</button></div>${payoutRows(wait.slice(0, 3)) + payoutRows(r.payouts.recent.slice(0, wait.length ? 2 : 4)) || '<p class="mute empty">Sales you record show up here until the money reaches your bank.</p>'}</section></div>
-    <div class="cols"><section><h3>Sales by channel, ${PERIOD[r.period].toLowerCase()}</h3><table><thead><tr><th>Channel</th><th class="n">Orders</th><th class="n">Sales</th><th>Share</th></tr></thead><tbody>${channels.map(([k, v]) => `<tr><td>${CHANNEL[k]}</td><td class="n">${v.orders}</td><td class="n">${money(v.sales)}</td><td>${c.sales ? ((v.sales / c.sales) * 100).toFixed(1) : '0.0'}%</td></tr>`).join('')}</tbody></table></section>
-    <section><div class="bar"><h3>Stock on hand</h3><button data-tab="stok">View all</button></div>${stock.length ? `<table><thead><tr><th>Product</th><th>Units</th></tr></thead><tbody>${stock.toSorted((a, b) => a.stock.onHand - b.stock.onHand).slice(0, 5).map((i) => `<tr><td>${esc(i.name)}</td><td>${i.stock.onHand}</td></tr>`).join('')}</tbody></table>` : '<p class="mute empty">No stock recorded yet.</p>'}</section></div>`;
+    <div class="board"><div>${attention()}${chartCard('c-stock', 'Stock in and out (units)', ['unitsIn', 'unitsOut'], (v) => v.toLocaleString('en-MY'), 'No stock moved in this period.', 4)}
+    <section><div class="bar"><h3>Sales by channel</h3><small>Share of sales, ${PERIOD[r.period].toLowerCase()}</small></div>${channels.map(([k, v]) => `<div class="line channel"><span class="logo ${k}">${CHANNEL[k]}</span><span>${count(v.orders, 'order')}</span><span class="amount">${money(v.sales)}</span><span class="share">${c.sales ? ((v.sales / c.sales) * 100).toFixed(1) : '0.0'}%</span></div>`).join('')}</section></div>
+    <div><section><div class="bar"><h3>Payouts</h3><button class="link" data-tab="duit">View all</button></div><div class="bank"><span>Waiting to reach your bank</span><strong>${money(r.payouts.totalRm)}</strong><small>${wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting'}</small></div>${payoutRows(wait.slice(0, 3)) + payoutRows(r.payouts.recent.slice(0, wait.length ? 2 : 4)) || '<p class="mute empty">Sales you record show up here until the money reaches your bank.</p>'}</section>
+    <section><div class="bar"><h3>Stock on hand</h3><button class="link" data-tab="stok">View all</button></div>${stock.length ? `<table><thead><tr><th>Product</th><th>Units</th></tr></thead><tbody>${stock.toSorted((a, b) => a.stock.onHand - b.stock.onHand).slice(0, 6).map((i) => `<tr><td>${esc(i.name)}</td><td>${i.stock.onHand}</td></tr>`).join('')}</tbody></table>` : '<p class="mute empty">No stock recorded yet.</p>'}</section></div></div>`;
     charts.forEach(draw);
   }
 
@@ -128,8 +133,8 @@ export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBo
   function stockView() {
     const s = getState(); const value = s.items.reduce((n, i) => n + (i.stock.valueRm || 0), 0);
     const units = s.items.reduce((n, i) => n + i.stock.onHand, 0);
-    main.innerHTML = `<div class="bar top"><h2>Stock</h2><button class="primary" data-record="purchase">+ Stock in</button><button data-record="sale">+ Sale</button><button data-record="adjust">Adjust count</button></div>
-    <section class="tiles small two">${tile('Units on hand', units.toLocaleString('en-MY'), `Across ${count(s.items.filter((i) => i.stock.moves).length, 'product')}`)}${tile('Stock value', money(value), 'At average purchase cost')}</section>
+    head('Stock', '<button class="primary" data-record="purchase">+ Stock in</button><button data-record="sale">+ Sale</button><button data-record="adjust">Adjust count</button>');
+    main.innerHTML = `<section class="tiles small two">${tile('Units on hand', units.toLocaleString('en-MY'), `Across ${count(s.items.filter((i) => i.stock.moves).length, 'product')}`)}${tile('Stock value', money(value), 'At average purchase cost')}</section>
     <section><h3>Products</h3>${s.items.length ? `<div class="scroll"><table><thead><tr><th>Product</th><th class="n">In</th><th class="n">Out</th><th class="n">On hand</th><th class="n">Avg cost</th><th>Value</th></tr></thead><tbody>${s.items.map((i) => { const k = i.stock; return `<tr><td>${esc(i.name)}${k.moves && k.onHand <= s.settings.lowStock ? ` <span class="tag late">! ${k.onHand ? 'Low' : 'Out of stock'}</span>` : ''}</td><td class="n">${k.unitsIn}</td><td class="n">${k.unitsOut}</td><td class="n"><strong>${k.onHand}</strong></td><td class="n">${money(k.avgCostRm)}</td><td>${money(k.valueRm)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="mute empty">No products yet. Press "Stock in" and type a new product name.</p>'}</section>
     <section><h3>Stock movements</h3>${entryRows(s.ledger.filter((e) => e.itemId))}${older(s)}</section>`;
   }
@@ -137,8 +142,8 @@ export function createTrack({ $, esc, money, api, run, refresh, toast, confirmBo
   function moneyView() {
     const s = getState(); const p = s.report.payouts;
     const list = s.ledger.filter((e) => e.type !== 'adjust' && (filter === 'all' || (filter === 'in' ? ['sale', 'income'] : ['purchase', 'expense']).includes(e.type)));
-    main.innerHTML = `<div class="bar top"><h2>Money</h2><button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button>${s.phone ? '<button data-export>Export for Excel</button>' : '<a class="btn" href="/api/export.csv" download>Export for Excel</a>'}</div>
-    <section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
+    head('Money', `<button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button>${s.phone ? '<button data-export>Export for Excel</button>' : '<a class="btn" href="/api/export.csv" download>Export for Excel</a>'}`);
+    main.innerHTML = `<section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
     <section><div class="bar"><h3>Transactions</h3><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['in', 'In'], ['out', 'Out']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${l}</button>`).join('')}</div></div>${entryRows(list)}${older(s)}</section>`;
   }
 

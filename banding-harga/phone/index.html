@@ -4,21 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Price Compare</title>
-<meta name="claude:search" content="A price checking and seller tracking app. Compare eBay and Shopee prices for a product, see fees, profit and a suggested price, decide to proceed or skip, and prepare a listing with title, description and photos to copy into eBay. Also tracks stock in and out, money in and out, and payouts on a dashboard. Grey stardust look with stars. Also known as a reseller calculator or inventory tracker.">
-<meta name="theme-color" content="#2b3036">
+<meta name="claude:search" content="A price checking and seller tracking app. Compare eBay and Shopee prices for a product, see fees, profit and a suggested price, decide to proceed or skip, and prepare a listing with title, description and photos to copy into eBay. Also tracks stock in and out, money in and out, and payouts on a dashboard. Navy dashboard look with a side menu and stars. Also known as a reseller calculator or inventory tracker.">
+<meta name="theme-color" content="#0b1130">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="frame">
-<header>
-  <h1><span aria-hidden="true">PC</span>Price Compare</h1>
+<div class="shell">
+<div class="rail">
+  <div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>
   <nav id="nav" aria-label="Main menu"></nav>
-  <span id="badge" hidden></span>
-</header>
-<p id="mode" role="status" hidden></p>
-<main id="main"><p class="mute">Loading your records…</p></main>
+  <div class="foot"><span id="badge" hidden></span></div>
+</div>
+<div class="page">
+  <p id="mode" role="status" hidden></p>
+  <header><h1 id="title">Price Compare</h1><time id="clock"></time><div id="tools"></div></header>
+  <main id="main"><p class="mute">Loading your records…</p></main>
+</div>
 </div>
 <div id="toast" role="alert" popover="manual"></div>
 <dialog id="dialog"></dialog>

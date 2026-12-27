@@ -6,13 +6,24 @@ const $ = (s) => document.querySelector(s);
 const main = $('#main');
 const dialog = $('#dialog');
 let state = null;
-let tab = 'barang';
+let tab = 'papan';
 let period = 'today';
 let setup = null; // polisi dan lokasi eBay yang dah dimuat
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const money = (n, cur) => (n === null || n === undefined ? '–' : (cur === 'USD' ? 'US$' : 'RM') + Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const PLATFORM = { ebay: 'eBay', shopee: 'Shopee' };
+const MENU = [
+  ['papan', 'Dashboard', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+  'Sell',
+  ['barang', 'Price check', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5'],
+  ['lulus', 'Approvals', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5'],
+  'Track',
+  ['stok', 'Stock', 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10'],
+  ['duit', 'Money', 'M3 7h18v12H3zM3 11h18M7 15h4'],
+  'Account',
+  ['tetapan', 'Settings', 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4'],
+];
 
 async function api(method, path, body) {
   try { return await backend.call(method, path, body); } catch (e) {
@@ -20,6 +31,12 @@ async function api(method, path, body) {
     throw e;
   }
 }
+// Bar atas: tajuk halaman, jam Malaysia dan butang halaman tu.
+function head(title, tools = '') { $('#title').textContent = title; $('#tools').innerHTML = tools; }
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function tick() { const p = Object.fromEntries(clock.formatToParts(new Date()).map((x) => [x.type, x.value])); $('#clock').innerHTML = `<span>${p.weekday} ${p.day} ${p.month}</span><b>${p.hour}:${p.minute}:${p.second}</b> MYT`; }
+tick(); setInterval(tick, 1000);
+
 let timer;
 function toast(m) { const t = $('#toast'); if (t.matches(':popover-open')) t.hidePopover(); t.textContent = m; t.showPopover(); clearTimeout(timer); timer = setTimeout(() => t.hidePopover(), 6000); }
 async function run(fn, btn) {
@@ -29,15 +46,15 @@ async function run(fn, btn) {
 async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
 
 function login() {
-  $('#nav').hidden = true; $('#mode').hidden = true; $('#badge').hidden = true;
-  main.innerHTML = `<section><h2>Log in</h2><form id="login"><label>App password<input type="password" name="password" autocomplete="current-password" required></label><div class="actions"><button class="primary">Log in</button></div></form></section>`;
+  document.body.classList.add('locked'); $('#mode').hidden = true;
+  main.innerHTML = `<section class="login"><div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div><h2>Log in</h2><form id="login"><label>App password<input type="password" name="password" autocomplete="current-password" required></label><div class="actions"><button class="primary">Log in</button></div></form></section>`;
   $('#login').onsubmit = (e) => { e.preventDefault(); run(async () => { await api('POST', '/login', { password: e.target.password.value }); await refresh(); }); };
 }
 
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
-  $('#nav').hidden = false;
-  $('#nav').innerHTML = [['barang', 'Price check'], ['papan', 'Dashboard'], ['lulus', `Approvals${pending ? ` (${pending})` : ''}`], ['stok', 'Stock'], ['duit', 'Money'], ['tetapan', 'Settings']].filter(([k]) => !backend.phone || k !== 'lulus').map(([k, l]) => `<button data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
+  document.body.classList.remove('locked');
+  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? `<span class="group">${m}</span>` : backend.phone && m[0] === 'lulus' ? '' : `<button data-tab="${m[0]}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span>${m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
@@ -71,7 +88,8 @@ function ebaySetup() {
 
 function settings() {
   const s = state.settings; const sh = state.shopee;
-  main.innerHTML = `<h2>Settings</h2>${backend.phone ? '' : `${ebaySetup()}
+  head('Settings');
+  main.innerHTML = `${backend.phone ? '' : `${ebaySetup()}
     <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>`}
     <form id="set"><section><h3>Margin and exchange rate</h3><div class="grid">
     ${field('Minimum margin (%)', 'marginMin', s.marginMin, NUM)}${field('Maximum margin (%)', 'marginMax', s.marginMax, NUM)}
@@ -100,8 +118,8 @@ function confirmBox(title, text, yes, fn) {
   dialog.showModal();
 }
 
-const track = createTrack({ $, esc, money, api, run, refresh, toast, confirmBox, getState: () => state });
-const products = createProducts({ $, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
+const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state });
+const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;

@@ -6,7 +6,7 @@ const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const BASIC = ['Brand', 'Type', 'Color', 'Material', 'Size'];
 const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No photo yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#5d676f"/></svg>';
 
-export function createProducts({ $, esc, money, api, run, refresh, toast, confirmBox, getState, go }) {
+export function createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go }) {
   const main = $('#main'); const dialog = $('#dialog');
   let openId = null; let filter = 'all'; let saving = Promise.resolve(); let down = false; let photos = [];
   for (const [t, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(t, () => { down = v; }, true);
@@ -31,6 +31,7 @@ export function createProducts({ $, esc, money, api, run, refresh, toast, confir
   }
   function home() {
     const all = items(); const s = getState();
+    head('Price check');
     main.innerHTML = `<div class="hero home"><div><h2>Check the price. Decide. List it.</h2><p>Compare eBay and Shopee, see the profit you would keep, then ${s.phone ? 'get a finished listing ready to copy into eBay' : 'send a finished listing to your eBay store'}.</p>
       <form id="check"><label for="q">What do you want to sell?</label><div class="search"><input id="q" name="name" required maxlength="2000" autocomplete="off" placeholder="Name or Shopee link"><button class="primary">Check price</button></div></form></div>
       <figure class="stage">${pic(all.find((i) => i.listing.images[0]))}</figure></div>
@@ -148,6 +149,7 @@ export function createProducts({ $, esc, money, api, run, refresh, toast, confir
 
   function detail(it) {
     photos = [...it.listing.images];
+    head('Price check');
     main.innerHTML = `<div class="hero" id="hero">${hero(it)}</div><ol class="steps" id="steps" aria-label="Progress">${steps(it)}</ol>
       ${it.error ? `<p class="note">${esc(it.error)}</p>` : ''}
       <h2>Compare prices</h2><div class="cols" id="compare">${compare(it)}</div>
@@ -237,7 +239,8 @@ export function createProducts({ $, esc, money, api, run, refresh, toast, confir
   }
   function approvals() {
     const p = items().filter((i) => i.status === 'pending');
-    main.innerHTML = `<h2>Awaiting your approval</h2><p class="mute">Nothing goes on eBay or Shopee until you approve it here.</p><div class="cards">${p.map((it) => `<div class="card"><span class="thumb">${pic(it)}</span><span class="card-body"><strong>${esc(it.listing.title)}</strong><span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${PLATFORM[it.target]} · quantity ${it.listing.stock}</small></span><span class="actions"><button class="primary" data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button></span></span></div>`).join('')}</div>${p.length ? '' : '<p>Nothing is waiting. Finish a listing, then press Review.</p>'}`;
+    head('Approvals');
+    main.innerHTML = `<p class="mute">Nothing goes on eBay or Shopee until you approve it here.</p><div class="cards">${p.map((it) => `<div class="card"><span class="thumb">${pic(it)}</span><span class="card-body"><strong>${esc(it.listing.title)}</strong><span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${PLATFORM[it.target]} · quantity ${it.listing.stock}</small></span><span class="actions"><button class="primary" data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button></span></span></div>`).join('')}</div>${p.length ? '' : '<p>Nothing is waiting. Finish a listing, then press Review.</p>'}`;
   }
 
   // ---------- Peristiwa ----------
