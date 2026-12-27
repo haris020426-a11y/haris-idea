@@ -11,6 +11,7 @@ let period = 'today';
 let setup = null; // polisi dan lokasi eBay yang dah dimuat
 let tested = null; // keputusan uji key eBay
 let landed = null; // alamat selepas log masuk eBay
+let shared = ''; // teks yang dikongsi dari app Shopee
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const money = (n, cur) => (n === null || n === undefined ? '–' : (cur === 'USD' ? 'US$' : 'RM') + Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -91,6 +92,7 @@ const copyRow = (label, value) => `<div class="line"><span><small>${label}</smal
 const finish = (k) => `<div class="actions"><button data-connect="${k}">Log in to ${PLATFORM[k]}</button></div>${k === 'ebay' && state.ebay.notice ? '<details><summary>Didn\'t come back here after logging in?</summary>' : ''}<form data-finish="${k}" class="search"><input name="url" required autocomplete="off" aria-label="Address after logging in" placeholder="Paste the full address you land on after logging in"><button>Connect</button></form>${k === 'ebay' && state.ebay.notice ? '</details>' : ''}`;
 // Kembali dari eBay: sambung terus, tanpa perlu salin alamat.
 async function land() {
+  if (shared) { const t = shared; shared = ''; tab = 'barang'; products.close(); render(); await products.incoming(t); return; }
   if (!landed) return;
   const url = landed; landed = null; tab = 'tetapan';
   try { await api('POST', '/connect/ebay', { url }); toast('eBay account connected. Now choose your policies.'); } catch (e) { toast(e.message); }
@@ -179,6 +181,8 @@ const boot = (was) => run(async () => {
   if (setupCode()) return createPassword(setupCode());
   const back = new URLSearchParams(backend.phone ? '' : location.search);
   if (back.has('state') && (back.has('code') || back.has('error'))) { landed = location.href; history.replaceState(null, '', '/'); }
+  shared = [...new Set(['share_title', 'share_text', 'share_url'].map((k) => back.get(k)).filter(Boolean))].join(' ');
+  if (shared) history.replaceState(null, '', '/');
   if (was?.tab) { tab = was.tab; period = was.period; products.show(was.open); }
   try { await backend.start(changed); } catch (e) { main.textContent = e.message; return; }
   await refresh(); await land();

@@ -109,3 +109,4 @@ dialog { border:1px solid #41518f; border-radius:14px; background:var(--panel); 
 .setup code { display:block; overflow-wrap:anywhere; user-select:all; font-size:.88rem; } .setup .line { border-top:1px solid var(--line); } .setup .line small { display:block; }
 .order .end-col { flex-wrap:wrap; justify-content:flex-end; } .order select { width:auto; max-width:220px; margin:0; }
 @media (max-width:640px) { .order { flex-direction:column; align-items:stretch; } .order .end-col { justify-content:flex-start; } .order select { flex:1 1 100%; max-width:none; } }
+.again { border-top:1px solid var(--line); margin-top:.8rem; padding-top:.7rem; } .again p { margin:0 0 .6rem; } .again small { display:block; }

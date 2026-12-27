@@ -8,6 +8,25 @@ export function nameFromLink(href) {
   } catch { return ''; }
 }
 
+export const isShopee = (href) => { try { const u = new URL(href); return u.protocol === 'https:' && /(^|\.)(shopee\.(com\.my|sg|co\.id|co\.th|ph|vn|tw|my)|shp\.ee|shope\.ee)$/.test(u.hostname); } catch { return false; } };
+// Barang yang sama walaupun pautannya ditulis lain.
+export function shopeeKey(href) {
+  if (!isShopee(href)) return '';
+  const u = new URL(href); const m = /-i\.(\d+)\.(\d+)/.exec(u.pathname) || /\/product\/(\d+)\/(\d+)/.exec(u.pathname);
+  return m ? `${m[1]}.${m[2]}` : u.hostname + u.pathname.replace(/\/$/, '');
+}
+
+// Baca apa yang dikongsi atau disalin dari Shopee: nama, harga dan pautan. Tekaan sahaja; pengguna sahkan dulu.
+export function fromShare(text) {
+  const all = clean(text).slice(0, 4000);
+  const url = (all.match(/https:\/\/\S+/gi) || []).map((x) => x.replace(/[)\].,!'"]+$/, '')).find(isShopee) || '';
+  const t = clean(all.replace(/https?:\/\/\S+/gi, ' ')).replace(/\b(get it (now )?on shopee|buy (it )?(now )?on shopee|dapatkan(nya)? (di|dalam|on) shopee|beli (sekarang )?di shopee)( now| sekarang)?\b[!. ]*/gi, ' ');
+  const p = /\bRM\s*(\d[\d,]*(?:\.\d{1,2})?)/i.exec(t);
+  const tidy = (s) => clean(s).replace(/^(check out|check this out|have a look at|tengok|lihat|jom tengok)[:!]?\s+/i, '').replace(/[\s,|:–-]*(\b(at|for|with|dengan|pada)\s+)?(\d+%\s*(off|diskaun)[!.]?)?[\s,|:–-]*(\b(at|for only|only|for|dengan harga|pada harga|harga|now)\b)?[\s,|:!–-]*$/i, '').replace(/^["'“”\s|:,-]+|["'“”\s|:,!-]+$/g, '');
+  const name = (p ? tidy(t.slice(0, p.index)) : tidy(t)) || nameFromLink(url) || (p ? tidy(t.slice(p.index + p[0].length)) : '');
+  return { name: name.slice(0, 200), url, priceRm: p ? Number(p[1].replace(/,/g, '')) || null : null };
+}
+
 export function cutTitle(name, max) {
   const t = clean(name);
   if (t.length <= max) return t;

@@ -35,6 +35,15 @@ Tekan **+ Record** di Dashboard, kemudian pilih:
 - Yuran asal dalam Settings ialah **anggaran**. Tukar ikut penyata akaun kau.
 - Harga eBay ialah harga yang seller minta, bukan harga yang dah terjual.
 
+## Jambatan dengan Shopee (tanpa API)
+Semua langkah perlu disahkan oleh kau. App tak simpan, ubah atau publish apa-apa sendiri.
+1. Dalam Shopee, tekan **Share** dan salin pautan, kemudian **Paste from Shopee** dalam Price check. Di Android, app yang dah dipasang juga ada dalam senarai Share.
+2. Semak nama, harga dan pautan dalam kotak **From Shopee**, kemudian **Add and compare**. Pautan sahaja tak ada harga, jadi isi harga sendiri. Barang yang dah ada akan ditawarkan **Update its Shopee price**.
+3. Selepas **Proceed**, siapkan listing, kemudian **Review** dan approve. Untuk jual di Shopee, pilih **Sell on: Shopee**; tanpa akaun Shopee disambung, app bagi butang salin dan kau tampal sendiri dalam Seller Centre.
+4. Harga Shopee berubah? Isi **Price now** dalam kad Shopee. App tunjuk margin baru dan cadangan harga. Listing yang dah live tak diubah; yang belum live perlu diluluskan semula. Dashboard ingatkan kalau harga dah lebih 7 hari tak disemak.
+
+Guna gambar sendiri atau yang kau ada kebenaran.
+
 ## Sambung eBay
 Semua dibuat dalam **Settings → Connect eBay**. Jangan hantar key dalam chat atau GitHub.
 1. Daftar di https://developer.ebay.com dan buat keyset **Production**. eBay biarkan ia tak aktif sehingga notis padam akaun ditetapkan: tekan **Notifications** di sebelah App ID, pilih **Marketplace Account Deletion**, isi email kau, kemudian tampal **Notification endpoint** dan **Verification token** dari Settings app (ada pada versi website sahaja, sebab eBay perlukan alamat https).

@@ -1,4 +1,5 @@
 // Dashboard, stok dan duit.
+import { stale } from './product.js';
 const TYPE = { sale: 'Sale', purchase: 'Stock bought', expense: 'Expense', income: 'Other income', adjust: 'Stock adjustment' };
 const CHANNEL = { shopee: 'Shopee', ebay: 'eBay', other: 'Other' };
 const PERIOD = { today: 'Today', week: 'This week', month: 'This month', year: 'This year' };
@@ -120,6 +121,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const late = s.report.payouts.waiting.filter((e) => e.overdue);
     if (late.length) out.push([`${count(late.length, 'payout')} waiting more than 7 days`, '<button data-tab="duit">View</button>']);
     const fresh = orders?.rows.length; if (fresh) out.push([`${count(fresh, 'eBay order')} not in your records yet`, '<button data-tab="duit">View</button>']);
+    const old = s.items.filter(stale).length; if (old) out.push([`${count(old, 'Shopee price')} not checked for over 7 days`, '<button data-stale>Check</button>']);
     const wait = s.items.filter((i) => i.status === 'pending').length;
     if (wait) out.push([`${count(wait, 'listing')} awaiting your approval`, '<button data-tab="lulus">Review</button>']);
     for (const i of s.items.filter((x) => x.status === 'failed')) out.push([`${esc(i.name)}: publish failed`, `<button data-open="${i.id}">Open</button>`]);

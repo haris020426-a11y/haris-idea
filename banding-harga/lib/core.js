@@ -1,6 +1,6 @@
 // Semua logik barang, listing, stok dan duit. Dikongsi oleh server PC dan versi phone.
 import { analyse, decide } from './pricing.js';
-import { cutTitle, makeDescription, nameFromLink, popularWords } from './listing.js';
+import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWords, shopeeKey } from './listing.js';
 import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
 import { demoSearch } from './demo.js';
 import { orderRows } from './orders.js';
@@ -106,14 +106,14 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     let name = str(b.name, 2000); let url = link(b.shopeeUrl, 'Shopee link');
     if (/^https?:\/\//i.test(name)) {
       const u = link(name, 'Link');
-      if (!/(^|\.)(shopee\.com\.my|shopee\.[a-z.]+|shp\.ee)$/.test(new URL(u).hostname)) throw new UserError('Type the product name, or paste a Shopee product link.');
+      if (!isShopee(u)) throw new UserError('Type the product name, or paste a Shopee product link.');
       url ||= u; name = nameFromLink(u);
       if (!name) throw new UserError('That link doesn\'t contain the product name. Type the name first, then add the link under Shopee.');
     }
     applyInput(it, { target: 'shopee', ...b, name });
     it.shopeeUrl = url;
     const price = num(b.shopeePrice, 'Shopee price');
-    if (price > 0) { it.shopeeOffers.push({ id: id4('S'), title: it.name, url: url || null, priceRm: price, manual: true }); useOffer(it, it.shopeeOffers[0].id); }
+    if (price > 0) { it.shopeeOffers.push({ id: id4('S'), title: it.name, url: url || null, priceRm: price, manual: true, at: new Date().toISOString() }); useOffer(it, it.shopeeOffers[0].id); }
     it.listing.title ||= cutTitle(it.name, maxTitle(it));
     return it;
   }
@@ -173,6 +173,12 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       db.settings = next; save();
       return { ok: true };
     }
+    // Dari Shopee: baca sahaja. Tiada apa disimpan sehingga pengguna sahkan.
+    if (p === '/api/share' && m === 'POST') {
+      const s = fromShare(b.text); const key = shopeeKey(s.url); const name = s.name.toLowerCase();
+      const same = db.items.find((i) => key && [i.shopeeUrl, ...i.shopeeOffers.map((o) => o.url)].some((u) => u && shopeeKey(u) === key)) || db.items.find((i) => name && i.name.toLowerCase() === name);
+      return { ...s, match: same ? { id: same.id, name: same.name, priceRm: same.shopeePrice } : null };
+    }
     if (p === '/api/items' && m === 'POST') {
       const it = newItem(b);
       db.items.unshift(it); save();
@@ -218,7 +224,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       }
     }
 
-    const r = /^\/api\/items\/(BH[0-9A-F]{12})(?:\/(search|shopee|offers|use|category|describe|proceed|skip|submit|reject|approve)(?:\/([ES][0-9A-F]+))?)?$/.exec(p);
+    const r = /^\/api\/items\/(BH[0-9A-F]{12})(?:\/(search|shopee|recheck|offers|use|category|describe|proceed|skip|submit|reject|approve)(?:\/([ES][0-9A-F]+))?)?$/.exec(p);
     if (!r) throw new UserError('Not found.', 404);
     const it = find(r[1]);
     const action = r[2]; const rowId = r[3];
@@ -228,6 +234,17 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       if (db.ledger.some((e) => e.itemId === it.id)) throw new UserError('This product has stock records, so it can\'t be deleted. Delete those records first.', 409);
       db.items.splice(db.items.indexOf(it), 1); save();
       dropImages(it.listing.images); return { ok: true };
+    }
+    // Harga Shopee sekarang. Boleh juga untuk listing yang dah live: listing dan harga jual tak disentuh.
+    if (action === 'recheck' && m === 'POST') {
+      const price = num(b.price, 'Price'); const url = link(b.url, 'Link');
+      if (!(price > 0)) throw new UserError('Enter the price you see on Shopee.');
+      const used = it.shopeeOffers.find((x) => x.id === it.shopeeUsed); const at = new Date().toISOString();
+      if (used) { it.shopeeWas = { priceRm: used.priceRm, at: used.at || it.createdAt }; Object.assign(used, { priceRm: price, at }); if (url) used.url = url; useOffer(it, used.id); }
+      else { const o = { id: id4('S'), manual: true, title: it.name, url: url || it.shopeeUrl || null, priceRm: price, at }; it.shopeeOffers.unshift(o); useOffer(it, o.id); }
+      if (it.status !== 'published') it.status = 'draft'; // kos berubah: semak dan luluskan semula
+      save();
+      return view(it);
     }
     if (it.status === 'published') throw new UserError('This product is already published. Edit it on the platform.', 409);
 
@@ -250,7 +267,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       if (!affiliate.hasKeys) throw new UserError('Add your Shopee Affiliate keys in Settings to search automatically.');
       const found = await affiliate.search(str(b.q || it.name, 200));
       settle(it);
-      it.shopeeOffers = [...it.shopeeOffers.filter((x) => x.manual || x.id === it.shopeeUsed), ...found.map((x) => ({ id: id4('S'), ...x }))];
+      it.shopeeOffers = [...it.shopeeOffers.filter((x) => x.manual || x.id === it.shopeeUsed), ...found.map((x) => ({ id: id4('S'), at: new Date().toISOString(), ...x }))];
       it.status = 'draft'; save();
       return view(it);
     }
@@ -263,7 +280,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
         it.ebayResults = [{ id: id4('E'), manual: true, title: title || 'Price you added', url, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100 }, ...it.ebayResults.filter((x) => !x.demo)];
         setSource(it);
       } else {
-        const o = { id: id4('S'), manual: true, title: title || (url && nameFromLink(url)) || 'Price you added', url, priceRm: price };
+        const o = { id: id4('S'), manual: true, title: title || (url && nameFromLink(url)) || 'Price you added', url, priceRm: price, at: new Date().toISOString() };
         it.shopeeOffers.unshift(o);
         if (!it.shopeeUsed) useOffer(it, o.id);
       }
