@@ -2,6 +2,7 @@ import * as backend from './backend.js';
 import { createTrack } from './track.js';
 import { BOX, createProducts } from './product.js';
 import { createSold } from './sold.js';
+import { createBooks } from './books.js';
 
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
@@ -26,6 +27,8 @@ const MENU = [
   'Track',
   ['stok', 'Stock', 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10'],
   ['duit', 'Money', 'M3 7h18v12H3zM3 11h18M7 15h4'],
+  ['resit', 'Receipts', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
+  ['dokumen', 'Documents', 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],
   'Account',
   ['tetapan', 'Settings', 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4'],
 ];
@@ -51,6 +54,7 @@ async function run(fn, btn) {
 async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
 
 const BRAND = '<div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>';
+const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
 // Link sekali guna: pemilik cipta kata laluan sendiri.
 function createPassword(code) {
@@ -75,19 +79,19 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? `<span class="group">${m}</span>` : backend.phone && ['lulus', 'laku'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
+  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? `<span class="group">${m}</span>` : backend.phone && ['lulus', 'laku', 'resit', 'dokumen'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
-  (track.views[tab] || products.views[tab] || sold.views[tab] || settings)();
+  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || settings)();
 }
 
 const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 
-const KEY = { EBAY_CLIENT_ID: 'App ID (Client ID)', EBAY_CLIENT_SECRET: 'Cert ID (Client Secret)', EBAY_RUNAME: 'RuName (eBay Redirect URL name)', SHOPEE_AFFILIATE_ID: 'Affiliate App ID', SHOPEE_AFFILIATE_SECRET: 'Affiliate Secret' };
+const KEY = { EBAY_CLIENT_ID: 'App ID (Client ID)', EBAY_CLIENT_SECRET: 'Cert ID (Client Secret)', EBAY_RUNAME: 'RuName (eBay Redirect URL name)', SHOPEE_AFFILIATE_ID: 'Affiliate App ID', SHOPEE_AFFILIATE_SECRET: 'Affiliate Secret', ANTHROPIC_API_KEY: 'Claude API key' };
 const site = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`;
 const keyForm = (group, names) => `<form data-keys="${group}" class="grid">${names.map((k) => `<label>${KEY[k]}<input name="${k}" type="password" autocomplete="off" placeholder="${state.keys[k] ? 'Saved. Paste to replace.' : ''}"></label>`).join('')}<div class="actions wide"><button>Save keys</button>${names.some((k) => state.keys[k]) ? `<button type="button" class="danger" data-forget="${group}">Remove keys</button>` : ''}</div></form>`;
 const copyRow = (label, value) => `<div class="line"><span><small>${label}</small><code>${esc(value)}</code></span><button type="button" data-clip="${esc(value)}">Copy</button></div>`;
@@ -123,7 +127,9 @@ function settings() {
   const s = state.settings; const sh = state.shopee;
   head('Settings');
   main.innerHTML = `${backend.phone ? '' : `${ebaySetup()}
-    <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>`}
+    <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>
+    <section><h3>Read receipts with Claude</h3><p class="mute">Create an API key in the ${site('https://platform.claude.com/settings/keys', 'Claude Console')} and paste it here. This is a paid account of its own, billed by use. Each receipt photo you scan is sent to Anthropic, the company behind Claude, to be read. Nothing is saved until you check it.</p>${keyForm('claude', ['ANTHROPIC_API_KEY'])}</section>
+    <section><h3>Business details</h3><p class="mute">${state.business.name ? `Documents are made out by <strong>${esc(state.business.name)}</strong>.` : 'Shown at the top of your invoices, payslips and other documents.'}</p><div class="actions"><button data-business>${state.business.name ? 'Edit details' : 'Add business details'}</button></div></section>`}
     <form id="set"><section><h3>Margin and exchange rate</h3><div class="grid">
     ${field('Minimum margin (%)', 'marginMin', s.marginMin, NUM)}${field('Maximum margin (%)', 'marginMax', s.marginMax, NUM)}
     ${field('Low stock alert (units)', 'lowStock', s.lowStock, NUM, 'Warn me at or below this')}${field('US$1 = RM', 'usdMyr', s.usdMyr, NUM, s.usdMyrDate ? `Rate from ${esc(s.usdMyrDate)}` : 'Entered manually')}</div>
@@ -139,7 +145,7 @@ function settings() {
   const send = (f, fn) => { f.onsubmit = (e) => { e.preventDefault(); run(() => fn(Object.fromEntries(new FormData(f))), e.submitter); }; };
   const saved = async (path, body, msg) => { await api('POST', path, body); await refresh(); toast(msg); };
   send($('#set'), (v) => saved('/settings', v, 'Settings saved.'));
-  document.querySelectorAll('[data-keys]').forEach((f) => send(f, async (v) => { tested = null; await saved(`/keys/${f.dataset.keys}`, v, 'Keys saved.'); if (f.dataset.keys === 'ebay' && state.ebay.hasKeys) { tested = await api('POST', '/ebay/check'); render(); } }));
+  document.querySelectorAll('[data-keys]').forEach((f) => send(f, async (v) => { tested = null; await saved(`/keys/${f.dataset.keys}`, v, 'Keys saved.'); if (f.dataset.keys === 'ebay' && state.ebay.hasKeys) { tested = await api('POST', '/ebay/check'); render(); } if (f.dataset.keys === 'claude') { await api('POST', '/claude/check'); toast('Your Claude key works. You can scan receipts now.'); } }));
   document.querySelectorAll('[data-finish]').forEach((f) => send(f, (v) => saved(`/connect/${f.dataset.finish}`, v, 'Account connected.')));
   if ($('#policies')) send($('#policies'), async (v) => { await api('POST', '/ebay/setup', v); setup = null; await refresh(); toast('Choices saved.'); });
   if ($('#location')) send($('#location'), async (v) => { await api('POST', '/ebay/location', v); setup = await api('GET', '/ebay/setup'); await refresh(); toast('Location added.'); });
@@ -153,20 +159,21 @@ function confirmBox(title, text, yes, fn) {
   dialog.showModal();
 }
 
-const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state });
+const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
+const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books });
 const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
 const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, open: (id) => products.show(id), BOX });
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (track.click(b) || sold.click(b) || products.click(b)) return;
+  if (books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
   if (d.period) { period = d.period; run(refresh); }
-  else if (d.tab) { tab = d.tab; if (tab === 'laku') sold.reload(); products.close(); run(refresh); scrollTo(0, 0); }
+  else if (d.tab) { tab = d.tab; if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); run(refresh); scrollTo(0, 0); }
   else if ('export' in d) run(backend.exportCsv, b);
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Rate updated.'); }, b);
   else if ('setup' in d) run(async () => { setup = await api('GET', '/ebay/setup'); render(); }, b);
-  else if (d.forget) confirmBox('Remove these keys?', d.forget === 'ebay' ? 'eBay will be disconnected and live publishing turned off.' : 'Automatic Shopee search will stop.', 'Remove keys', async () => { await api('DELETE', `/keys/${d.forget}`); setup = tested = null; });
+  else if (d.forget) confirmBox('Remove these keys?', d.forget === 'ebay' ? 'eBay will be disconnected and live publishing turned off.' : d.forget === 'claude' ? 'You can still upload receipts, but you\'ll type the details yourself.' : 'Automatic Shopee search will stop.', 'Remove keys', async () => { await api('DELETE', `/keys/${d.forget}`); setup = tested = null; });
   else if (d.live === 'on') confirmBox('Turn on live publishing?', 'From now on, approving a listing puts it on your real store. Each listing still waits for your approval.', 'Turn on', () => api('POST', '/live', { on: true }));
   else if (d.live === 'off') run(async () => { await api('POST', '/live', { on: false }); await refresh(); }, b);
   else if ('test' in d) run(async () => { tested = await api('POST', '/ebay/check'); render(); }, b);

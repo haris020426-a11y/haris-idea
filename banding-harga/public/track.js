@@ -10,7 +10,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NS = 'http://www.w3.org/2000/svg';
 
-export function createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState }) {
+export function createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, books }) {
   const main = $('#main');
   const dialog = $('#dialog');
   let filter = 'all';
@@ -136,7 +136,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const stock = s.items.filter((i) => i.stock.moves);
     const channels = Object.keys(CHANNEL).map((k) => [k, c.channels[k] || { orders: 0, sales: 0 }]);
     charts = [];
-    head('Dashboard', `<div class="seg" role="group" aria-label="Period">${Object.entries(PERIOD).map(([k, l]) => `<button data-period="${k}" aria-pressed="${k === r.period}">${l}</button>`).join('')}</div>${recordBtn}`);
+    head('Dashboard', `<div class="seg" role="group" aria-label="Period">${Object.entries(PERIOD).map(([k, l]) => `<button data-period="${k}" aria-pressed="${k === r.period}">${l}</button>`).join('')}</div>${s.phone ? '' : '<button data-scan>Scan receipt</button>'}${recordBtn}`);
     main.innerHTML = `${s.ledgerCount ? '' : '<section class="start"><div><strong>Start here</strong><p class="mute">Your numbers fill in as you record what you buy and sell.</p></div><div class="actions"><button class="primary" data-record="purchase">Add stock you have</button><button data-record="sale">Record a sale</button><button data-tab="barang">Check a price</button></div></section>'}
     <section class="tiles">${tile('Money in', money(c.moneyIn), vs(p.moneyIn))}${tile('Money out', money(c.moneyOut), vs(p.moneyOut))}${tile('Net cash', signed(c.net), c.net < 0 ? 'More out than in' : 'Money in minus money out', c.net < 0 ? 'bad' : '')}${tile('Upcoming payouts', money(r.payouts.totalRm), wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting')}</section>
     ${chartCard('c-money', 'Money in and out (RM)', ['moneyIn', 'moneyOut'], money, 'No money moved in this period.', 200, true)}
@@ -153,7 +153,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     return list.map((e) => {
       const u = e.type === 'purchase' || e.type === 'adjust' ? e.qty : e.type === 'sale' ? -e.qty : 0;
       const amt = e.amountRm === undefined ? '' : e.type === 'sale' ? '+' + money(e.amountRm - e.feeRm) : (e.type === 'income' ? '+' : '−') + money(e.amountRm);
-      return `<div class="line"><span><strong>${TYPE[e.type]}${e.itemName ? `: ${esc(e.itemName)}` : ''}</strong><small>${when(e.at)}${e.channel ? ` · ${CHANNEL[e.channel]}` : ''}${e.feeRm ? ` · fees ${money(e.feeRm)}` : ''}${e.type === 'sale' && !e.receivedAt ? ' · payout not received' : ''}${e.note ? ` · ${esc(e.note)}` : ''}</small></span><span class="end-col"><span class="amount">${amt ? `<strong>${amt}</strong>` : ''}${u ? `<small>${u > 0 ? '+' : '−'}${count(Math.abs(u), 'unit')}</small>` : ''}</span><button class="danger" data-undo="${e.id}" aria-label="Delete this record">Delete</button></span></div>`;
+      return `<div class="line"><span><strong>${TYPE[e.type]}${e.itemName ? `: ${esc(e.itemName)}` : ''}</strong><small>${when(e.at)}${e.channel ? ` · ${CHANNEL[e.channel]}` : ''}${e.feeRm ? ` · fees ${money(e.feeRm)}` : ''}${e.type === 'sale' && !e.receivedAt ? ' · payout not received' : ''}${e.category ? ` · ${esc(getState().categories[e.category])}` : ''}${e.receipt ? ` · ${esc(e.receipt.seller)}, <a href="${esc(e.receipt.image)}" target="_blank" rel="noopener">receipt</a>` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</small></span><span class="end-col"><span class="amount">${amt ? `<strong>${amt}</strong>` : ''}${u ? `<small>${u > 0 ? '+' : '−'}${count(Math.abs(u), 'unit')}</small>` : ''}</span><button class="danger" data-undo="${e.id}" ${e.receipt ? 'data-kept' : ''} aria-label="Delete this record">Delete</button></span></div>`;
     }).join('');
   }
 
@@ -171,8 +171,8 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
   function moneyView() {
     const s = getState(); const p = s.report.payouts;
     const list = s.ledger.filter((e) => e.type !== 'adjust' && (filter === 'all' || (filter === 'in' ? ['sale', 'income'] : ['purchase', 'expense']).includes(e.type)));
-    head('Money', `<button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button>${s.phone ? '<button data-export>Export for Excel</button>' : '<a class="btn" href="/api/export.csv" download>Export for Excel</a>'}`);
-    main.innerHTML = `${orderSection()}<section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
+    head('Money', s.phone ? '<button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button><button data-export>Export for Excel</button>' : '<button class="primary" data-scan>Scan receipt</button><button data-documents>Create document</button><button data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button><a class="btn" href="/api/export.csv" download>Export for Excel</a>');
+    main.innerHTML = `${s.phone ? '' : books.nav('duit')}${orderSection()}<section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
     <section><div class="bar"><h3>Transactions</h3><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['in', 'In'], ['out', 'Out']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${l}</button>`).join('')}</div></div>${entryRows(list)}${older(s)}</section>`;
     loadOrders().catch(() => {});
   }
@@ -180,12 +180,14 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
   function form(type, itemId = '', keep = {}) {
     const now = nowKL(); const s = getState(); const goods = ['sale', 'purchase', 'adjust'].includes(type);
     const money$ = { sale: 'Sale total (RM)', purchase: 'Total paid (RM)', expense: 'Amount (RM)', income: 'Amount (RM)' }[type];
+    dialog.className = '';
     dialog.innerHTML = `<h2>Record</h2><form id="rec"><div class="seg wrap" role="group" aria-label="What happened">${Object.entries(TYPE).map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${k === type}">${l}</button>`).join('')}</div><div class="grid">
       ${goods ? `<label class="wide">Product<select name="itemId"><option value="">${type === 'purchase' ? 'New product (type the name below)' : 'Choose a product'}</option>${s.items.map((i) => `<option value="${i.id}" ${i.id === itemId ? 'selected' : ''}>${esc(i.name)} (${i.stock.onHand} in stock)</option>`).join('')}</select></label>` : ''}
       ${type === 'purchase' ? '<label class="wide" id="newname">New product name<input name="newName" maxlength="200"></label>' : ''}
       ${goods ? `<label>${type === 'adjust' ? 'Change in units' : 'Quantity'}<input name="qty" type="number" step="1" ${type === 'adjust' ? '' : 'min="1" value="1"'} required>${type === 'adjust' ? '<small>Use a minus for lost or damaged, e.g. -2</small>' : ''}</label>` : ''}
       ${money$ ? `<label>${money$}<input name="amountRm" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>` : ''}
       ${type === 'sale' ? '<label>Sold on<select name="channel"><option value="shopee">Shopee</option><option value="ebay">eBay</option><option value="other">Other</option></select></label><label>Platform fees (RM)<input name="feeRm" type="number" step="0.01" min="0" inputmode="decimal"><small id="est"></small></label>' : ''}
+      ${type === 'expense' ? `<label>Category<select name="category">${Object.entries(s.categories).map(([k, l]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
       <label>Date and time<input name="at" type="datetime-local" max="${now}" value="${now}" required></label>
       <label class="wide">Note (optional)<input name="note" maxlength="300" placeholder="${type === 'expense' ? 'e.g. postage, packaging, ads' : ''}"></label>
       ${type === 'sale' ? '<label class="wide check"><input type="checkbox" name="received"> The money is already in my bank</label>' : ''}
@@ -203,7 +205,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     f.onsubmit = (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(f)); body.type = type; body.received = Boolean(f.received?.checked);
-      run(async () => { await api('POST', '/ledger', body); dialog.close(); await refresh(); toast('Record saved.'); }, e.submitter);
+      run(async () => { await api('POST', '/ledger', body); books?.changed(); dialog.close(); await refresh(); toast('Record saved.'); }, e.submitter);
     };
     if (!dialog.open) dialog.showModal();
   }
@@ -220,7 +222,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     else if (d.add) { const itemId = b.parentElement.querySelector('select').value; if (itemId) run(() => addOrders([{ key: d.add, itemId }]), b); else toast('Choose which product this is first.'); }
     else if ('addall' in d) run(() => addOrders(orders.rows.filter((r) => r.itemId && r.amountRm !== null).map((r) => ({ key: r.key }))), b);
     else if (d.hide) run(async () => { await api('POST', '/ebay/orders', { hide: [d.hide] }); orders.rows = orders.rows.filter((r) => r.key !== d.hide); await refresh(); }, b);
-    else if (d.undo) confirmBox('Delete this record?', 'Your stock and money totals will be recalculated. This can\'t be undone.', 'Delete', async () => { await api('DELETE', `/ledger/${d.undo}`); });
+    else if (d.undo) confirmBox('Delete this record?', `Your stock and money totals will be recalculated.${'kept' in d ? ' The receipt photo is deleted too, and tax records should be kept for 7 years.' : ''} This can't be undone.`, 'Delete', async () => { await api('DELETE', `/ledger/${d.undo}`); books?.changed(); });
     else return false;
     return true;
   }

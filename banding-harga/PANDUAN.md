@@ -29,6 +29,40 @@ Tekan **+ Record** di Dashboard, kemudian pilih:
 - Rekod diisi sendiri. Order eBay boleh ditarik selepas akaun disambung: buka **Money → eBay orders**, pilih produk, kemudian **Add**. Tiada order masuk rekod tanpa ditekan. Order Shopee dan payment gateway masih diisi sendiri.
 - **Export for Excel** simpan semua rekod sebagai CSV. Buat selalu sebagai salinan, sebab data hanya ada dalam PC ni.
 
+## Resit untuk LHDN
+
+1. **Sekali sahaja:** **Settings → Read receipts with Claude**, buat API key di Claude Console, isi kredit, dan tampal key. Ini akaun berbayar yang berasingan, dicaj ikut guna.
+2. Tekan **Scan receipt** (di Dashboard, Money atau Receipts), pilih satu atau beberapa gambar.
+3. App isi kedai, jumlah, tarikh, nombor resit, cukai dan kategori. Yang tak jelas ditanda **Check this**. Banding dengan gambar, baru tekan **Save receipt**. Tak ada apa-apa disimpan sebelum itu.
+4. Resit beli barang jualan boleh terus masuk stok: pilih **Stock and goods to sell**.
+
+Tanpa key pun boleh guna, cuma butiran kena taip sendiri.
+
+Halaman **Receipts** tunjuk belanja ikut tahun dan kategori, termasuk rekod yang belum ada resit. **Print for LHDN** keluarkan senarai berserta semua gambar resit. **Export for Excel** ada lajur kategori, kedai, nombor resit dan cukai.
+
+- Setiap gambar resit yang di-scan dihantar ke Anthropic untuk dibaca.
+- Simpan resit asal 7 tahun. Gambar dalam app untuk mudah cari dan tunjuk, bukan ganti resit asal.
+- Padam rekod akan padam gambar resitnya sekali.
+
+## Invois, slip gaji dan dokumen lain
+
+Isi **Business details** dulu (nama, SSM, alamat, logo, akaun bank), kemudian buka **Documents**:
+
+| Dokumen | Untuk |
+|---|---|
+| Invoice | Minta pelanggan bayar |
+| Quotation | Beri harga sebelum jual |
+| Official receipt | Sahkan pelanggan dah bayar |
+| Delivery order | Senarai barang yang dihantar |
+| Payment voucher | Bukti kau bayar siapa dan untuk apa |
+| Payslip | Slip gaji bulanan pekerja |
+
+- Nombor diberi automatik, contohnya `INV-2026-0001`. Dokumen yang dah disimpan tak boleh diubah; batalkan dan buat salinan baru.
+- **Print or save as PDF** untuk hantar kepada pelanggan atau pekerja.
+- **Record money received** atau **Record net pay** masukkan jumlah itu ke Money, sekali sahaja.
+- Invois ini invois biasa, **bukan e-Invois** yang disahkan LHDN melalui MyInvois.
+- Slip gaji: KWSP dan SIP boleh dianggar (warganegara bawah 60 tahun), dan kena semak dengan jadual rasmi. PERKESO dan PCB kau isi sendiri.
+
 ## Kiraan
 - Margin = untung bersih ÷ harga jual (bukan ÷ modal).
 - Harga jual = (kos + yuran tetap) ÷ (1 − yuran % − margin %).
@@ -116,3 +150,5 @@ API eBay yang diguna (pasaran EBAY_US):
 Nama, alamat dan username pembeli tak disimpan. Kalau suatu hari nanti disimpan, notis padam akaun mesti disahkan tandatangannya dan data pembeli tu dipadam.
 
 Logik dikongsi dalam `lib/core.js`. Versi phone guna `phone/index.html` dan `phone/backend.js`, serta fail lain dari `public` dan `lib`.
+
+Pembaca resit: `lib/receipts.js` (Claude Messages API, `claude-opus-5-6`, key `ANTHROPIC_API_KEY`). Pengiraan dan peraturan dokumen: `lib/books.js`.

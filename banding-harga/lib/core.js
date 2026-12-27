@@ -1,6 +1,7 @@
 // Semua logik barang, listing, stok dan duit. Dikongsi oleh server PC dan versi phone.
 import { analyse, decide } from './pricing.js';
 import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWords, shopeeKey } from './listing.js';
+import { CATEGORIES, DOCS, EARN, makeDoc, nextNo, sameReceipt, suggestDeductions, tidyFound, yearOf } from './books.js';
 import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
 import { demoSearch } from './demo.js';
 import { orderRows } from './orders.js';
@@ -28,7 +29,7 @@ const link = (v, name) => {
   return u.href;
 };
 
-export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage, dropImages, hash }) {
+export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage, readImage, dropImages, reader, hash }) {
   const id4 = (p) => p + hex(4);
   const maxTitle = (it) => (it.target === 'ebay' ? 80 : 120);
   const view = (it) => {
@@ -167,6 +168,16 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       e.amountRm = num(b.amountRm, 'Amount');
       if (!(e.amountRm > 0)) throw new UserError('Enter an amount above RM0.');
     }
+    if (type === 'expense' && b.category) { if (!Object.hasOwn(CATEGORIES, b.category)) throw new UserError('Choose a category from the list.'); e.category = b.category; }
+    if (b.receipt) {
+      if (!['expense', 'purchase'].includes(type)) throw new UserError('Receipts can only be kept with money you spent.');
+      const r = b.receipt; const image = str(r.image, 100);
+      if (!isImage(image) || !readImage(image)) throw new UserError('The receipt photo is missing. Upload it again.');
+      if (db.ledger.some((x) => x.receipt?.image === image)) throw new UserError('This receipt photo is already saved with another record.', 409);
+      e.receipt = { image, seller: str(r.seller, 120), regNo: str(r.regNo, 60), no: str(r.no, 60), taxRm: num(r.taxRm, 'Tax') ?? 0, items: (Array.isArray(r.items) ? r.items : []).slice(0, 60).map((x) => ({ name: str(x?.name, 120), amount: num(x?.amount, 'Item amount', { min: -1e7 }) })).filter((x) => x.name) };
+      if (!e.receipt.seller) throw new UserError('Enter the seller\'s name.');
+      if (e.receipt.taxRm > e.amountRm) throw new UserError('Tax can\'t be higher than the total.');
+    }
     if (type === 'sale') {
       if (!['shopee', 'ebay', 'other'].includes(b.channel)) throw new UserError('Choose where it was sold.');
       e.channel = b.channel;
@@ -179,7 +190,14 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     return e;
   }
 
+  const docs = () => (db.docs ||= []);
+  const findDoc = (id) => docs().find((d) => d.id === id) || (() => { throw new UserError('Document not found.', 404); })();
+  // Invois dan resit yang dibuat daripadanya ialah duit yang sama, jadi hanya boleh direkod sekali.
+  const paidBy = (d) => { const ids = new Set(docs().filter((x) => x === d || x.fromId === d.id || x.id === d.fromId || (d.fromId && x.fromId === d.fromId)).filter((x) => x === d || (DOCS[x.type].money && DOCS[x.type].money === DOCS[d.type].money)).map((x) => x.entryId).filter(Boolean)); return db.ledger.find((e) => ids.has(e.id)) || null; };
+  const viewDoc = (d) => { const e = DOCS[d.type].money ? paidBy(d) : null; return { ...d, paid: e ? { at: e.at, own: e.id === d.entryId } : null }; };
+
   const state = (period) => ({
+    categories: CATEGORIES, business: db.business || {},
     report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
     items: db.items.map(view), settings: db.settings, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
@@ -272,6 +290,52 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     }
 
     if (p === '/api/ledger' && m === 'POST') return addEntry(b);
+
+    // Resit: gambar dibaca dulu, pengguna semak, baru disimpan sebagai rekod.
+    if (p === '/api/receipts/read' && m === 'POST') {
+      const image = isImage(str(b.image, 100)) && readImage(b.image);
+      if (!image) throw new UserError('Upload the receipt photo first.');
+      if (!reader?.hasKey) throw new UserError('Add your Claude API key in Settings to read receipts automatically.');
+      let got; try { got = await reader.read(image, nowLocal().slice(0, 10)); } catch (e) { throw new UserError(e.message); }
+      const found = tidyFound(got, nowLocal(), db.settings.usdMyr);
+      return { ...found, same: sameReceipt(db.ledger, found) };
+    }
+    if (p === '/api/receipts/discard' && m === 'POST') {
+      const image = str(b.image, 100); const used = db.ledger.some((e) => e.receipt?.image === image) || db.items.some((i) => i.listing.images.includes(image)) || db.business?.logo === image || docs().some((d) => d.business.logo === image);
+      if (isImage(image) && !used) dropImages([image]);
+      return { ok: true };
+    }
+    const yr = /^\/api\/receipts\/(\d{4})$/.exec(p);
+    if (yr && m === 'GET') return yearOf(db.ledger, yr[1]);
+
+    if (p === '/api/business' && m === 'POST') {
+      const logo = str(b.logo, 100); if (logo && !(isImage(logo) && readImage(logo))) throw new UserError('Upload the logo again.');
+      db.business = { name: str(b.name, 160), regNo: str(b.regNo, 60), address: str(b.address, 400), phone: str(b.phone, 60), email: str(b.email, 160), sstNo: str(b.sstNo, 60), payTo: str(b.payTo, 300), logo };
+      save(); return { ok: true };
+    }
+    if (p === '/api/docs/estimate' && m === 'POST') {
+      const pay = Object.fromEntries(EARN.map((k) => [k, num(b[k], 'Pay') ?? 0]));
+      if (!pay.basic) throw new UserError('Enter the basic salary first.');
+      return suggestDeductions(pay);
+    }
+    if (p === '/api/docs' && m === 'GET') return { docs: docs().map(viewDoc).reverse() };
+    if (p === '/api/docs' && m === 'POST') {
+      if (!db.business?.name) throw new UserError('Fill in your business details in Settings first.');
+      const d = makeDoc(b, (msg) => { throw new UserError(msg); });
+      if (docs().some((x) => x.id === b.fromId)) d.fromId = b.fromId;
+      const saved = { id: id4('DC'), no: nextNo(docs(), d.type, d.date), ...d, business: { ...db.business }, savedAt: Date.now() }; // butiran bisnes dibekukan pada hari dokumen dibuat
+      docs().push(saved); save(); return viewDoc(saved);
+    }
+    const dc = /^\/api\/docs\/(DC[0-9A-F]+)\/(void|record)$/.exec(p);
+    if (dc && m === 'POST') {
+      const d = findDoc(dc[1]); const kind = DOCS[d.type].money;
+      if (d.void) throw new UserError('This document is cancelled.', 409);
+      if (dc[2] === 'void') { if (viewDoc(d).paid?.own) throw new UserError('Delete its money record first, then cancel the document.', 409); d.void = nowLocal(); save(); return viewDoc(d); }
+      if (!kind) throw new UserError('This document has no payment to record.');
+      if (paidBy(d)) throw new UserError('This payment is already in your records.', 409);
+      const e = addEntry({ type: kind, amountRm: d.totalRm, at: b.at, category: kind === 'expense' ? (d.type === 'payslip' ? 'salary' : b.category || 'other') : undefined, note: `${d.no} ${d.party.name}` });
+      d.entryId = e.id; save(); return viewDoc(d);
+    }
     const tx = /^\/api\/ledger\/(TX[0-9A-F]{12})(\/received)?$/.exec(p);
     if (tx) {
       const e = db.ledger.find((x) => x.id === tx[1]);
@@ -285,6 +349,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
         const rest = db.ledger.filter((x) => x !== e);
         if (e.itemId && stockOf(rest, e.itemId).onHand < 0) throw new UserError('Deleting this would make stock negative. Delete the sales recorded after it first.', 409);
         db.ledger = rest; save();
+        if (e.receipt) dropImages([e.receipt.image]);
         return { ok: true };
       }
     }

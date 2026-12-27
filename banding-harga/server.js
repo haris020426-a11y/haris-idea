@@ -9,6 +9,7 @@ import { openStore } from './lib/store.js';
 import { UserError, createCore, str } from './lib/core.js';
 import { MIN, createAuth } from './lib/auth.js';
 import { createAffiliate } from './lib/affiliate.js';
+import { createReader } from './lib/receipts.js';
 import { createEbay } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
 import { requestJson } from './lib/http.js';
@@ -20,6 +21,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const KEYS = {
   ebay: ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME'],
   affiliate: ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'],
+  claude: ['ANTHROPIC_API_KEY'],
 };
 const LOCKED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price Compare is locked</title><h1>Price Compare is locked</h1><p>The owner still needs to create a password with a setup link.</p></html>';
 const NOTICE = '/ebay/account-deletion';
@@ -27,15 +29,16 @@ const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export const listingHash = (item, live) => crypto.createHash('sha256').update(JSON.stringify([item.id, item.target, live, item.listing])).digest('hex');
 
-export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.join(ROOT, 'data'), ebay, shopee, affiliate, hosted = false } = {}) {
+export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.join(ROOT, 'data'), ebay, shopee, affiliate, reader, hosted = false } = {}) {
   const store = openStore(dataDir);
   const { db, save } = store;
   const cfg = (k) => env[k] || db.keys[k] || ''; // .env diutamakan, kemudian key yang diisi dalam Settings
   ebay ??= createEbay(cfg, store);
   shopee ??= createShopee(cfg, store);
   affiliate ??= createAffiliate(cfg);
+  reader ??= createReader(cfg);
   const isLive = () => env.PUBLISH_LIVE === 'ya' || db.settings.live === true;
-  const core = createCore({ db, save, ebay, shopee, affiliate, isLive, isImage: store.isImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
+  const core = createCore({ db, save, ebay, shopee, affiliate, isLive, reader, isImage: store.isImage, readImage: store.readImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
   const auth = createAuth({ env, dataDir, hosted });
   if (hosted && !db.noticeToken) { db.noticeToken = crypto.randomBytes(24).toString('hex'); save(); } // eBay: 32 hingga 80 aksara
   const noticeUrl = (req) => `https://${req.headers.host}${NOTICE}`;
@@ -99,7 +102,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     if (p === '/api/state' && m === 'GET') {
       return {
         ...core.state(url.searchParams.get('period')), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()),
-        keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys },
+        keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys }, reader: { hasKey: reader.hasKey },
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
       };
@@ -129,7 +132,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       await c.finishConnect(params);
       return { ok: true };
     }
-    const keys = /^\/api\/keys\/(ebay|affiliate)$/.exec(p);
+    const keys = /^\/api\/keys\/(ebay|affiliate|claude)$/.exec(p);
     if (keys && m === 'POST') {
       const got = KEYS[keys[1]].map((k) => [k, str(b[k], 500)]).filter(([, v]) => v);
       if (!got.length) throw new UserError('Paste at least one key.');
@@ -141,6 +144,10 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       for (const k of KEYS[keys[1]]) delete db.keys[k];
       if (keys[1] === 'ebay') { delete db.tokens.ebay; db.settings.live = false; }
       save(); return { ok: true };
+    }
+    if (p === '/api/claude/check' && m === 'POST') {
+      if (!reader.hasKey) throw new UserError('Save your Claude API key first.');
+      return reader.check();
     }
     if (p === '/api/live' && m === 'POST') {
       if (b.on === true && !ebay.connected && !shopee.connected) throw new UserError('Connect your eBay account first.');

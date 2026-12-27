@@ -31,10 +31,10 @@ export function tidyPixels(d, w, h) {
 }
 
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; return [c, g]; };
-export async function preparePhoto(file, tidy) {
+export async function preparePhoto(file, tidy, max = 1600) {
   let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`Couldn't open ${file.name}. Use a JPG, PNG or WebP photo.`); }
   if (Math.max(bmp.width, bmp.height) < 500) throw new Error(`${file.name} is too small. Use a photo at least 500 pixels wide or tall.`);
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)); let [c, g] = sheet(Math.round(bmp.width * k), Math.round(bmp.height * k));
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height)); let [c, g] = sheet(Math.round(bmp.width * k), Math.round(bmp.height * k));
   g.drawImage(bmp, 0, 0, c.width, c.height);
   if (tidy) {
     const data = g.getImageData(0, 0, c.width, c.height); const box = tidyPixels(data.data, c.width, c.height); g.putImageData(data, 0, 0);

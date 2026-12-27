@@ -101,10 +101,10 @@ export function toCsv(ledger) {
     if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // elak Excel jalankan teks sebagai formula
     return `"${s.replaceAll('"', '""')}"`;
   };
-  const rows = [['Date', 'Type', 'Product', 'Channel', 'Stock change', 'Amount (RM)', 'Fees (RM)', 'Net cash (RM)', 'Payout received', 'Note', 'ID']];
+  const rows = [['Date', 'Type', 'Product', 'Channel', 'Stock change', 'Amount (RM)', 'Fees (RM)', 'Net cash (RM)', 'Payout received', 'Note', 'ID', 'Category', 'Seller', 'Seller reg. no.', 'Receipt no.', 'Tax (RM)', 'Receipt photo']];
   for (const e of [...ledger].sort((a, b) => a.at.localeCompare(b.at))) {
     const c = cash(e);
-    rows.push([e.at.replace('T', ' '), e.type, e.itemName, e.channel, units(e) || '', e.amountRm ?? '', e.feeRm ?? '', c ? round2(c.in - c.out) : '', e.receivedAt?.replace('T', ' '), e.note, e.id]);
+    rows.push([e.at.replace('T', ' '), e.type, e.itemName, e.channel, units(e) || '', e.amountRm ?? '', e.feeRm ?? '', c ? round2(c.in - c.out) : '', e.receivedAt?.replace('T', ' '), e.note, e.id, e.type === 'purchase' ? 'stock' : e.category, e.receipt?.seller, e.receipt?.regNo, e.receipt?.no, e.receipt?.taxRm || '', e.receipt ? 'Yes' : '']);
   }
   return '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
 }
