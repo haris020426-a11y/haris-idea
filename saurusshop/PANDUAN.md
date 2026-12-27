@@ -3,7 +3,7 @@
 Laman ini menjalankan app Price Compare (folder `banding-harga` dalam repo ini) di Hostinger. Dipasang 25 Disember 2026.
 
 ## Buka kunci app
-Ini website utama untuk Price Compare. Kata laluan dicipta sendiri melalui link sekali guna (`https://saurusshop.com/#setup=KOD`), tak perlu masuk hPanel. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang.
+Ini satu-satunya website untuk Price Compare. Kata laluan dicipta sendiri melalui link sekali guna (`https://saurusshop.com/#setup=KOD`), tak perlu masuk hPanel. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang.
 
 Link dibuat dengan menulis `setup.json` ke `~/saurusshop-data` (cara penuh dalam `banding-harga/PANDUAN.md`). **Jangan padam `DATA_DIR`** dalam Environment variables.
 
@@ -23,7 +23,7 @@ Jangan hantar key dalam chat atau GitHub.
 | Database Laravel, tak digunakan sekarang | `u260189434_saurus` |
 
 - Price Compare simpan rekod dalam fail, bukan database.
-- Rekod di sini berasingan daripada app PC, versi phone dan hagormy.com.
+- Rekod di sini berasingan daripada app PC dan versi phone.
 
 ## Kemas kini app
 1. Zip `package.json`, `server.js`, `hosting.js`, `lib` dan `public` sahaja, kemudian deploy ke saurusshop.com.

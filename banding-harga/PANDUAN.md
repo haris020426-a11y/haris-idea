@@ -55,16 +55,15 @@ Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings
 - **WiFi sama**: isi `APP_PASSWORD`, tukar `HOST=0.0.0.0`, kemudian buka `http://<IP PC>:4321`. PC mesti hidup. Sambungan ni tak disulitkan, jadi guna WiFi rumah sahaja.
 - **Website dari mana-mana, dan pasang sebagai app di phone**: perlukan hosting Node.js dengan HTTPS dan storan kekal untuk folder `data`. Isi `APP_PASSWORD`, `HOST=0.0.0.0` dan key di tetapan hosting.
 
-## Buka di hagormy.com
-- App ni berjalan di Hostinger melalui `hosting.js` (Node.js 24, jenis "other", tiada build). PC tak perlu hidup.
-- Kata laluan dicipta sendiri melalui link sekali guna (`https://hagormy.com/#setup=KOD`). Tanpa kata laluan atau link yang sah, app terkunci. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang, dan semua peranti kena log masuk semula.
-- Link dibuat dengan menulis `setup.json` (`hash` SHA-256 bagi kod, `until` dalam milisaat) ke `~/price-compare-data`. Kod asal jangan disimpan dalam repo.
-- `APP_PASSWORD` dalam Environment variables di hPanel masih boleh diguna, dan ia mengatasi kata laluan tadi.
-- Rekod dan gambar disimpan dalam `~/price-compare-data` di Hostinger, di luar folder app, supaya kekal bila app dikemas kini. Ia berasingan daripada app PC dan versi phone.
-- Untuk kemas kini: zip `package.json`, `server.js`, `hosting.js`, `lib` dan `public` sahaja.
-
 ## Buka di saurusshop.com
-**Website utama untuk app ni.** App yang sama, dengan rekod berasingan daripada hagormy.com. Kemas kini di sini dulu. Cara buka kunci dan sambung akaun ada dalam `saurusshop/PANDUAN.md`.
+Ini satu-satunya website untuk app ni. Susunan di Hostinger dan cara sambung akaun ada dalam `saurusshop/PANDUAN.md`. Salinan di hagormy.com dah dibuang pada 28 Disember 2026.
+
+- App ni berjalan di Hostinger melalui `hosting.js` (Node.js 24, jenis "other", tiada build). PC tak perlu hidup.
+- Kata laluan dicipta sendiri melalui link sekali guna (`https://saurusshop.com/#setup=KOD`). Tanpa kata laluan atau link yang sah, app terkunci. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang, dan semua peranti kena log masuk semula.
+- Link dibuat dengan menulis `setup.json` (`hash` SHA-256 bagi kod, `until` dalam milisaat) ke `~/saurusshop-data`. Kod asal jangan disimpan dalam repo.
+- `APP_PASSWORD` dalam Environment variables di hPanel masih boleh diguna, dan ia mengatasi kata laluan tadi.
+- Rekod dan gambar disimpan dalam `~/saurusshop-data` di Hostinger, di luar folder app (ditetapkan oleh `DATA_DIR`), supaya kekal bila app dikemas kini. Ia berasingan daripada app PC dan versi phone.
+- Untuk kemas kini: zip `package.json`, `server.js`, `hosting.js`, `lib` dan `public` sahaja.
 
 ## Untuk developer
 `npm start` untuk jalankan, `npm test` untuk ujian. Data, key, token dan gambar disimpan dalam folder `data`, yang tak naik ke GitHub.
