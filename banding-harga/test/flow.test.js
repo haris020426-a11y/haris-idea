@@ -86,7 +86,7 @@ test('publish eBay: gangguan pelayan dicuba semula, ralat lain terus dilapor, ti
     globalThis.fetch = async (to, o = {}) => {
       seen.push(o.method || 'GET');
       if (o.method === 'PUT') { const c = codes.shift(); return c ? Response.json({ errors: [{ errorId: c === 500 ? 25001 : 25709, message: 'ralat' }] }, { status: c }) : new Response(null, { status: 204 }); }
-      return Response.json(/publish$/.test(to) ? { listingId: '99' } : { offerId: 'OF1' });
+      return /publish$/.test(to) ? Response.json({ listingId: '99' }) : Response.json({ offerId: 'OF1', marketplaceId: 'EBAY_US', pricingSummary: { price: { currency: 'USD' } } });
     };
     const it = { id: 'BH1', packedKg: 0.5, listing: { title: 'T', description: 'A', price: 9, stock: 1, categoryId: '1', images: ['https://contoh.test/a.jpg?w=1'], aspects: {} } };
     const out = await createEbay(() => '', store, { wait: async (ms) => waits.push(ms) }).publish(it).catch((e) => e.message); return { out, seen, waits };
@@ -95,6 +95,17 @@ test('publish eBay: gangguan pelayan dicuba semula, ralat lain terus dilapor, ti
   r = await run([500, 500, 500]); assert.match(r.out, /25001.*Nothing was listed/); assert.deepEqual(r.seen, ['PUT', 'PUT', 'PUT']);
   r = await run([400]); assert.match(r.out, /25709/); assert.deepEqual(r.seen, ['PUT']);
   assert.equal(pictureUrl('http://i.ebayimg.com/a.jpg?x=1'), 'https://i.ebayimg.com/a.jpg'); assert.equal(pictureUrl('https://contoh.test/a.jpg?w=1'), 'https://contoh.test/a.jpg?w=1'); assert.equal(pictureUrl('https://ebayimg.com.palsu.test/a?x=1'), 'https://ebayimg.com.palsu.test/a?x=1');
+});
+
+test('publish eBay: hanya ebay.com dalam US$, laman lain dihentikan sebelum publish', async (t) => {
+  const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; });
+  for (const [marketplaceId, currency, ok] of [['EBAY_US', 'USD', true], ['EBAY_MY', 'MYR', false], ['EBAY_US', 'MYR', false], [undefined, 'USD', false]]) {
+    const store = openStore(tmp(t)); store.db.tokens.ebay = { access: 'tok', refresh: 'r', expires: Date.now() + 1e6 }; store.db.settings.ebay = { payment: 'P', returns: 'R', fulfillment: 'F', location: 'L' }; let live = 0;
+    globalThis.fetch = async (to, o = {}) => { if (/publish$/.test(to)) { live++; return Response.json({ listingId: '99' }); } return o.method === 'PUT' ? new Response(null, { status: 204 }) : Response.json({ offerId: 'OF1', marketplaceId, pricingSummary: { price: { currency } } }); };
+    const out = await createEbay(() => '', store).publish({ id: 'BH1', listing: { title: 'T', description: 'A', price: 9, stock: 1, categoryId: '1', images: ['https://contoh.test/a.jpg'], aspects: {} } }).catch((e) => e.message);
+    if (ok) { assert.equal(out.url, 'https://www.ebay.com/itm/99'); assert.equal(live, 1); } else { assert.match(out, /not ebay\.com in US\$\. Nothing was published/); assert.equal(live, 0); }
+  }
+  for (const d of ['lib', 'public']) for (const f of fs.readdirSync(new URL(`../${d}/`, import.meta.url)).filter((x) => /\.(js|html)$/.test(x))) assert.doesNotMatch(fs.readFileSync(new URL(`../${d}/${f}`, import.meta.url), 'utf8').replace(/^\s*\/\/.*|\/\/ ebay\.com sahaja.*/gm, ''), /ebay\.com\.my|EBAY_MY/, f);
 });
 
 test('permintaan keluar: Accept-Language sebenar, dan header sendiri kekal', async (t) => {
@@ -150,6 +161,7 @@ test('permintaan publish eBay: gambar dimuat naik dan medan wajib lengkap', asyn
     if (/image\/v1abc$/.test(to)) return Response.json({ imageUrl: 'https://i.ebayimg.com/00/s/x/$_1.JPG?set_id=8800005007' });
     if (/\/offer$/.test(to)) return Response.json({ offerId: 'OF1' });
     if (/\/publish$/.test(to)) return Response.json({ listingId: '99' });
+    if (/\/offer\/OF1$/.test(to)) return Response.json({ marketplaceId: 'EBAY_US', pricingSummary: { price: { currency: 'USD' } } });
     return new Response(null, { status: 204 });
   };
   const it = { id: 'BH1', listing: { title: 'T', description: 'A\n\n• b', price: 12.5, stock: 2, categoryId: '123', images: [url], aspects: { Color: 'Red' } } };
@@ -160,5 +172,5 @@ test('permintaan publish eBay: gambar dimuat naik dan medan wajib lengkap', asyn
   const inv = seen.find((x) => x.method === 'PUT').body.product;
   assert.deepEqual(inv.imageUrls, ['https://i.ebayimg.com/00/s/x/$_1.JPG'], 'hujung ?set_id dibuang'); assert.deepEqual(inv.aspects, { Color: ['Red'], Brand: ['Unbranded'] });
   const offer = seen.find((x) => /\/offer$/.test(x.to)).body;
-  assert.equal(offer.listingDuration, 'GTC'); assert.equal(offer.merchantLocationKey, 'L'); assert.equal(offer.pricingSummary.price.value, '12.50'); assert.match(offer.listingDescription, /<ul><li>b/);
+  assert.equal(offer.marketplaceId, 'EBAY_US'); assert.equal(offer.pricingSummary.price.currency, 'USD'); assert.equal(offer.listingDuration, 'GTC'); assert.equal(offer.merchantLocationKey, 'L'); assert.equal(offer.pricingSummary.price.value, '12.50'); assert.match(offer.listingDescription, /<ul><li>b/);
 });

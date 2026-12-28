@@ -116,6 +116,7 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 
 ## Semakan keselamatan eBay dan Seller guide
 
+- Listing sentiasa naik di **ebay.com (US)** dalam US$, bukan ebay.com.my. Sebelum publish, app tanya eBay laman mana tawaran tu. Kalau bukan ebay.com, ia berhenti dan tiada apa-apa dipublish.
 - **eBay safety check** ada di bawah setiap listing eBay. **✕** mesti dibetulkan dulu, listing tak boleh diluluskan. **!** perlu dibaca. **+** ialah cara nak buat listing lebih baik.
 - Yang dihalang: barang tiruan, barang yang eBay larang (vape, arak, benih, senjata dan sebagainya), nombor telefon, emel, WhatsApp atau website dalam listing, gambar yang dipaut dari Shopee, Amazon atau listing eBay lain, jenama dalam tajuk tapi **Brand** kosong, dan listing berganda.
 - Sebelum publish betul-betul, kau kena tanda tiga perkara sendiri: barang memang ada, gambar milik kau, dan barang tulen. Tukar gambar, tandanya kena buat semula.

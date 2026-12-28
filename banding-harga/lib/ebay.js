@@ -36,7 +36,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
   const auth = sandbox ? 'https://auth.sandbox.ebay.com' : 'https://auth.ebay.com';
   const media = sandbox ? 'https://apim.sandbox.ebay.com' : 'https://apim.ebay.com';
   const hasKeys = () => Boolean(cfg('EBAY_CLIENT_ID') && cfg('EBAY_CLIENT_SECRET'));
-  const market = 'EBAY_US'; // seluruh kiraan app dalam USD
+  const market = 'EBAY_US'; // ebay.com sahaja, bukan ebay.com.my. Seluruh kiraan app pun dalam USD.
   let appToken = null;
 
   const tokenCall = (params) => requestJson('eBay login', `${api}/identity/v1/oauth2/token`, {
@@ -237,6 +237,9 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
         item.ebayOfferId = r.offerId; // simpan supaya cubaan semula tak buat tawaran kedua
         store.save();
       }
+      // Tanya eBay sendiri tawaran ni untuk laman mana, sebelum ia boleh dilihat pembeli.
+      const got = await requestJson('Check eBay site', `${inv}/offer/${item.ebayOfferId}`, { headers });
+      if (got.marketplaceId !== market || got.pricingSummary?.price?.currency !== 'USD') throw new Error(`eBay has this offer on ${got.marketplaceId || 'an unknown site'}, not ebay.com in US$. Nothing was published.`);
       const p = await requestJson('Publish to eBay', `${inv}/offer/${item.ebayOfferId}/publish`, { method: 'POST', headers });
       return { listingId: String(p.listingId), url: `https://www.${sandbox ? 'sandbox.' : ''}ebay.com/itm/${p.listingId}` };
     },
