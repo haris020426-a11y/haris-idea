@@ -232,8 +232,10 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       const key = every ? '*' : `${cat?.id || ''}|${q.toLowerCase()}`; const old = market.get(key);
       if (old && Date.now() - old.at < 36e5 && b.fresh !== true) return old;
       const parts = [];
-      if (every) for (const c of CATS) { try { parts.push(await ebay.fromMalaysia({ category: c.id, take: 15 })); } catch (e) { if (!parts.length || [401, 403, 429].includes(e.status)) { if (parts.length) break; throw e; } } }
-      else parts.push(await ebay.fromMalaysia({ q, category: cat?.id }));
+      if (every) { // satu kategori gagal tak hentikan yang lain, kecuali key ditolak atau had dicapai
+        let bad = null; for (const c of CATS) { try { parts.push(await ebay.fromMalaysia({ category: c.id, words: c.words, take: 15 })); } catch (e) { bad = e; if ([401, 403, 429].includes(e.status)) break; } }
+        if (!parts.length) throw bad;
+      } else parts.push(await ebay.fromMalaysia({ q, category: cat?.id, words: cat?.words }));
       const sum = (k) => parts.reduce((a, x) => a + x[k], 0);
       const r = { name: every ? 'All categories' : [q, cat?.name].filter(Boolean).join(', '), at: Date.now(), checked: sum('checked'), missed: sum('missed'), rows: rankActive(parts.flatMap((x) => x.rows)).slice(0, 60) };
       market.delete(key); market.set(key, r); if (market.size > 30) market.delete(market.keys().next().value);

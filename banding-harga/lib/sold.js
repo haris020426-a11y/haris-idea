@@ -5,7 +5,8 @@ export const DAYS = 30;
 export const soldUrl = (q) => 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: q, LH_Sold: '1', LH_Complete: '1', LH_BIN: '1', LH_ItemCondition: '1000', _sargn: '-1', saslc: '1', _salic: '127', _sop: '13', _ipg: '240' });
 
 // Jenis barang yang laporan eBay sebut untuk penjual Malaysia, dengan nombor kategori eBay.com.
-export const CATS = [['Auto parts', 6028], ['Home and garden', 11700], ['Health and beauty', 26395], ['Phones and accessories', 15032], ['Collectibles', 1], ['Sporting goods', 888], ['Toys and hobbies', 220], ['Baby', 2984], ['Jewellery and watches', 281], ['Crafts', 14339]].map(([name, id]) => ({ name, id }));
+// eBay tak benarkan kategori alat ganti dicari tanpa kata kunci, jadi ia bawa kata sendiri. Koma dalam kurungan bermaksud ATAU.
+export const CATS = [['Auto parts', 6028, '(proton, perodua, honda, toyota, nissan, mitsubishi, yamaha)'], ['Home and garden', 11700], ['Health and beauty', 26395], ['Phones and accessories', 15032], ['Collectibles', 1], ['Sporting goods', 888], ['Toys and hobbies', 220], ['Baby', 2984], ['Jewellery and watches', 281], ['Crafts', 14339]].map(([name, id, words]) => ({ name, id, words }));
 // Listing aktif dari API eBay: susun ikut jumlah terjual. eBay beri jumlah sejak listing dibuat, jadi purata sebulan dikira sendiri.
 export function rankActive(rows, now = Date.now()) {
   const seen = new Map(); for (const r of rows) if (r.sold > 0 && !(seen.get(r.id)?.sold >= r.sold)) seen.set(r.id, r);

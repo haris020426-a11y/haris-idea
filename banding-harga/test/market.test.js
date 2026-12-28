@@ -31,12 +31,15 @@ test('panggilan eBay: Malaysia sahaja, satu barang gagal tak rosakkan yang lain,
   const r = await e.fromMalaysia({ q: 'batik', category: 6028 });
   assert.deepEqual(r.rows.map((x) => [x.id, x.sold, x.totalUsd]).sort(), [['100000000001', 140, 15], ['100000000005', 140, 15]]); assert.equal(r.missed, 1);
   const s = seen.find((u) => /item_summary/.test(u.pathname)).searchParams; assert.match(s.get('filter'), /itemLocationCountry:MY/); assert.equal(s.get('category_ids'), '6028'); assert.equal(s.get('q'), 'batik');
+  seen.length = 0; const words = CATS.find((c) => c.id === 6028).words; const sent = () => seen.findLast((u) => /item_summary/.test(u.pathname)).searchParams.get('q');
+  await e.fromMalaysia({ category: 6028, words }); assert.equal(sent(), words, 'alat ganti perlukan kata kunci'); assert.ok(words.length <= 100);
+  await e.fromMalaysia({ q: 'batik', category: 6028, words }); assert.equal(sent(), 'batik'); await e.fromMalaysia({ category: 1 }); assert.equal(sent(), null);
   bad = 429; all = true; await assert.rejects(e.fromMalaysia({ q: 'batik' }), /gagal/);
 });
 
 test('app: tak simpan apa-apa sampai satu dipilih, kemudian listing siap tapi belum dipublish', async (t) => {
-  let has = false; let calls = 0; let fail = false;
-  const ebay = { get hasKeys() { return has; }, canConnect: false, connected: false, fromMalaysia: async ({ category }) => { calls++; if (fail) throw Object.assign(new Error('had harian'), { status: 429 }); const rows = [row(`20000000${category || 1000}`.padEnd(12, '0'), 'Cotton Batik Sarong Handmade', 30 + (category || 0) % 7), row('300000000000', 'Pewter Mug', 12)]; return { rows, checked: 2, missed: 0 }; } };
+  let has = false; let calls = 0; let fail = false; let refuse = 0;
+  const ebay = { get hasKeys() { return has; }, canConnect: false, connected: false, fromMalaysia: async ({ category }) => { calls++; if (refuse && category === refuse) throw Object.assign(new Error('perlu kata kunci'), { status: 400 }); if (fail) throw Object.assign(new Error('had harian'), { status: 429 }); const rows = [row(`20000000${category || 1000}`.padEnd(12, '0'), 'Cotton Batik Sarong Handmade', 30 + (category || 0) % 7), row('300000000000', 'Pewter Mug', 12)]; return { rows, checked: 2, missed: 0 }; } };
   const app = createApp({ env: {}, dataDir: tmp(), ebay }); await new Promise((r) => app.listen(0, '127.0.0.1', r)); t.after(() => { app.closeAllConnections(); app.close(); });
   const call = async (m, p, b) => { const r = await fetch(`http://127.0.0.1:${app.address().port}/api${p}`, { method: m, headers: { 'X-App': 'banding-harga' }, body: b && JSON.stringify(b) }); return { status: r.status, body: await r.json() }; };
   assert.equal((await call('POST', '/market', { q: 'batik' })).status, 400); has = true;
@@ -49,5 +52,6 @@ test('app: tak simpan apa-apa sampai satu dipilih, kemudian listing siap tapi be
   assert.equal(it.fromSold.n, 30); assert.equal(it.status, 'draft'); assert.ok(it.listing.price > 0); assert.ok(it.listing.title); assert.ok(it.listing.description);
   assert.equal((await call('POST', '/market/use', { id: r.rows[0].id })).body.id, it.id); assert.equal((await call('GET', '/state')).body.items.length, 1);
   calls = 0; const all = (await call('POST', '/market', { all: true })).body; assert.equal(calls, CATS.length); assert.equal(all.name, 'All categories'); assert.equal(new Set(all.rows.map((x) => x.id)).size, all.rows.length);
+  calls = 0; refuse = CATS[0].id; const part = await call('POST', '/market', { all: true, fresh: true }); assert.equal(part.status, 200); assert.equal(calls, CATS.length, 'kategori pertama gagal, yang lain diteruskan'); assert.ok(part.body.rows.length); refuse = 0;
   fail = true; const e = await call('POST', '/market', { q: 'lain' }); assert.ok(e.status >= 400); assert.match(JSON.stringify(e.body), /had harian/);
 });

@@ -91,10 +91,10 @@ export function createEbay(cfg, store) {
     },
 
     // Listing aktif yang barangnya berada di Malaysia, dengan anggaran eBay berapa dah terjual. Satu panggilan carian, kemudian satu bagi setiap barang.
-    async fromMalaysia({ q, category, take = 40 }) {
+    async fromMalaysia({ q, category, words, take = 40 }) {
       const token = await getAppToken();
       const get = (path, place = market) => requestJson('eBay search', `${api}/buy/browse/v1/${path}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': place } });
-      const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(category ? { category_ids: String(category) } : {}), limit: String(take), filter: 'itemLocationCountry:MY,conditions:{NEW},buyingOptions:{FIXED_PRICE}' });
+      const qs = new URLSearchParams({ ...(q || words ? { q: q || words } : {}), ...(category ? { category_ids: String(category) } : {}), limit: String(take), filter: 'itemLocationCountry:MY,conditions:{NEW},buyingOptions:{FIXED_PRICE}' });
       const list = (await get(`item_summary/search?${qs}`)).itemSummaries || [];
       const rows = []; let missed = 0; let stop = null; const queue = list.filter((x) => x.price?.currency === 'USD' && x.itemLocation?.country !== undefined && x.itemLocation.country === 'MY');
       const worker = async () => { for (let x; !stop && (x = queue.shift());) {
