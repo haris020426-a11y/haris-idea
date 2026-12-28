@@ -1,4 +1,3 @@
-import { createStage } from './stage.js';
 import { createFlat } from './flat.js';
 import { parseSold, groupSold, soldUrl } from './sold.js';
 import { flatten } from './salin.js';
@@ -51,6 +50,7 @@ function route(ax, ay, bx, by) {
 const men = new Map();
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const lookOf = s => ({ shirt: /^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : SHIRT[(hash(s.id) >>> 5) % 8], style: STYLES[s.style] ? s.style : 'biasa' });
+const of = s => (s.app ? s.app + ', ' : '') + (depts[s.dept | 0] || ''); // which app and department a person stands for
 let meeting = null; // { ids:Set, lines, busy }: while it runs, those staff sit in the meeting room and their saved status stays as it was
 const stat = s => meeting?.ids.has(s.id) ? 'mesyuarat' : !STATUS[s.status] ? 'lapang' : s.until && Date.now() > s.until ? 'lapang' : s.status;
 const boss = { x: 11, y: 1.55, yaw: 0, spot: S(11, 1.55, 'sit', 0, .49), at: 1, path: [], speed: 0 };
@@ -150,15 +150,15 @@ function tick(now) {
   moveCamera(dt); stage.render(calm ? .0001 : Math.min(real, 1)); labels(now);
 }
 const tc = $('tags'), g = tc.getContext('2d'), F = (w, s) => `${w} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, cut = (t, n) => t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t;
-function pill(t, x, y, font, bg, ink, dot) { const w = width(t, font) + 16 + (dot ? 13 : 0), h = 22; x = Math.round(x - w / 2); y = Math.round(y); g.fillStyle = bg; g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill(); if (dot) { g.fillStyle = dot; g.beginPath(); g.arc(x + 12, y + 11, 4, 0, 7); g.fill(); } g.font = font; g.fillStyle = ink; g.textBaseline = 'middle'; g.fillText(t, x + 8 + (dot ? 13 : 0), y + h / 2 + 1); }
+function pill(t, x, y, font, bg, ink, dot, full) { const w = full || width(t, font) + 16 + (dot ? 13 : 0), h = 22; x = Math.round(x - w / 2); y = Math.round(y); g.fillStyle = bg; g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill(); if (dot) { g.fillStyle = dot; g.beginPath(); g.arc(x + 12, y + 11, 4, 0, 7); g.fill(); } g.font = font; g.fillStyle = ink; g.textBaseline = 'middle'; g.fillText(t, x + 8 + (dot ? 13 : 0), y + h / 2 + 1); }
 const wide = new Map(), width = (t, font) => { const k = font + t; let v = wide.get(k); if (v === undefined) { g.font = font; v = g.measureText(t).width; if (wide.size > 900) wide.clear(); wide.set(k, v); } return v; };
 function labels(now) {
   const k = tc.width / W; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); const boxes = [], hits = b => boxes.some(q => b[0] < q[2] + 3 && b[2] > q[0] - 3 && b[1] < q[3] + 2 && b[3] > q[1] - 2);
   const list = [...men.values()]; for (const m of list) { const top = 1.93 + m.P.hipY, [x, y, d, ok] = stage.project(m.x, top, m.y), f = stage.project(m.x, Math.max(-.1, m.P.hipY - .1), m.y)[1]; m.near = d; m.p = [x, y, ok]; const hw = Math.max(20, (f - y) * .28); m.hit = ok ? [x - hw, y - 26, x + hw, Math.max(f, y + 34)] : null; }
   const rank = m => (open === m.s.id ? -900 : 0) + (m.say && now < m.say.until ? -950 : 0) + (m.st === 'tunggu' ? -200 : 0) + (m.st === 'kerja' ? -20 : 0) + m.near;
   for (const m of list.sort((a, b) => rank(a) - rank(b))) {
-    const [x, y, ok] = m.p; if (!ok || x < -60 || x > W + 60 || y < (W < 760 ? 152 : 122) || y > H || (filter && m.st !== filter)) continue; const s = m.s, sel = open === s.id, name = cut(s.name, 18), nf = F(600, 16), w = width(name, nf) + 29, c = STATUS[m.st][2];
-    let b = [x - w / 2, y - 24, x + w / 2, y - 2]; if (hits(b)) { g.fillStyle = c; g.beginPath(); g.arc(x, y - 6, 4.5, 0, 7); g.fill(); continue; } boxes.push(b); pill(name, x, y - 24, nf, sel ? '#ff4d8d' : 'rgba(24,12,32,.78)', '#fff', sel ? '#fff' : c);
+    const [x, y, ok] = m.p; if (!ok || x < -60 || x > W + 60 || y < (W < 760 ? 152 : 122) || y > H || (filter && m.st !== filter)) continue; const s = m.s, sel = open === s.id, name = cut(s.name, 18), nf = F(600, 16), df = F(600, 14), dep = cut(depts[s.dept | 0] || '', 14), w0 = width(name, nf) + 29, extra = width(dep, df) + 8, c = STATUS[m.st][2]; let w = w0 + extra;
+    let b = [x - w / 2, y - 24, x + w / 2, y - 2]; if (hits(b)) { w = w0; b = [x - w / 2, y - 24, x + w / 2, y - 2]; } if (hits(b)) { g.fillStyle = c; g.beginPath(); g.arc(x, y - 6, 4.5, 0, 7); g.fill(); continue; } boxes.push(b); pill(name, x, y - 24, nf, sel ? '#ff4d8d' : 'rgba(24,12,32,.78)', '#fff', sel ? '#fff' : c, w); if (w > w0) { g.font = df; g.fillStyle = sel ? '#fff' : '#ffc9a8'; g.fillText(dep, Math.round(x - w / 2) + w0 - 1, Math.round(y - 24) + 12); }
     if (m.say && now < m.say.until) { const tf = '600 15px Barlow,sans-serif', words = m.say.text.split(' '), rows = ['']; for (const wd of words) { if (rows[rows.length - 1] && width(rows[rows.length - 1] + ' ' + wd, tf) > 220) { if (rows.length === 3) { rows[2] += '…'; break; } rows.push(wd); } else rows[rows.length - 1] = (rows[rows.length - 1] + ' ' + wd).trim(); } rows.forEach((r, i) => { const yy = y - 28 - (rows.length - i) * 22; boxes.push([x - 120, yy, x + 120, yy + 22]); pill(r, x, yy, tf, '#fff3ea', '#26132e'); }); continue; }
     if (!m.at) continue; const turn = Math.floor(now / 5500) + hash(s.id); let t = '';
     if (m.st === 'tunggu') t = s.task || 'Perlu keputusan kau'; else if (m.st !== 'lapang') t = turn % 2 || sel ? s.task || '' : ''; else if (turn % 4 === 0) { const r = chat.find(c => m.x >= c[0] && m.x < c[1] && m.y >= c[2] && m.y < c[3]); if (r) t = r[4][turn % r[4].length]; }
@@ -192,7 +192,7 @@ function showStaff(id) {
   const setTo = k => change(s, { status: k, task: task.value.trim(), until: null, since: Date.now() }, 'Status: ' + STATUS[k][0] + (task.value.trim() ? ' (' + task.value.trim() + ')' : ''));
   const mine = logs.filter(l => l.staff === id).slice(0, 6);
   paint('staff',
-    el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: s.name }), el('p', { textContent: (depts[s.dept | 0] || '') + (s.job ? '. ' + s.job : '') })), xBtn()),
+    el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: s.name }), el('p', { textContent: of(s) + (s.job ? '. ' + s.job : '') })), xBtn()),
     link ? el('div', { className: 'row' }, el('a', { className: 'pri', href: link, target: '_blank', rel: 'noopener', textContent: 'Buka app', onclick: () => { change(s, { status: 'kerja', task: s.task || 'App sedang dibuka', until: Date.now() + 30 * 60000, since: Date.now() }, 'App dibuka'); } })) : el('p', { textContent: 'Belum ada link app. Tekan Ubah staf untuk letak link.' }),
     el('label', { htmlFor: 'task', textContent: 'Tugas atau nota' }), task,
     el('h3', { textContent: 'Tekan status untuk simpan' }),
@@ -204,11 +204,11 @@ function showStaff(id) {
 }
 function showList() {
   open = null; lookAway(); const inp = el('input', { id: 'find', type: 'search', placeholder: 'Cari nama atau kerja' }), ul = el('ul', { className: 'list' });
-  const fill = () => { const q = inp.value.toLowerCase(), l = staff.filter(s => (!filter || stat(s) === filter) && (s.name + ' ' + (s.job || '') + ' ' + depts[s.dept | 0]).toLowerCase().includes(q)); ul.replaceChildren(...l.map(s => el('li', {}, el('button', { onclick: () => showStaff(s.id) }, el('span', { className: 'dot', style: '--c:' + STATUS[stat(s)][1] }), el('span', {}, el('strong', { textContent: s.name }), el('small', { textContent: STATUS[stat(s)][0] + ', ' + depts[s.dept | 0] + (s.task && stat(s) !== 'lapang' ? ': ' + s.task : '') })))))); if (!l.length) ul.append(el('li', { textContent: staff.length ? 'Tiada staf yang sepadan.' : 'Belum ada staf. Tekan Tambah staf.' })); };
+  const fill = () => { const q = inp.value.toLowerCase(), l = staff.filter(s => (!filter || stat(s) === filter) && (s.name + ' ' + (s.app || '') + ' ' + (s.job || '') + ' ' + depts[s.dept | 0]).toLowerCase().includes(q)); ul.replaceChildren(...l.map(s => el('li', {}, el('button', { onclick: () => showStaff(s.id) }, el('span', { className: 'dot', style: '--c:' + STATUS[stat(s)][1] }), el('span', {}, el('strong', { textContent: s.name }), el('small', { textContent: of(s) + ', ' + STATUS[stat(s)][0] + (s.task && stat(s) !== 'lapang' ? ': ' + s.task : '') })))))); if (!l.length) ul.append(el('li', { textContent: staff.length ? 'Tiada staf yang sepadan.' : 'Belum ada staf. Tekan Tambah staf.' })); };
   inp.oninput = fill; fill();
   paint('list', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: filter ? STATUS[filter][0] : 'Semua staf' })), xBtn()), el('label', { htmlFor: 'find', textContent: 'Cari' }), inp, ul, el('div', { className: 'row' }, el('button', { className: 'sec', textContent: 'Tambah staf', onclick: () => showForm() }), el('button', { className: 'sec', textContent: 'Nama office dan jabatan', onclick: showOffice })));
 }
-function showLog() { open = null; const t = logs.filter(today); paint('log', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: 'Aktiviti' }), el('p', { textContent: t.length + ' hari ini' })), xBtn()), logs.length ? logList(logs) : el('p', { textContent: 'Belum ada aktiviti. Buka satu app atau bagi tugas, rekodnya masuk sini.' })); }
+function showLog() { open = null; const t = logs.filter(today); paint('log', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: 'Aktiviti' }), el('p', { textContent: t.length + ' hari ini' })), xBtn()), logs.length ? logList(logs.map(l => ({ ...l, name: staff.find(s => s.id === l.staff)?.name || l.name }))) : el('p', { textContent: 'Belum ada aktiviti. Buka satu app atau bagi tugas, rekodnya masuk sini.' })); }
 // ---------- research: what really sold this month, by sellers in Malaysia
 let research = [], rmeta = {}, sold = [], pasted = null;
 const monthKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -230,7 +230,7 @@ function showResearch() {
     const cur = /(^|\s)(RM|MYR)\s?\d/i.test(text) ? 'RM' : 'US$', r = parseSold(text, dayKey(), 4), mine = l => l.filter(x => x.date.startsWith(monthKey())); pasted = { cur, ok: mine(r.rows), maybe: mine(r.unknown) }; drop.value = '';
     const save = async (e, rows) => { e.target.disabled = true; const doc = soldNow(), same = !doc?.cur || doc.cur === cur || !doc.rows?.length; if (!same) { e.target.disabled = false; return say('Senarai bulan ini dalam ' + doc.cur + '. Salin halaman eBay dalam mata wang yang sama.'); }
       const key = x => (x.id || x.title) + x.date, all = new Map([...(doc?.rows || []), ...rows.map(x => ({ id: x.id || '', title: x.title.slice(0, 120), date: x.date, priceUsd: x.priceUsd, totalUsd: x.totalUsd }))].map(x => [key(x), x])), list = [...all.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 400), added = list.length - (doc?.rows?.length || 0);
-      if (await write(() => db.doc('sold/' + monthKey()).set({ rows: list, cur, at: Date.now() }))) { await addLog({ id: 'terjual', name: 'Pemburu Jualan' }, Math.max(0, added) + ' jualan baru dari penjual Malaysia direkod'); pasted = null; document.activeElement?.blur?.(); showResearch(); say(Math.max(0, added) + ' jualan baru disimpan.'); } else e.target.disabled = false; };
+      if (await write(() => db.doc('sold/' + monthKey()).set({ rows: list, cur, at: Date.now() }))) { await addLog({ id: 'terjual', name: staff.find(s => s.id === 'terjual')?.name || 'Research' }, Math.max(0, added) + ' jualan baru dari penjual Malaysia direkod'); pasted = null; document.activeElement?.blur?.(); showResearch(); say(Math.max(0, added) + ' jualan baru disimpan.'); } else e.target.disabled = false; };
     out.replaceChildren(el('p', { className: 'sum', textContent: pasted.ok.length || pasted.maybe.length ? pasted.ok.length + ' jualan bulan ini, penjual di Malaysia. ' + (r.abroad ? r.abroad + ' dari negara lain dibuang. ' : '') + (pasted.maybe.length ? pasted.maybe.length + ' tak tertulis lokasi penjual.' : '') : 'Tiada jualan bulan ini dari penjual Malaysia dijumpai dalam teks ini. Pastikan halaman Sold items yang disalin, bukan listing biasa.' }),
       el('div', { className: 'row' }, pasted.ok.length ? el('button', { className: 'pri', textContent: 'Simpan ' + pasted.ok.length + ' jualan', onclick: e => save(e, pasted.ok) }) : null, pasted.maybe.length ? el('button', { className: 'sec', textContent: 'Halaman memang ditapis Malaysia, simpan semua ' + (pasted.ok.length + pasted.maybe.length), onclick: e => save(e, [...pasted.ok, ...pasted.maybe]) }) : null));
   };
@@ -275,7 +275,7 @@ function showReport() {
   const set = d => { span = d; showReport(); };
   paint('report', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: 'Report' }), el('p', { textContent: l.length ? l.length + ' staf ada report' : 'Tiada report' })), xBtn()),
     el('div', { className: 'quick' }, el('button', { textContent: '24 jam', ariaPressed: span === 1, onclick: () => set(1) }), el('button', { textContent: '7 hari', ariaPressed: span === 7, onclick: () => set(7) })),
-    ...l.map(({ s, lines }) => el('div', { className: 'proj' }, el('div', { className: 'hd' }, el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: depts[s.dept | 0] + ', ' + STATUS[stat(s)][0] })), el('button', { textContent: 'Buka', onclick: () => { endReports(); showStaff(s.id); } })), el('ul', { className: 'says' }, ...lines.map(t => el('li', { textContent: t }))))),
+    ...l.map(({ s, lines }) => el('div', { className: 'proj' }, el('div', { className: 'hd' }, el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: of(s) + ', ' + STATUS[stat(s)][0] })), el('button', { textContent: 'Buka', onclick: () => { endReports(); showStaff(s.id); } })), el('ul', { className: 'says' }, ...lines.map(t => el('li', { textContent: t }))))),
     quiet > 0 ? el('p', { className: 'fine', textContent: quiet + ' staf lain tiada perkara baru, jadi mereka tak dipanggil.' }) : null);
 }
 function badge() { const n = staff.length ? reports().length : 0; $('brep').textContent = n ? 'Report (' + n + ')' : 'Report'; }
@@ -289,28 +289,28 @@ const codeAt = c => c.last?.[0]?.at || 0;
 function showCode() {
   open = null; lookAway(); const l = [...codes].sort((a, b) => codeAt(b) - codeAt(a)), synced = Math.max(0, ...l.map(c => c.synced || 0));
   paint('code', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: 'Code' }), el('p', { textContent: l.length ? 'Disemak dari GitHub ' + clock(synced) : 'Belum ada projek disambung.' })), xBtn()),
-    ...l.map(c => { const s = staff.find(x => x.id === c.staff), age = Date.now() - codeAt(c); return el('div', { className: 'proj' }, el('div', { className: 'hd' }, el('div', {}, el('b', { textContent: s?.name || c.staff }), el('small', { textContent: 'Perubahan akhir ' + ago(codeAt(c)) + ', ' + (c.count || 0) + ' semuanya' })), el('span', { className: 'dot', title: age < 2592e5 ? 'Aktif' : 'Senyap', style: '--c:' + (age < 2592e5 ? 'var(--k)' : '#b9a7a0') })), el('p', { textContent: c.last?.[0]?.text || '' }), el('div', { className: 'row' }, el('button', { className: 'sec', textContent: 'Tengok semua', onclick: () => showCodeOne(c.id) }), s ? el('button', { className: 'sec', textContent: 'Pergi ke staf', onclick: () => showStaff(s.id) }) : null)); }));
+    ...l.map(c => { const s = staff.find(x => x.id === c.staff), age = Date.now() - codeAt(c); return el('div', { className: 'proj' }, el('div', { className: 'hd' }, el('div', {}, el('b', { textContent: s?.app || s?.name || c.staff }), el('small', { textContent: (s?.app ? 'Dijaga ' + s.name + '. ' : '') + 'Perubahan akhir ' + ago(codeAt(c)) + ', ' + (c.count || 0) + ' semuanya' })), el('span', { className: 'dot', title: age < 2592e5 ? 'Aktif' : 'Senyap', style: '--c:' + (age < 2592e5 ? 'var(--k)' : '#b9a7a0') })), el('p', { textContent: c.last?.[0]?.text || '' }), el('div', { className: 'row' }, el('button', { className: 'sec', textContent: 'Tengok semua', onclick: () => showCodeOne(c.id) }), s ? el('button', { className: 'sec', textContent: 'Pergi ke staf', onclick: () => showStaff(s.id) }) : null)); }));
 }
-function showCodeOne(id) { const c = codes.find(x => x.id === id), s = c && staff.find(x => x.id === c.staff); if (!c) return showCode(); codeOpen = id; paint('codeone', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: s?.name || c.staff }), el('p', { textContent: 'Branch ' + c.branch + (c.path ? ', folder ' + c.path : '') })), xBtn()), c.brief ? el('p', { className: 'sum', textContent: c.brief }) : null, el('div', { className: 'row' }, safe(c.link) ? el('a', { className: 'pri', href: safe(c.link), target: '_blank', rel: 'noopener', textContent: 'Buka di GitHub' }) : null, el('button', { className: 'sec', textContent: 'Semua projek', onclick: showCode })), el('h3', { textContent: 'Perubahan terkini' }), commits(c, 12)); }
+function showCodeOne(id) { const c = codes.find(x => x.id === id), s = c && staff.find(x => x.id === c.staff); if (!c) return showCode(); codeOpen = id; paint('codeone', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: s?.app || s?.name || c.staff }), el('p', { textContent: (s?.app ? 'Dijaga ' + s.name + '. ' : '') + 'Branch ' + c.branch + (c.path ? ', folder ' + c.path : '') })), xBtn()), c.brief ? el('p', { className: 'sum', textContent: c.brief }) : null, el('div', { className: 'row' }, safe(c.link) ? el('a', { className: 'pri', href: safe(c.link), target: '_blank', rel: 'noopener', textContent: 'Buka di GitHub' }) : null, el('button', { className: 'sec', textContent: 'Semua projek', onclick: showCode })), el('h3', { textContent: 'Perubahan terkini' }), commits(c, 12)); }
 let codeOpen = '';
 $('bcode').onclick = showCode;
 function field(id, label, node) { node.id = id; return [el('label', { htmlFor: id, textContent: label }), node]; }
 const pick = (o, v) => { const s = el('select'); for (const [k, t] of o) s.append(el('option', { value: k, textContent: t })); s.value = v; return s; };
 function showForm(s) {
   open = s?.id || null; const nw = !s; let color = s ? lookOf(s).shirt : SHIRT[Math.floor(Math.random() * 8)], sure = false;
-  const name = el('input', { value: s?.name || '', maxLength: 30 }), job = el('input', { value: s?.job || '', maxLength: 140, placeholder: 'Apa kerja dia' }), url = el('input', { value: s?.url || '', type: 'url', placeholder: 'https://' });
+  const name = el('input', { value: s?.name || '', maxLength: 30, placeholder: 'Contoh: Hakim' }), app = el('input', { value: s?.app || '', maxLength: 30, placeholder: 'App yang dia jaga' }), job = el('input', { value: s?.job || '', maxLength: 140, placeholder: 'Apa kerja dia' }), url = el('input', { value: s?.url || '', type: 'url', placeholder: 'https://' });
   const notes = el('textarea', { value: s?.notes || '', maxLength: 1500, placeholder: 'Fakta yang dia perlu tahu untuk menjawab dalam meeting' });
   const dept = pick(depts.map((d, i) => [i, d]), s?.dept | 0), style = pick(Object.entries(STYLES), s ? lookOf(s).style : 'biasa');
   const sw = el('div', { className: 'sw', role: 'group', ariaLabel: 'Warna baju' }); const ps = () => sw.replaceChildren(...SHIRT.map((c, i) => el('button', { type: 'button', style: '--s:' + c, ariaPressed: c === color, ariaLabel: 'Warna ' + (i + 1), onclick: () => { color = c; ps(); } }))); ps();
   const save = async () => {
-    const d = { name: name.value.trim(), job: job.value.trim(), url: url.value.trim(), notes: notes.value.trim(), dept: +dept.value, style: style.value, color };
+    const d = { name: name.value.trim(), app: app.value.trim(), job: job.value.trim(), url: url.value.trim(), notes: notes.value.trim(), dept: +dept.value, style: style.value, color };
     if (!d.name) { say('Letak nama staf dulu.'); return name.focus(); } if (d.url && !safe(d.url)) { say('Link mesti bermula dengan https://'); return url.focus(); }
     if (nw) { const id = uid(); if (await write(() => db.doc('staff/' + id).set({ ...d, status: 'lapang', task: '', until: null, order: Date.now() }))) { addLog({ id, name: d.name }, 'Mula kerja di office'); close(); say(d.name + ' masuk office.'); } }
     else if (await write(() => db.doc('staff/' + s.id).update(d))) { Object.assign(s, d); showStaff(s.id); }
   };
   const del = el('button', { className: 'sec', textContent: 'Buang staf', onclick: async () => { if (!sure) { sure = true; del.textContent = 'Tekan lagi untuk buang'; return; } if (await write(() => db.doc('staff/' + s.id).delete())) { close(); say(s.name + ' dibuang dari office.'); } } });
   paint('form', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: nw ? 'Staf baru' : 'Ubah staf' }), nw ? el('p', { textContent: 'Satu staf untuk satu app atau automation.' }) : null), xBtn()),
-    ...field('fname', 'Nama', name), ...field('fjob', 'Kerja', job), ...field('furl', 'Link app', url), ...field('fnotes', 'Apa yang dia tahu', notes), ...field('fdept', 'Jabatan', dept), ...field('fstyle', 'Gaya', style), el('h3', { textContent: 'Warna baju' }), sw,
+    ...field('fname', 'Nama', name), ...field('fapp', 'App', app), ...field('fjob', 'Kerja', job), ...field('furl', 'Link app', url), ...field('fnotes', 'Apa yang dia tahu', notes), ...field('fdept', 'Jabatan', dept), ...field('fstyle', 'Gaya', style), el('h3', { textContent: 'Warna baju' }), sw,
     el('div', { className: 'row' }, el('button', { className: 'pri', textContent: 'Simpan', onclick: save }), nw ? null : del));
 }
 function showOffice() {
@@ -347,7 +347,7 @@ let sample = null, picked = null; const recent = [];
 const RULES = `Kau melakonkan staf dalam satu mesyuarat pejabat maya. Setiap staf mewakili satu app atau automation milik bos. Bos ialah orang yang bertanya.
 Peraturan:
 - Balas dalam bahasa yang bos guna; biasanya Melayu santai campur English, mesra dan terus kepada isi.
-- Hanya staf yang hadir boleh bercakap. Pilih staf yang berkaitan sahaja, biasanya 1 hingga 4 orang. Kalau bos minta semua orang, semua bercakap, seorang satu ayat.
+- Hanya staf yang hadir boleh bercakap. Pilih staf yang berkaitan sahaja, biasanya 1 hingga 4 orang. Kalau bos panggil nama, nama app atau jabatan, staf itu yang jawab. Kalau bos minta semua orang, semua bercakap, seorang satu ayat.
 - Setiap giliran paling banyak 2 ayat pendek.
 - Guna HANYA fakta dalam data di bawah. Staf TIADA akses langsung kepada app, jualan, iklan, mesej atau internet. Jangan reka angka, status, pelanggan atau hasil kerja. Kalau data tak ada, cakap terus apa yang belum ada dan apa bos perlu beri atau semak.
 - Staf tak boleh buat kerja sendiri. Jangan kata sesuatu sudah siap atau akan disiapkan sendiri; beri cadangan atau langkah seterusnya.
@@ -356,7 +356,7 @@ Peraturan:
 Format: satu baris untuk setiap giliran, tepat begini, tanpa teks lain:
 Nama staf: ayat`;
 const roster = () => staff.filter(s => meeting.ids.has(s.id));
-const facts = () => JSON.stringify(roster().map(s => ({ ...((s.dept | 0) === 4 ? { terjual_bulan_ini: topSold().slice(0, 10).map(g => g.name + ': ' + g.n + ' terjual'), petunjuk_web: research.slice(0, 12).map(r => [r.name, r.sold, r.source, r.period, r.note].filter(Boolean).join(' | ')) } : {}), nama: s.name, jabatan: depts[s.dept | 0], kerja: s.job || '', tahu: s.notes || '', tugas_sekarang: s.task || '', ada_link_app: !!safe(s.url), code: codes.filter(c => c.staff === s.id).map(c => ({ ringkasan: c.brief || '', disemak: clock(c.synced || 0), perubahan: (c.last || []).slice(0, 6).map(x => clock(x.at) + ' ' + x.text) }))[0], aktiviti: logs.filter(l => l.staff === s.id).slice(0, 4).map(l => clock(l.at) + ' ' + l.text) })));
+const facts = () => JSON.stringify(roster().map(s => ({ ...((s.dept | 0) === 4 ? { terjual_bulan_ini: topSold().slice(0, 10).map(g => g.name + ': ' + g.n + ' terjual'), petunjuk_web: research.slice(0, 12).map(r => [r.name, r.sold, r.source, r.period, r.note].filter(Boolean).join(' | ')) } : {}), nama: s.name, app: s.app || '', jabatan: depts[s.dept | 0], kerja: s.job || '', tahu: s.notes || '', tugas_sekarang: s.task || '', ada_link_app: !!safe(s.url), code: codes.filter(c => c.staff === s.id).map(c => ({ ringkasan: c.brief || '', disemak: clock(c.synced || 0), perubahan: (c.last || []).slice(0, 6).map(x => clock(x.at) + ' ' + x.text) }))[0], aktiviti: logs.filter(l => l.staff === s.id).slice(0, 4).map(l => clock(l.at) + ' ' + l.text) })));
 const WHY = { not_granted: 'Kau belum benarkan page ini guna Claude. Buka semula page untuk benarkan.', sampling_disabled: 'Claude tak dapat digunakan dari akaun ini.', rate_limited: 'Had penggunaan Claude dah sampai buat masa ini. Cuba lagi kemudian.', session_expired: 'Sesi tamat. Log masuk semula.', refused: 'Claude tak dapat jawab soalan tu. Cuba ayat lain.' };
 const lineOut = l => el('li', { className: l.who ? '' : 'me' }, el('b', { textContent: l.who ? l.name : 'Kau' }), document.createTextNode(l.text));
 function parseTalk(text) {
@@ -393,7 +393,7 @@ function showMeeting() {
 }
 function pickTeam() {
   picked = new Set(staff.map(s => s.id)); const box = el('div', { className: 'pickers' }), go = el('button', { className: 'pri' });
-  const draw = () => { go.textContent = 'Mula meeting (' + picked.size + ')'; box.replaceChildren(...staff.map(s => el('button', { ariaPressed: picked.has(s.id), textContent: s.name, onclick: () => { picked.has(s.id) ? picked.delete(s.id) : picked.add(s.id); draw(); } }))); };
+  const draw = () => { go.textContent = 'Mula meeting (' + picked.size + ')'; box.replaceChildren(...staff.map(s => el('button', { ariaPressed: picked.has(s.id), textContent: s.name + (s.app ? ' (' + s.app + ')' : ''), onclick: () => { picked.has(s.id) ? picked.delete(s.id) : picked.add(s.id); draw(); } }))); };
   go.onclick = () => startMeeting([...picked]); const only = l => { picked = new Set(l.map(s => s.id)); draw(); }; draw();
   paint('team', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: 'Panggil meeting' }), el('p', { textContent: 'Pilih siapa yang masuk bilik mesyuarat.' })), xBtn()),
     el('div', { className: 'quick' }, el('button', { textContent: 'Semua', onclick: () => only(staff) }), ...depts.map((d, i) => el('button', { textContent: d, onclick: () => only(staff.filter(s => (s.dept | 0) === i)) }))), box, el('div', { className: 'row' }, go),
