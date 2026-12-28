@@ -3,7 +3,7 @@ import { bones, checkTag, ofItem, ofRow, pushTag, recall, remember, saleLine, so
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const hourName = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 const s = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const WHY = { rules: 'risky brand or eBay rule', have: 'like something you already have', weight: 'too heavy or unknown weight', cost: 'too expensive on Shopee', roi: 'ROI too low', check: 'failed your profit check', match: 'no sure match on Shopee' };
+const WHY = { rules: 'risky brand or eBay rule', dear: 'priced far above your Shopee limit', have: 'like something you already have', weight: 'too heavy or unknown weight', cost: 'too expensive on Shopee', roi: 'ROI too low', check: 'failed your profit check', match: 'no sure match on Shopee' };
 
 export function createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState, BOX }) {
   const main = $('#main'); let data = null; let timer = 0;
@@ -55,7 +55,7 @@ export function createAgentPage({ $, head, esc, money, api, run, refresh, toast,
   const here = () => Boolean(main.querySelector('#ai-rules'));
   async function poll() {
     if (!here()) return;
-    try { const was = data.running; const next = await api('GET', '/agent'); if (!here()) return; data = next; if (was && !next.running) { await refresh(); const r = next.runs[0]; toast(r?.error ? `Stopped: ${r.error}` : `Done. ${s(r.made.length, 'listing')} made.`); } else timer = setTimeout(poll, 3000); } catch { if (here()) timer = setTimeout(poll, 8000); }
+    try { const was = data.running; const next = await api('GET', '/agent'); if (!here()) return; data = next; if (was && !next.running) { await refresh(); const r = next.runs[0]; toast(r?.error ? `Stopped: ${r.error}` : `Done. ${s(r.made.length, 'listing')} made.${r.asked ? ` ${s(r.asked, 'product')} need${r.asked === 1 ? 's' : ''} a Shopee price.` : ''}`); } else timer = setTimeout(poll, 3000); } catch { if (here()) timer = setTimeout(poll, 8000); }
   }
   main.addEventListener('submit', (e) => {
     const f = e.target.closest('[data-ask]'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation();

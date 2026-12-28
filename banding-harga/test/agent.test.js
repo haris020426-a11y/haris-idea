@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createApp } from '../server.js';
 
 const row = (n, title, usd, sold = 50) => ({ id: String(300000000000 + n), title, url: `https://www.ebay.com/itm/${300000000000 + n}`, img: null, priceUsd: usd, shippingUsd: 0, totalUsd: usd, sold, listed: null });
-const ROWS = [row(1, 'Batik sarong cotton Malaysia 2m', 60, 90), row(2, 'Steel lunch box 1.4L three tier', 60, 80), row(3, 'Nike running shoes', 90, 70), row(4, 'Bamboo soap dish small', 6, 60), row(5, 'Wau bulan mini Kelantan', 80, 40)];
+const ROWS = [row(1, 'Batik sarong cotton Malaysia 2m', 60, 90), row(2, 'Steel lunch box 1.4L three tier', 60, 80), row(3, 'Nike running shoes', 90, 70), row(4, 'Bamboo soap dish small', 6, 60), row(5, 'Wau bulan mini Kelantan', 55, 40)];
 async function start(t, opts = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); let sent = 0;
   const ebay = { hasKeys: true, canConnect: true, connected: true, publish: async () => { sent++; }, categories: async () => [], aspects: async () => [], fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? structuredClone(ROWS) : [], checked: category === 6028 ? 5 : 0, missed: 0 }), ...opts.ebay };

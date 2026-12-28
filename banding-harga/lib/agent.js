@@ -9,6 +9,7 @@ export const DEFAULTS = { on: false, hour: 7, maxCost: 30, minRoi: 50, perDay: 1
 const LOOK = 400; // barang yang ditimbang setiap hari
 const ASK = 100; // barang yang perlu harga Shopee daripada kau
 export const FULL = 500; // draf AI yang belum diluluskan; lebih dari ni, ia berhenti menambah
+const DEAR = 8; // barang yang dijual lebih 8 kali had harga Shopee hampir pasti bukan barang murah
 const WAVE = 20; // dikerjakan sekumpulan demi sekumpulan, supaya draf yang siap terus tersimpan
 const PAGES = 9; // halaman carian eBay paling jauh, 100 listing setiap halaman
 const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minRoi: [1, 1000, 'Lowest ROI'], perDay: [1, 100, 'Listings a day'] };
@@ -39,7 +40,9 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
 
   async function work(log) {
     const s = a(); const skip = (row, why) => { log.skipped[why] = (log.skipped[why] || 0) + 1; mark(row.id, why); };
-    log.repriced = tools.repriceAll(); save();
+    log.repriced = tools.repriceAll();
+    const bad = (row) => { const k = checkKind(row.title); return k.stop.length || k.care.length ? 'rules' : row.totalUsd * db.settings.usdMyr > s.maxCost * DEAR ? 'dear' : null; };
+    s.ask = s.ask.filter((r) => { const why = bad(r); if (why) skip(r, why); return !why; }); save(); // senarai lama ikut peraturan semasa
     const made = db.items.filter((i) => i.agent && nowLocal(new Date(i.agent.at)).slice(0, 10) === today()).length;
     const room = Math.min(s.perDay - made, FULL - drafts().length);
     // Hasil carian disimpan sementara. Kalau hosting menutup app separuh jalan, cubaan semula sambung dari situ.
@@ -51,8 +54,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     for (const row of found.rows) {
       if (list.length >= LOOK) break;
       if (!fresh(row.id) || tools.owned(row)) continue;
-      const kind = checkKind(row.title);
-      if (kind.stop.length || kind.care.length) { skip(row, 'rules'); continue; }
+      const no = bad(row); if (no) { skip(row, no); continue; }
       if (closest(row.title, names, 0.6)) { skip(row, 'have'); continue; }
       const limit = tools.limit(row, s.minRoi);
       if (limit === false) { skip(row, 'weight'); continue; }

@@ -138,9 +138,10 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 Buka **Daily AI**. Bila dihidupkan, setiap hari selepas jam yang kau pilih, app akan:
 
 1. Cari barang yang laku di eBay daripada penjual di Malaysia, dalam 10 kategori. Hari berikutnya ia sambung ke halaman carian seterusnya, supaya barang yang keluar tak sama.
-2. Cari harga Shopee, dan simpan yang **bawah RM30** sahaja.
-3. Tetapkan harga dengan **ROI sekurang-kurangnya 50%** selepas yuran dan pos, kemudian semak dengan pengiraan untung rugi kau. Yang rugi, untungnya nipis, atau harganya lebih 10% atas harga eBay sekarang ditolak.
-4. Buat draf listing, sampai **100 sehari**. Bila 500 draf masih menunggu, ia berhenti menambah.
+2. Buang barang yang berisiko dan yang terlalu mahal. Berisiko bermaksud filem dan manga yang mungkin salinan, ubat, kosmetik, makanan, phone, lampu kereta atau jenama besar. Terlalu mahal bermaksud harga eBay lebih 8 kali had Shopee kau, contohnya kotak kad US$568.
+3. Cari harga Shopee, dan simpan yang **bawah RM30** sahaja.
+4. Tetapkan harga dengan **ROI sekurang-kurangnya 50%** selepas yuran dan pos, kemudian semak dengan pengiraan untung rugi kau. Yang rugi, untungnya nipis, atau harganya lebih 10% atas harga eBay sekarang ditolak.
+5. Buat draf listing, sampai **100 sehari**. Bila 500 draf masih menunggu, ia berhenti menambah.
 
 AI **tak pernah publish**. Setiap listing tunggu kau di **Approvals**. Had harga, ROI, bilangan dan jam boleh ditukar di bahagian **Rules**.
 

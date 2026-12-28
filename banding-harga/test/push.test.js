@@ -94,3 +94,10 @@ test('halaman ringan: dimampatkan, dan fail yang tak berubah tak dihantar semula
   const plain = await get('/style.css', {}); const zip = await get('/style.css', { 'accept-encoding': 'gzip' }); assert.equal(plain.h['content-encoding'], undefined); assert.equal(zip.h['content-encoding'], 'gzip'); assert.ok(zip.n < plain.n / 2);
   assert.equal((await get('/style.css', { 'if-none-match': zip.h.etag })).s, 304); assert.equal((await get('/api/state', { 'accept-encoding': 'gzip' })).h['cache-control'], 'no-store');
 });
+test('AI harian: barang yang terlalu mahal atau berisiko dibuang, juga daripada senarai lama', async (t) => {
+  const rows = [{ ...row(1), title: 'Mewah board game 60 cards', totalUsd: 568, priceUsd: 568 }, { ...row(2), title: 'Spirited (2022) 1-Disc New Box Set Sealed', totalUsd: 18, priceUsd: 18 }, { ...row(3), title: 'Rattan basket handmade Kelantan', totalUsd: 40, priceUsd: 40 }];
+  const a = await start(t, { affiliate: { hasKeys: false }, ebay: { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? rows : [], checked: 3, missed: 0 }) } });
+  let r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title), ['Rattan basket handmade Kelantan']); assert.deepEqual([r.runs[0].skipped.dear, r.runs[0].skipped.rules], [1, 1]);
+  const j = a.db(); const keep = j.agent.ask[0]; j.agent.ask.push({ ...keep, id: '300000000990', title: 'Phone 5G Dual SIM 256GB', totalUsd: 50 }, { ...keep, id: '300000000991', title: 'Tennis racket', totalUsd: 301 }); a.put(j);
+  r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title), ['Rattan basket handmade Kelantan']); assert.deepEqual([r.runs[0].skipped.dear, r.runs[0].skipped.rules], [1, 1]);
+});

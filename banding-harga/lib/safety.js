@@ -26,6 +26,8 @@ export const POLICY = {
   knife: P('policies/prohibited-restricted-items/knives-policy?id=5047', 'Knives policy'),
   weapon: P('policies/prohibited-restricted-items/weapons-policy?id=5050', 'Weapons policy'),
   device: P('policies/prohibited-restricted-items/electrical-electronic-equipment-policy?id=4302', 'Electronic equipment policy'),
+  medical: P('policies/prohibited-restricted-items/medical-devices-policy?id=4322', 'Medical devices policy'),
+  vehicle: P('policies/prohibited-restricted-items/vehicle-parts-accessories-policy?id=4293', 'Vehicles and parts policy'),
   hazard: P('policies/prohibited-restricted-items/hazardous-restricted-regulated-materials-policy?id=4335', 'Hazardous materials policy'),
 };
 
@@ -38,7 +40,7 @@ export const VOUCH = {
 
 const w = (s, flags = 'i') => new RegExp(`(?<![a-z0-9])(?:${s})(?![a-z0-9])`, flags);
 // Jenama yang biasa ditiru atau dijaga ketat. Bukan senarai rasmi eBay.
-const BRANDS = ['Adidas', 'Apple', 'Anker', 'ASICS', 'Balenciaga', 'Bandai', 'Baseus', 'Beats', 'Birkenstock', 'Bosch', 'Bose', 'Burberry', 'Calvin Klein', 'Canon', 'Cartier', 'Casio', 'Chanel', 'Coach', 'Converse', 'Crocs', 'Disney', 'Dyson', 'Fendi', 'Fossil', 'Funko', 'G-Shock', 'Garmin', 'Gucci', 'Hello Kitty', 'Hermes', 'Honda', 'Hot Wheels', 'Huawei', 'iPhone', 'JBL', 'Jellycat', 'Lacoste', 'Lego', 'Levi\'?s', 'Logitech', 'Louis Vuitton', 'Lululemon', 'Makita', 'Marvel', 'Michael Kors', 'Montblanc', 'New Balance', 'Nike', 'Nikon', 'Nintendo', 'Oakley', 'Omega', 'OtterBox', 'Pandora', 'Playstation', 'Pok[eé]mon', 'Pop Mart', 'Labubu', 'Prada', 'Puma', 'Ralph Lauren', 'Ray-?Ban', 'Rolex', 'Samsung', 'Sanrio', 'Seiko', 'Shimano', 'Skechers', 'Sony', 'Stanley', 'Supreme', 'Swarovski', 'Swatch', 'Tag Heuer', 'The North Face', 'Tiffany', 'Tommy Hilfiger', 'Toyota', 'Uniqlo', 'Vans', 'Versace', 'Xiaomi', 'Yamaha', 'Yeezy', 'YETI', 'Zara'];
+const BRANDS = ['Adidas', 'Apple', 'Anker', 'ASICS', 'Balenciaga', 'Bandai', 'Barbie', 'Smeg', 'Infinix', 'Tecno', 'Taylor Swift', 'Baseus', 'Beats', 'Birkenstock', 'Bosch', 'Bose', 'Burberry', 'Calvin Klein', 'Canon', 'Cartier', 'Casio', 'Chanel', 'Coach', 'Converse', 'Crocs', 'Disney', 'Dyson', 'Fendi', 'Fossil', 'Funko', 'G-Shock', 'Garmin', 'Gucci', 'Hello Kitty', 'Hermes', 'Honda', 'Hot Wheels', 'Huawei', 'iPhone', 'JBL', 'Jellycat', 'Lacoste', 'Lego', 'Levi\'?s', 'Logitech', 'Louis Vuitton', 'Lululemon', 'Makita', 'Marvel', 'Michael Kors', 'Montblanc', 'New Balance', 'Nike', 'Nikon', 'Nintendo', 'Oakley', 'Omega', 'OtterBox', 'Pandora', 'Playstation', 'Pok[eé]mon', 'Pop Mart', 'Labubu', 'Prada', 'Puma', 'Ralph Lauren', 'Ray-?Ban', 'Rolex', 'Samsung', 'Sanrio', 'Seiko', 'Shimano', 'Skechers', 'Sony', 'Stanley', 'Supreme', 'Swarovski', 'Swatch', 'Tag Heuer', 'The North Face', 'Tiffany', 'Tommy Hilfiger', 'Toyota', 'Uniqlo', 'Vans', 'Versace', 'Xiaomi', 'Yamaha', 'Yeezy', 'YETI', 'Zara'];
 // Nama yang juga perkataan biasa: amaran sahaja, tak pernah menyekat listing.
 const COMMON = new Set(['Apple', 'Beats', 'Canon', 'Coach', 'Fossil', 'Marvel', 'Omega', 'Pandora', 'Puma', 'Stanley', 'Supreme', 'Swatch', 'Vans']);
 const NAMES = BRANDS.map((b) => ({ re: w(b), sure: !COMMON.has(b), name: b.replace(/\\?'\?/, '\'').replace('[eé]', 'e').replace('-?', '-') }));
@@ -52,6 +54,7 @@ const SOFT_FAKE = w('replicas?|fake|dupes?|tiruan|inspired by|look-?alike|aaa qu
 const denied = (t, at) => /(?:\bnot?|\bnon|\bnever|\bbukan|n't)\W+(?:an?\W+|any\W+)?$/i.test(t.slice(Math.max(0, at - 14), at));
 const said = (re, t) => { for (const m of t.matchAll(new RegExp(re.source, 'gi'))) if (!denied(t, m.index)) return m[0]; return null; };
 
+const FCC = 'Wireless devices sold in the US need a valid FCC ID in the listing, and it must match the product. Look on the item or its manual.';
 // [corak, polisi, ayat]. STOP = eBay memang tak benarkan. CARE = boleh, tapi ada syarat.
 const STOP = [
   [w('vapes?|vaping|e-?cig(?:arette)?s?|e-?liquids?|vape juice|nicotine pouch(?:es)?|loose tobacco|cigarettes?(?! (?:case|box|holder|lighter|dispenser|card|poster))|cigars?(?! (?:case|box|cutter|holder|band))|rokok|shisha tobacco'), 'smoke', 'eBay doesn\'t allow cigarettes, tobacco, vapes or vape parts.'],
@@ -64,6 +67,8 @@ const STOP = [
   [w('skin (?:bleaching|lightening)|bleaching (?:cream|soap|lotion|serum)|krim pemutih|hydroquinone'), 'makeup', 'eBay doesn\'t allow skin-bleaching products.'],
   [w('perfume decants?|decanted|repackaged perfume|used perfume'), 'makeup', 'eBay doesn\'t allow perfume or cosmetics moved into another container, or used perfume.'],
   [w('(?:signal|gps|gsm|wifi|cell ?phone) jammers?|spy cam(?:era)?s?|hidden cam(?:era)?s?|(?:clock|pen|plug|charger) (?:spy |hidden )?camera|power saver box|electricity sav(?:er|ing (?:box|device))'), 'device', 'eBay bans jammers, hidden cameras and devices that claim to cut your electricity bill.'],
+  [w('contact lens(?:es)?|cpap|nebuli[sz]ers?|tens (?:unit|machine)s?|hypodermic|covid(?:-19)? (?:self )?tests?(?: kits?)?'), 'medical', 'eBay doesn\'t allow prescription medical devices, contact lenses, needles or Covid tests.', /(?<![a-z])(case|holder|travel kit|applicator|toy|doll)(?![a-z])/i],
+  [w('air ?bags?'), 'vehicle', 'eBay doesn\'t allow airbags or airbag covers.', /(?<![a-z])(packing|packaging|bubble|cushioning|shipping|inflatable|wedge)(?![a-z])/i],
 ];
 const CARE = [
   [w('agarwood|gaharu|(?:python|crocodile|alligator|lizard|snake) ?skin|coral|sandalwood logs?|orchid'), 'animal', 'This can come from a protected species. eBay doesn\'t allow many of these to be sent abroad, and it may need a permit. Check before you list.', /(?<![a-z])(faux|imitation|print|pattern|embossed|style|artificial|silk|fake|color|colour)(?![a-z])/i],
@@ -73,9 +78,22 @@ const CARE = [
   [w('coffee|kopi|teh|tea(?! (?:set|pot|cup|towel|light|tray|infuser|strainer))|snacks?|biscuits?|biskut|chocolates?|sambal|spices?|rempah|kerepek|sauce|kicap|milk powder|noodles?|honey|madu|candy|gula|serunding|belacan|protein powder|milk(?! (?:frother|jug|bottle|pump))'), 'food', 'Food must be in date with the expiry date written in the description, and US import rules apply. New sellers should skip food.', /(?<![a-z])(maker|machine|grinder|mug|cup|jar|rack|container|storage|mou?ld|holder|table|dispenser|tin sign|dish|bowl|filter|plush|colou?r)(?![a-z])/i],
   [w('power ?banks?|lithium|li-?ion|batter(?:y|ies)|bateri'), 'hazard', 'Batteries have shipping limits. Check that SpeedPAK via Quantium accepts this item before you list it.', /(?<![a-z])(no batter|without batter|battery (?:not included|cover|holder|case|box))/i],
   [w('aerosol|spray paint|nail polish|lighters?|gas canister|glue|epoxy|resin liquid|solvent|flammable|magnets?|neodymium'), 'hazard', 'Liquids, flammables and strong magnets can be refused by the carrier. Check with Orange Connex before you list.', /(?<![a-z])(fridge|refrigerator|empty|remover tool)(?![a-z])/i],
-  [w('bluetooth|wireless|wi-?fi|walkie talkie|tws|true wireless|transmitter|router|drone'), 'device', 'Wireless devices sold in the US need a valid FCC ID in the listing, and it must match the product. Look on the item or its manual.', /(?<![a-z])(bra|case only|cover)(?![a-z])/i],
+  [w('bluetooth|wireless|wi-?fi|walkie talkie|tws|true wireless|transmitter|router|drone'), 'device', FCC, /(?<![a-z])(bra|case only|cover)(?![a-z])/i],
   [w('knife|knives|parang|machete|cleaver|sword|dagger|keris'), 'knife', 'Ordinary knives are allowed, but check the US and carrier rules for blades before you list.', /(?<![a-z])(sharpener|holder|block|plastic|toy|case|bag)(?![a-z])/i],
 ];
+CARE.push(
+  [w('dvds?|vcds?|blu-?rays?|\\d{1,2}[ -]?(?:discs?|bd|dvds?)'), 'fake', 'Film and TV discs can be copies, even when they are sold as new and sealed. eBay bans copies. List one only if you have the invoice from an official distributor.', /(?<![a-z])(brakes?|clutch|rotor|golf|player|drive|rack|case|wallet|sander|sanding|cutting|grinding|cleaner|marker|empty|blank)(?![a-z])/i],
+  [w('manga'), 'fake', 'Cheap English manga can be an unofficial print. Check the publisher and ISBN before you buy stock.', /(?<![a-z])(poster|stickers?|figures?|(?:t-?)?shirt|tote|keychain|pens?|style|panels?)(?![a-z])/i],
+  [w('(?:repro(?:duction)?|replacement) (?:decals?|stickers?|logos?|badges?|emblems?)|(?:decals?|stickers?|badges?|emblems?) (?:repro(?:duction)?)'), 'brand', 'Copied logos and decals can break the brand owner\'s rights. Sell them only with permission.'],
+  [w('analgesics?|balm|ointment|liniment|medications?|antiseptic|pain relief|joint pain|transdermal|treatment (?:of|for)|acne|ulcers?|softgels?|caplets?|minyak (?:angin|gamat|urut)|sex|libido|gambir|tongkat ali|long ?jack|kacip fatimah|ginseng|ganoderma|lingzhi|colostrum|collagen|[\\d,]*\\d ?mg'), 'drugs', 'Health products must be new, sealed and in date, with English labels and the expiry date in the item specifics. Never say it treats or cures anything. New sellers should skip these.', /(?<![a-z])(plush|toy|sticker|poster|organi[sz]er)(?![a-z])/i],
+  [w('\\d{2,3}(?:\'?s)? ?caps|caps for (?:renal|men|women|joint|liver|kidney)'), 'drugs', 'Health products must be new, sealed and in date, with English labels and the expiry date in the item specifics. Never say it treats or cures anything. New sellers should skip these.', /(?<![a-z])(bottle|valve|lens|hats?|baseball|wheel|screw|hub|toy|beer|snapback)(?![a-z])/i],
+  [w('parfum|extrait|cologne|fragrances?|ed[pt]|body mist|lotion|shampoo|derma?|baby powder|(?:hair|face|skin|body|hand|foot|eye|night|acne|restoring|massage|cooling) (?:cream|gel|oil|dye|tonic|treatment)|cream hair'), 'makeup', 'Cosmetics and perfume must be genuine, unused and in the original packaging, and allowed in the US.', /(?<![a-z])(bag|pouch|organi[sz]er|brush|mirror|box|case|disposable|dispenser|empty)(?![a-z])/i],
+  [w('perfume|parfum|extrait|cologne|ed[pt]|body mist'), 'hazard', 'Liquids, flammables and strong magnets can be refused by the carrier. Check with Orange Connex before you list.', /(?<![a-z])(empty|bag|box only|holder|organi[sz]er|pouch)(?![a-z])/i],
+  [w('ramen|mee goreng|instant mee|cereal|curry (?:paste|powder)|gumm(?:y|ies)|jerky|dodol|kaya spread'), 'food', 'Food must be in date with the expiry date written in the description, and US import rules apply. New sellers should skip food.', /(?<![a-z])(maker|bowl|container|storage|dispenser|plush|toy|cooker|spoon|dress|shirt)(?![a-z])/i],
+  [w('(?:cell|mobile|smart|android) ?phones?|dual sim'), 'device', FCC, /(?<![a-z])(cases?|covers?|holders?|stands?|mounts?|straps?|charms?|lanyards?|pouch|bags?|protectors?|glass|cables?|chargers?|lens|grip|ring|sticker|toy|tripod|clip|armband)(?![a-z])/i],
+  [w('(?:light|laser|infrared) therapy|phototherapy|blood pressure (?:monitor|machine)s?|oximeters?|glucose (?:met(?:er|re)|monitor)s?|hearing aids?'), 'medical', 'Medical devices need English labels and directions, and eBay bans any that need a prescription. New sellers should skip these.', /(?<![a-z])(case|pouch|bag|toy)(?![a-z])/i],
+  [w('head ?lights?|head ?lamps?|tail ?(?:lights?|lamps?)|brake lights?|turn signals?|corner (?:lights?|lamps?)|seat ?belts?|exhaust|catalytic|muffler|(?:fuel|gas|petrol) (?:tank|cap)s?'), 'vehicle', 'US rules apply to vehicle lights, seat belts, exhaust and fuel parts. Check that this part meets them before you list it.', /(?<![a-z])(camping|hiking|head ?torch|diecast|toy|model|stickers?|bicycle|cover only|keychain|running|fishing)(?![a-z])|1[:/](?:18|24|32|43|64)/i],
+);
 const DISEASE = /(?<![a-z])(cur(?:e|es|ing)|treat(?:s|ing)?|heal(?:s|ing)?|prevents?|reliev(?:e|es)|menyembuhkan|merawat)\W+(?:\w+\W+){0,3}(cancer|diabetes|arthritis|eczema|acne|covid|pain|hypertension|high blood pressure|gout|asthma|infections?|kencing manis|darah tinggi)(?![a-z])/i;
 
 const MAIL = /[\w.+-]+@[\w-]+\.[a-z]{2,}/i;
@@ -94,7 +112,7 @@ const flat = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' 
 // Jenis barang sahaja, dari namanya. Dipakai juga dalam Best sellers, sebelum kau beli stok.
 export function checkKind(text) {
   const stop = []; const care = []; const t = String(text ?? '');
-  const sort = (rules, out) => { for (const [re, policy, why, unless] of rules) if (re.test(t) && !(unless && unless.test(t))) out.push({ text: why, policy }); };
+  const sort = (rules, out) => { for (const [re, policy, why, unless] of rules) if (re.test(t) && !(unless && unless.test(t)) && !out.some((x) => x.text === why)) out.push({ text: why, policy }); };
   sort(STOP, stop); sort(CARE, care);
   const brand = NAMES.find((b) => b.re.test(t)); const fits = brand && FITS.test(t.slice(0, t.search(brand.re)));
   if (said(HARD_FAKE, t)) stop.push({ text: 'Copies and fakes aren\'t allowed on eBay, even if you say so in the listing.', policy: 'fake' });
