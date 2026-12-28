@@ -25,7 +25,7 @@ test('baca halaman terjual: nama, harga, pos, tarikh, dan buang yang lebih 30 ha
     ['222222222222', 'Batik Shirt Men Large', '2026-12-18', 20, 0, 20]]);
   assert.equal(r.older, 1); assert.equal(r.skipped, 1, 'mata wang lain dilangkau');
   assert.equal(r.rows[1].img, 'https://i.ebayimg.com/images/g/111111111111/s-l500.webp');
-  assert.deepEqual(parseSold('hello\n$20', '2026-12-28'), { rows: [], unknown: [], abroad: 0, older: 0, skipped: 0 });
+  assert.deepEqual(parseSold('hello\n$20', '2026-12-28'), { dates: {}, rows: [], unknown: [], abroad: 0, older: 0, skipped: 0 });
 });
 
 test('teks biasa tanpa pautan pun boleh dibaca', () => {

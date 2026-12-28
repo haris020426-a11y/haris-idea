@@ -70,7 +70,9 @@ export function parseSold(text, today, usdMyr = 4) {
   done();
   const age = (r) => daysAgo(r.date, today);
   const recent = merge([], rows.filter((r) => age(r) >= -1 && age(r) <= DAYS), today);
-  return { rows: recent.filter((r) => r.my), unknown: recent.filter((r) => r.my === null), abroad: recent.filter((r) => r.my === false).length, older: rows.filter((r) => age(r) > DAYS).length, skipped };
+  // Tarikh terakhir setiap item terjual, termasuk yang lebih 30 hari. Untuk senarai Best sellers.
+  const dates = {}; for (const r of rows) if (r.id && r.my !== false && age(r) >= -1 && !(dates[r.id] >= r.date)) dates[r.id] = r.date;
+  return { dates, rows: recent.filter((r) => r.my), unknown: recent.filter((r) => r.my === null), abroad: recent.filter((r) => r.my === false).length, older: rows.filter((r) => age(r) > DAYS).length, skipped };
 }
 
 const keyOf = (r) => `${r.id || r.title.toLowerCase()}|${r.date}|${r.id ? '' : r.priceUsd}`;
@@ -84,6 +86,19 @@ const NOISE = new Set('the and for with from your new free fast shipping ship us
 const tokens = (t) => new Set(t.toLowerCase().split(/[^\p{L}\p{N}.]+/u).filter((w) => w.length > 1 && !NOISE.has(w)));
 const alike = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n || 1); };
 const mid = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// Kata carian Shopee daripada tajuk eBay: buang emoji, "1 x", "New", "Free shipping" dan seumpamanya.
+export function shopWords(title) {
+  const t = clean(String(title).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/^\s*\d+\s?[x×]\s/i, ' ').replace(/\b(brand new|new|sealed|free shipping|express shipping|fast shipping|express ship|fast dhl|dhl|fedex|shipping|limited edition|genuine|authentic|original|sale|hot)\b/gi, ' ').replace(/[^\p{L}\p{N}.+'-]+/gu, ' ').replace(/(^|\s)[-+.']+(?=\s|$)/g, ' '));
+  return t.split(' ').slice(0, 8).join(' ') || clean(title).slice(0, 80);
+}
+export const unitsIn = (title) => { const n = Number(/^\s*(\d{1,2})\s?(?:[x×]|cans?|tins?|bottles?|boxes|bags?|tubs?)\s/i.exec(title)?.[1]); return n > 1 ? n : 1; };
+// Padanan Shopee yang paling serupa namanya. Kalau tak cukup serupa, lebih baik tiada daripada salah barang.
+export function closest(title, found) {
+  const t = tokens(title); let best = null;
+  for (const f of found) { const s = alike(t, tokens(f.title)); if (s >= 0.3 && s > (best?.s || 0)) best = { s, f }; }
+  return best?.f || null;
+}
 
 // Kumpulkan jualan barang yang sama. Paling banyak terjual di atas.
 export function groupSold(rows, today) {

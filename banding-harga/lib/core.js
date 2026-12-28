@@ -6,7 +6,7 @@ import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledg
 import { demoSearch } from './demo.js';
 import { orderRows } from './orders.js';
 import { RATES } from './shipping.js';
-import { daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, soldUrl } from './sold.js';
+import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -37,6 +37,21 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     const analysis = analyse(it, db.settings, db.items);
     return { ...it, analysis, advice: decide(it, analysis, db.settings), hash: hash(it), stock: stockOf(db.ledger, it.id), missing: missing(it),
       words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
+  };
+  // Satu baris Best sellers: tarikh terjual dari halaman yang kau tampal, harga Shopee, dan untung pada harga eBay tu.
+  const shopeeOf = (r) => db.shopeeSeen?.[r.id] || (r.auto?.priceRm > 0 ? { ...r.auto, auto: true } : null);
+  const dress = ({ auto, ...r }) => {
+    const shop = shopeeOf({ ...r, auto }); const blank = { target: 'ebay', name: r.title, facts: { features: [], box: [] }, listing: { title: '', price: null, aspects: {} }, ebayResults: [{ totalUsd: r.totalUsd }], shopeePrice: shop?.priceRm ?? null, costRm: null, packedKg: null, shippingRm: null, otherRm: null };
+    const a = analyse(blank, db.settings, db.items); const m = a.atMarket;
+    const calc = m ? { profitRm: m.profitRm, marginPct: m.marginPct, level: m.profitRm <= 0 ? 'no' : m.marginPct < db.settings.marginMin ? 'thin' : 'go' } : { most: a.budget?.most ?? null, best: a.budget?.best ?? null };
+    return { ...r, last: db.soldDates?.[r.id] || null, find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null } };
+  };
+  const dressed = (s) => ({ ...s, rows: s.rows.map(dress), auto: affiliate.hasKeys });
+  const inMarket = (id) => { for (const s of [...market.values()].reverse()) { const r = s.rows.find((x) => x.id === id); if (r) return r; } throw new UserError('That result has expired. Search again.', 409); };
+  const keepDates = (dates) => {
+    const today = nowLocal().slice(0, 10); const all = { ...db.soldDates }; let n = 0;
+    for (const [id, d] of Object.entries(dates)) if (!(all[id] >= d)) { all[id] = d; n++; }
+    db.soldDates = Object.fromEntries(Object.entries(all).filter(([, d]) => daysAgo(d, today) <= 120).sort((x, y) => y[1].localeCompare(x[1])).slice(0, 3000)); return n;
   };
   // Penerangan ikut butiran secara automatik, selagi kau belum ubah sendiri.
   const describe = (it, force) => {
@@ -230,7 +245,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       const q = str(b.q, 100); const cat = CATS.find((c) => c.id === Number(b.category)); const every = b.all === true;
       if (!q && !cat && !every) throw new UserError('Enter a product or choose a category.');
       const key = every ? '*' : `${cat?.id || ''}|${q.toLowerCase()}`; const old = market.get(key);
-      if (old && Date.now() - old.at < 36e5 && b.fresh !== true) return old;
+      if (old && Date.now() - old.at < 36e5 && b.fresh !== true) return dressed(old);
       const parts = [];
       if (every) { // satu kategori gagal tak hentikan yang lain, kecuali key ditolak atau had dicapai
         let bad = null; for (const c of CATS) { try { parts.push(await ebay.fromMalaysia({ category: c.id, words: c.words, take: 15 })); } catch (e) { bad = e; if ([401, 403, 429].includes(e.status)) break; } }
@@ -239,7 +254,22 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       const sum = (k) => parts.reduce((a, x) => a + x[k], 0);
       const r = { name: every ? 'All categories' : [q, cat?.name].filter(Boolean).join(', '), at: Date.now(), checked: sum('checked'), missed: sum('missed'), rows: rankActive(parts.flatMap((x) => x.rows)).slice(0, 60) };
       market.delete(key); market.set(key, r); if (market.size > 30) market.delete(market.keys().next().value);
-      return r;
+      return dressed(r);
+    }
+    // Harga Shopee yang kau nampak sendiri. Kosongkan untuk buang.
+    if (p === '/api/market/price' && m === 'POST') {
+      const r = inMarket(str(b.id, 20)); const price = num(b.price, 'Price'); const seen = { ...db.shopeeSeen }; delete seen[r.id];
+      if (price !== null && !(price > 0)) throw new UserError('Enter the price you saw on Shopee.');
+      if (price > 0) seen[r.id] = { priceRm: price, at: new Date().toISOString() }; else delete r.auto;
+      db.shopeeSeen = Object.fromEntries(Object.entries(seen).slice(-500)); save();
+      return dress(r);
+    }
+    // Harga Shopee secara automatik, melalui API Affiliate rasmi.
+    if (p === '/api/market/shopee' && m === 'POST') {
+      if (!affiliate.hasKeys) throw new UserError('Add your Shopee Affiliate keys in Settings to compare automatically.');
+      const r = inMarket(str(b.id, 20));
+      if (!r.auto) { const f = closest(r.title, await affiliate.search(shopWords(r.title))); r.auto = f ? { priceRm: f.priceRm, title: f.title, url: f.url, at: new Date().toISOString() } : { none: true }; }
+      return dress(r);
     }
     if (p === '/api/market/use' && m === 'POST') {
       const found = [...market.values()].reverse().find((s) => s.rows.some((r) => r.id === b.id)); const r = found?.rows.find((x) => x.id === b.id);
@@ -250,7 +280,8 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       it.ebayQuery = str(b.q, 100) || r.title.split(/\s+/).slice(0, 5).join(' '); it.ebayAt = new Date(found.at).toISOString();
       it.ebayResults = [r, ...near.rows.filter((x) => x.id !== r.id)].slice(0, 30).map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.img, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }));
       setSource(it); it.fromSold = { n: r.sold, live: true }; it.facts.features = factsFrom([r.title]);
-      it.listing.price = it.autoPrice = analyse(it, db.settings, db.items).budget?.price ?? null;
+      const shop = shopeeOf(r); if (shop) { const o = { id: id4('S'), manual: !shop.auto, title: shop.title || 'Price you added', url: shop.url || null, priceRm: shop.priceRm, at: shop.at }; it.shopeeOffers = [o]; useOffer(it, o.id); }
+      const first = analyse(it, db.settings, db.items); it.listing.price = it.autoPrice = first.recommended?.price ?? first.budget?.price ?? null;
       db.items.unshift(it); await build(it);
       return view(it);
     }
@@ -267,12 +298,13 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       if ((p === '/api/sold' || p === '/api/sold/read') && m === 'POST') {
         const r = parseSold(String(b.text ?? '').slice(0, 1e6), today, db.settings.usdMyr); const blank = r.unknown.length;
         if (b.malaysia === true) r.rows = merge(r.rows, r.unknown.map((x) => ({ ...x, my: true })), today); // pengguna sahkan halaman tu ditapis ke Malaysia
-        if (p.endsWith('/read')) { const g = groupSold(r.rows, today); return { count: r.rows.length, unknown: blank, abroad: r.abroad, older: r.older, skipped: r.skipped, mid: mid(g), top: g.slice(0, 5).map(({ name, n, mid: x }) => ({ name, n, mid: x })) }; }
+        if (p.endsWith('/read')) { const g = groupSold(r.rows, today); return { dates: r.dates, count: r.rows.length, unknown: blank, abroad: r.abroad, older: r.older, skipped: r.skipped, mid: mid(g), top: g.slice(0, 5).map(({ name, n, mid: x }) => ({ name, n, mid: x })) }; }
+        if (b.datesOnly === true) { if (!Object.keys(r.dates).length) throw new UserError('No sold dates were found in that page.'); const n = keepDates(r.dates); save(); return { n }; }
         const q = str(b.q, 100); if (!q) throw new UserError('Enter what you searched for.');
         if (!r.rows.length) throw new UserError('No items sold by sellers in Malaysia in the last 30 days were found in that page.');
         let s = db.sold.find((x) => x.q.toLowerCase() === q.toLowerCase());
         if (!s) { if (db.sold.length >= 30) throw new UserError('You can keep up to 30 lists. Remove one first.'); s = { id: id4('Q'), q, rows: [] }; }
-        s.rows = merge(s.rows.filter((x) => x.my), r.rows, today); s.at = new Date().toISOString();
+        keepDates(r.dates); s.rows = merge(s.rows.filter((x) => x.my), r.rows, today); s.at = new Date().toISOString();
         db.sold = [s, ...db.sold.filter((x) => x !== s)]; save();
         return { id: s.id };
       }

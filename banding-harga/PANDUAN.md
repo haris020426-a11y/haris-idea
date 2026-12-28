@@ -70,6 +70,10 @@ Isi **Business details** dulu (nama, SSM, alamat, logo, akaun bank), kemudian bu
 - Harga eBay ialah harga yang seller minta, bukan harga yang dah terjual.
 
 ## Best sellers: barang yang terjual dalam 30 hari
+
+**Tarikh jualan terakhir.** API eBay tak beri tarikh ni, jadi ia diambil dari halaman Sold items yang kau tampal. Tekan **Add sold dates** di atas senarai (satu halaman, banyak barang) atau **Find it** pada satu barang, salin halaman eBay, tampal, kemudian **Save dates**. Tarikh disimpan 120 hari.
+
+**Banding dengan Shopee.** Setiap barang tunjuk harga beli paling tinggi untuk capai margin minimum. Tekan **Find on Shopee**, isi harga yang kau nampak, dan **Compare** tunjuk untung selepas yuran dan pos. Kalau key Shopee Affiliate dah diisi dalam Settings, harga dicari sendiri dan padanan paling serupa ditunjuk; semak dulu ia barang yang sama. Harga tu dibawa sekali bila kau tekan **Make listing**.
 **Penjual di Malaysia sahaja.** Link carian minta eBay tapis ke Malaysia, dan app semak lokasi pada setiap barang yang ditampal: negara lain dibuang. Barang yang eBay tak tunjuk lokasinya tak disimpan, melainkan kau tanda sendiri bahawa halaman tu memang ditapis ke Malaysia. Lokasi ialah apa yang penjual tulis pada barang, bukan bukti pendaftaran syarikat.
 
 ### Automatik (perlukan key eBay)

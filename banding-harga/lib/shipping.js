@@ -52,7 +52,7 @@ const LIQUID = /(?<![a-z])(shampoo|syampu|serum|toner|cream|krim|lotion|losyen|p
 const NOT_WEIGHT = /(max(imum)?|up to|hingga|sampai|load|capacity|kapasiti|support|tahan|muatan|beban|hold|bear|for)\W*(of\W*)?$/i;
 const G = { kg: 1000, kilogram: 1000, g: 1, gram: 1, gm: 1, oz: 28.35, lb: 453.6, lbs: 453.6 };
 const count = (t) => {
-  const m = /(?<![\w.])(\d{1,2})\s*(?:pcs|pc|pieces?|pairs?|packs?|pasang|keping|helai|biji|units?|in\s*1\s*pack)(?![a-z])/i.exec(t) || /(?:set|pack|box|bundle)\s*of\s*(\d{1,2})(?!\d)/i.exec(t) || /(?<![\w.])x\s?(\d{1,2})(?![\d\w.])/i.exec(t);
+  const m = /^\s*(\d{1,2})\s?(?:[x×]|cans?|tins?|bottles?|boxes|bags?|tubs?)(?=\s)/i.exec(t) || /(?<![\w.])(\d{1,2})\s*(?:pcs|pc|pieces?|pairs?|packs?|pasang|keping|helai|biji|units?|in\s*1\s*pack)(?![a-z])/i.exec(t) || /(?:set|pack|box|bundle)\s*of\s*(\d{1,2})(?!\d)/i.exec(t) || /(?<![\w.])x\s?(\d{1,2})(?![\d\w.])/i.exec(t);
   return m ? Math.max(1, Math.min(50, Number(m[1]))) : 1;
 };
 const round10 = (g) => Math.max(10, Math.ceil(g / 10 - 1e-9) * 10);
