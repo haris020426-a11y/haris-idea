@@ -89,7 +89,7 @@ const mid = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length 
 
 // Kata carian Shopee daripada tajuk eBay: buang emoji, "1 x", "New", "Free shipping" dan seumpamanya.
 export function shopWords(title) {
-  const t = clean(String(title).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/^\s*\d+\s?[x×]\s/i, ' ').replace(/\b(brand new|new|sealed|free shipping|express shipping|fast shipping|express ship|fast dhl|dhl|fedex|shipping|limited edition|genuine|authentic|original|sale|hot)\b/gi, ' ').replace(/[^\p{L}\p{N}.+'-]+/gu, ' ').replace(/(^|\s)[-+.']+(?=\s|$)/g, ' '));
+  const t = clean(String(title).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/^\s*\d+\s?[x×]\s/i, ' ').replace(/\b(brand new|new|sealed|free shipping|express shipping|fast shipping|express ship|fast dhl|dhl|fedex|shipping|limited edition|genuine|authentic|original|sale)\b/gi, ' ').replace(/[^\p{L}\p{N}.+'-]+/gu, ' ').replace(/(^|\s)[-+.']+(?=\s|$)/g, ' '));
   return t.split(' ').slice(0, 8).join(' ') || clean(title).slice(0, 80);
 }
 export const unitsIn = (title) => { const n = Number(/^\s*(\d{1,2})\s?(?:[x×]|cans?|tins?|bottles?|boxes|bags?|tubs?)\s/i.exec(title)?.[1]); return n > 1 ? n : 1; };

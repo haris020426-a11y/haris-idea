@@ -62,6 +62,8 @@ test('kata carian Shopee dan padanan: buang hiasan, tolak barang yang tak serupa
   assert.equal(shopWords('⚡FAST TRADE⚡ Pokémon TCG Pocket | Trade to ANY Trainer 2⭐ Card').startsWith('FAST TRADE Pokémon TCG Pocket'), true);
   assert.equal(unitsIn('8x Abbott Pro Sure Milk'), 8); assert.equal(unitsIn('4 Cans Ensure 800g'), 4);
   const kg = (name) => guessWeight({ name })?.kg; assert.ok(kg('8x Abbott Milk 380g Vanilla') > 3); assert.ok(kg('4 Cans Ensure 800g') > 3.2); assert.equal(kg('1 x Kopi 200g'), kg('Kopi 200g')); assert.equal(unitsIn('1 x Kopi'), 1); assert.equal(unitsIn('Honda Civic 4Door'), 1);
+  assert.equal(shopWords('Hot Wheels 2027 NEW Case E Draguar Orange Color (Combined Shipping Available)'), 'Hot Wheels 2027 Case E Draguar Orange Color');
+  const one = kg('The Apothecary Diaries Manga English'); assert.ok(one < 0.4); assert.ok(kg('The Apothecary Diaries Manga English (Vol.1-15) Full Set Comic Book Express Ship') > 2.5); assert.ok(kg('Jujutsu Kaisen Manga FULL SET Vol 0-30 English Version Comic Book') > 5); assert.ok(kg('Buku resepi') > one);
   const found = [{ title: 'Kabel USB', priceRm: 5 }, { title: 'Sakura Gelly Roll Glaze 12 Pens Set', priceRm: 60 }];
   assert.equal(closest('Sakura Gelly Roll Glaze Colour Set - 12 Pens', found).priceRm, 60); assert.equal(closest('Hot Wheels 2027 Draguar', found), null);
 });

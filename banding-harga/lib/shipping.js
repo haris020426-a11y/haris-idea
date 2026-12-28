@@ -32,7 +32,7 @@ const TYPES = [
   T('sock|stokin|underwear|bra|glove|sarung tangan', 30, 70, 160, 'small clothing'), T('cap|hat|topi|songkok|beanie', 60, 120, 260, 'hat'),
   T('sandal|slipper|selipar', 250, 480, 800, 'sandals'), T('shoe|sneaker|kasut|boot', 550, 950, 1700, 'shoes'),
   T('back ?pack|beg galas|school bag', 400, 800, 1500, 'backpack'), T('wallet|purse|dompet', 60, 140, 260, 'wallet'), T('hand ?bag|tote bag|sling bag|beg|bag', 200, 480, 1100, 'bag'), T('belt|tali pinggang', 120, 230, 400, 'belt'),
-  T('note ?book|buku nota|journal', 120, 280, 550, 'notebook'), T('book|buku|novel|comic|manga|komik', 180, 380, 900, 'book'), T('pen|pencil|marker', 10, 40, 150, 'pen'),
+  T('note ?book|buku nota|journal', 120, 280, 550, 'notebook'), T('manga|komik|comics?|(?:manga|comic) books?', 120, 190, 450, 'manga or comic volume'), T('book|buku|novel', 180, 380, 900, 'book'), T('pen|pencil|marker', 10, 40, 150, 'pen'),
   T('lunch ?box|bento|bekal|food container|bekas makanan', 250, 450, 900, 'lunch box', 1.2), T('tumbler|flask|thermos|termos|water bottle|botol air|botol', 180, 350, 700, 'bottle', 0.6),
   T('mug|cup|cawan', 200, 380, 550, 'mug'), T('plate|pinggan|bowl|mangkuk', 250, 500, 1100, 'plate or bowl'), T('cutlery|spoon|fork|sudu|garfu|chopstick', 40, 140, 450, 'cutlery'),
   T('knife|pisau|cleaver|parang', 100, 280, 700, 'knife'), T('frying pan|wok|kuali|pan', 700, 1300, 2500, 'pan'), T('cooking pot|saucepan|periuk', 800, 1900, 3800, 'pot', 3),
@@ -52,6 +52,8 @@ const LIQUID = /(?<![a-z])(shampoo|syampu|serum|toner|cream|krim|lotion|losyen|p
 const NOT_WEIGHT = /(max(imum)?|up to|hingga|sampai|load|capacity|kapasiti|support|tahan|muatan|beban|hold|bear|for)\W*(of\W*)?$/i;
 const G = { kg: 1000, kilogram: 1000, g: 1, gram: 1, gm: 1, oz: 28.35, lb: 453.6, lbs: 453.6 };
 const count = (t) => {
+  const v = /(?<![a-z])vol(?:ume)?s?\.?\s*(\d{1,3})\s*(?:-|–|to)\s*(\d{1,3})(?!\d)/i.exec(t); // set buku: Vol 1-15 = 15 jilid
+  if (v && Number(v[2]) > Number(v[1])) return Math.min(200, Number(v[2]) - Number(v[1]) + 1);
   const m = /^\s*(\d{1,2})\s?(?:[x×]|cans?|tins?|bottles?|boxes|bags?|tubs?)(?=\s)/i.exec(t) || /(?<![\w.])(\d{1,2})\s*(?:pcs|pc|pieces?|pairs?|packs?|pasang|keping|helai|biji|units?|in\s*1\s*pack)(?![a-z])/i.exec(t) || /(?:set|pack|box|bundle)\s*of\s*(\d{1,2})(?!\d)/i.exec(t) || /(?<![\w.])x\s?(\d{1,2})(?![\d\w.])/i.exec(t);
   return m ? Math.max(1, Math.min(50, Number(m[1]))) : 1;
 };
@@ -96,6 +98,7 @@ export function guessWeight(it, others = []) {
     const end = m.index + m[0].length; const main = !/(?<![a-z])(for|untuk|with|dengan|fit|fits)(?![a-z])/i.test(it.name.slice(0, m.index));
     if (!hit || main > hit.main || (main === hit.main && (end > hit.end || (end === hit.end && m[0].length > hit.len)))) hit = { t, main, end, len: m[0].length };
   }
+  const comic = hit?.t.label === 'book' && TYPES.find((t) => t.label === 'manga or comic volume' && t.re && new RegExp(t.re.source, 'i').test(it.name)); if (comic) hit.t = comic; // "Manga ... Book" tetap manga
   if (hit) {
     const { t } = hit; const k = t.ref && litres > 0 ? Math.min(3, Math.max(0.6, (litres / t.ref) ** 0.7)) : 1;
     return out(t.low * k * n, t.typ * k * n, t.high * k * n, 'rough', `Based on a typical ${t.label}${t.ref && litres > 0 ? ` of ${ml[0].trim()}` : ''}${times}. Weigh it to be sure.`);

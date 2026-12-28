@@ -44,7 +44,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     const shop = shopeeOf({ ...r, auto }); const blank = { target: 'ebay', name: r.title, facts: { features: [], box: [] }, listing: { title: '', price: null, aspects: {} }, ebayResults: [{ totalUsd: r.totalUsd }], shopeePrice: shop?.priceRm ?? null, costRm: null, packedKg: null, shippingRm: null, otherRm: null };
     const a = analyse(blank, db.settings, db.items); const m = a.atMarket;
     const calc = m ? { profitRm: m.profitRm, marginPct: m.marginPct, level: m.profitRm <= 0 ? 'no' : m.marginPct < db.settings.marginMin ? 'thin' : 'go' } : { most: a.budget?.most ?? null, best: a.budget?.best ?? null };
-    return { ...r, last: db.soldDates?.[r.id] || null, find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null } };
+    return { ...r, last: db.soldDates?.[r.id] || null, find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null, over: a.ship?.over ? a.ship.kg : null } };
   };
   const dressed = (s) => ({ ...s, rows: s.rows.map(dress), auto: affiliate.hasKeys });
   const inMarket = (id) => { for (const s of [...market.values()].reverse()) { const r = s.rows.find((x) => x.id === id); if (r) return r; } throw new UserError('That result has expired. Search again.', 409); };
