@@ -110,7 +110,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   const show = () => { const { on, hour, maxCost, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minRoi, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
   return {
     show,
-    state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).length }),
+    state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).filter((r) => !bad(r)).length }),
     tick: () => (due() ? run('auto') : null),
     idle: () => running,
     async route(m, p, b) {

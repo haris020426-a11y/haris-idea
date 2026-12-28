@@ -68,6 +68,7 @@ const STOP = [
   [w('perfume decants?|decanted|repackaged perfume|used perfume'), 'makeup', 'eBay doesn\'t allow perfume or cosmetics moved into another container, or used perfume.'],
   [w('(?:signal|gps|gsm|wifi|cell ?phone) jammers?|spy cam(?:era)?s?|hidden cam(?:era)?s?|(?:clock|pen|plug|charger) (?:spy |hidden )?camera|power saver box|electricity sav(?:er|ing (?:box|device))'), 'device', 'eBay bans jammers, hidden cameras and devices that claim to cut your electricity bill.'],
   [w('contact lens(?:es)?|cpap|nebuli[sz]ers?|tens (?:unit|machine)s?|hypodermic|covid(?:-19)? (?:self )?tests?(?: kits?)?'), 'medical', 'eBay doesn\'t allow prescription medical devices, contact lenses, needles or Covid tests.', /(?<![a-z])(case|holder|travel kit|applicator|toy|doll)(?![a-z])/i],
+  [/(?=.*(?<![a-z])(?:fan|home|self)[- ]?made(?![a-z]))(?=.*(?<![a-z])(?:dvds?|blu-? ?rays?|discs?|tv series|movies?|films?|season|soundtrack)(?![a-z]))|(?<![a-z])(?:bootlegs?|burned (?:dvds?|discs?|cds?)|dvd-?r|bd-?r)(?![a-z])/i, 'fake', 'eBay bans copied or self-made film, TV and music discs. Selling them can get the whole account restricted.', /(?<![a-z])(blank|empty|burner|drive|jeans|poster)(?![a-z])/i],
   [w('air ?bags?'), 'vehicle', 'eBay doesn\'t allow airbags or airbag covers.', /(?<![a-z])(packing|packaging|bubble|cushioning|shipping|inflatable|wedge)(?![a-z])/i],
 ];
 const CARE = [
