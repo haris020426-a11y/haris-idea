@@ -1,5 +1,4 @@
-import { createStage } from './stage.js';
-import { createFlat } from './flat.js';
+import { createPixel } from './pixel.js';
 import { parseSold, groupSold, soldUrl } from './sold.js';
 import { flatten } from './salin.js';
 const $ = id => document.getElementById(id);
@@ -16,7 +15,7 @@ let staff = [], logs = [], db = null, ready = false, filter = null, open = null,
 // ---------- where people can walk (half-metre cells)
 const GW = MAPW * 2, GH = MAPH * 2, blocked = new Uint8Array(GW * GH);
 const block = (x0, y0, x1, y1) => { for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const x = i / 2 + .25, y = j / 2 + .25; if (x > x0 && x < x1 && y > y0 && y < y1) blocked[j * GW + i] = 1; } };
-// One room each: back wall at y, door in the front wall. The same plan builds the 3D model.
+// One room each: back wall at y, door in the front wall. The same plan draws the picture.
 const ROOMS = [["phytopro",7.75,8.25,1],["ebook",11.25,8.25,1],["ebay",14.75,8.25,1],["price",18.25,8.25,1],["buku",7.75,13.25,1],["saurus",11.25,13.25,1],["ads",14.75,13.25,1],["affiliate",18.25,13.25,1],["terjual",31.25,7.25,4],["trend",34.75,7.25,4],["luqman",38.25,7.25,4],["sofea",31.25,12.25,4],["johan",34.75,12.25,4],["firdaus",38.25,12.25,4],["quotation",43.25,0.25,0],["layout",46.75,0.25,0],["texture",50.25,0.25,0],["whatsapp",53.75,0.25,0],["jarvis",43.25,5.25,3],["mini",46.75,5.25,3],["senja",50.25,5.25,3],["smesy",53.75,5.25,3],["solar",43.25,10.25,2],["",46.75,10.25,2],["",50.25,10.25,2],["",53.75,10.25,2]], RW = 3.5;
 const desks = ROOMS.map(([id, x, y, z], k) => {
   block(x - .26, y - .26, x + RW + .26, y + .26); block(x - .26, y - .26, x + .26, y + RW + .26); block(x + RW - .26, y - .26, x + RW + .26, y + RW + .26); block(x - .26, y + RW - .26, x + 1.24, y + RW + .26); block(x + 2.26, y + RW - .26, x + RW + .26, y + RW + .26);
@@ -83,45 +82,44 @@ function sync() {
   chips();
 }
 
-// ---------- camera: a drone over the office, or walking behind the boss
-const HOME = () => ({ tx: W < H ? 25 : 31, ty: 0, tz: W < H ? 12 : 12.5, yaw: W < H ? 1.1 : .66, pitch: W < H ? .62 : .54, dist: W < H ? 92 : 66, up: W < H ? .03 : .012, ox: 0, oy: 0 });
+// ---------- camera: looks straight at a point; dist is how many metres fit in the height of the window
+const near16 = ppm => { const d = Math.min(3, devicePixelRatio || 1), z = ppm / 16 * d; return z >= 1.75 ? Math.round(z) * 16 / d : ppm; }; // whole steps keep every pixel square
+const ALL = () => { const top = W < 760 ? 140 : 62, foot = W < 760 ? 130 : 74, ppm = Math.min((W - 16) / 59, (H - top - foot) / 31.5); return { tx: 29, tz: 13.4, dist: H / ppm, ox: 0, oy: (foot - top) / 2 }; };
+const HOME = () => { const a = ALL(); if (W >= H) return a; const ppm = near16((H - 270) / 31.5); return { ...a, tx: Math.min(29, W / ppm / 2 - .5), dist: H / ppm }; }; // a phone starts on the left half, drag for the rest
 let goal = HOME(), cam = { ...goal }, saved = null, moved = false;
-function lookAtStaff(m) { saved ||= { ...goal }; goal = { ...goal, tx: m.x, ty: 1, tz: m.y, dist: 8.5, pitch: .52, up: 0, ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0, follow: m }; }
-function lookAtRoom() { saved ||= { ...goal }; goal = { ...goal, tx: 3.4, ty: .8, tz: 3, yaw: .8, dist: W < 760 ? 15 : 12.5, pitch: .5, up: 0, ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0, follow: null }; }
-function lookAtReport() { saved ||= { ...goal }; goal = { ...goal, tx: 33, ty: .9, tz: 3.6, yaw: .5, dist: W < 760 ? 16 : 13.5, pitch: .68, up: 0, ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0, follow: null }; }
+const close2 = () => W < 760 ? 46 : 56, shift = () => ({ ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0 });
+function lookAtStaff(m) { saved ||= { ...goal }; goal = { ...goal, tx: m.x, tz: m.y - .5, dist: H / near16(close2()), ...shift(), follow: m }; }
+function lookAtRoom() { saved ||= { ...goal }; goal = { ...goal, tx: 3.4, tz: 2.7, dist: H / near16(close2()), ...shift(), follow: null }; }
+function lookAtReport() { saved ||= { ...goal }; goal = { ...goal, tx: 33, tz: 3.4, dist: H / near16(close2()), ...shift(), follow: null }; }
 function lookAway() { if (saved) { goal = saved; saved = null; } }
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function moveCamera(dt) {
-  const f = goal.follow; if (f) { goal.tx = f.x; goal.tz = f.y; }
-  if (walking) Object.assign(goal, { tx: boss.x, ty: 1.45, tz: boss.y, up: 0, ox: 0, oy: 0 });
-  const k = calm ? 1 : 1 - Math.exp(-dt * (walking ? 11 : 4.5)); for (const n of ['tx', 'ty', 'tz', 'pitch', 'dist', 'up', 'ox', 'oy']) cam[n] += (goal[n] - cam[n]) * k; cam.yaw += wrap(goal.yaw - cam.yaw) * k;
-  const c = stage.camera, cp = Math.cos(cam.pitch); let d = cam.dist, x = cam.tx + Math.sin(cam.yaw) * cp * d, z = cam.tz + Math.cos(cam.yaw) * cp * d;
-  if (walking) { const s = Math.min(1, x < .3 ? (cam.tx - .3) / (cam.tx - x) : 1, z < .3 ? (cam.tz - .3) / (cam.tz - z) : 1); d *= s; x = cam.tx + (x - cam.tx) * s; z = cam.tz + (z - cam.tz) * s; }
-  c.position.set(x, cam.ty + Math.sin(cam.pitch) * d + (walking ? .25 : 0), z); c.lookAt(cam.tx, cam.ty + cam.dist * cam.up, cam.tz); c.setViewOffset(W, H, cam.ox, cam.oy, W, H);
+  const f = goal.follow; if (f) { goal.tx = f.x; goal.tz = f.y - .5; }
+  if (walking) Object.assign(goal, { tx: boss.x, tz: boss.y - .5, ox: 0, oy: 0 });
+  const k = calm ? 1 : 1 - Math.exp(-dt * (walking ? 11 : 7)), want = { ...goal, dist: H / near16(H / goal.dist) }; for (const n of ['tx', 'tz', 'dist', 'ox', 'oy']) { cam[n] += (want[n] - cam[n]) * k; if (Math.abs(want[n] - cam[n]) < .004) cam[n] = want[n]; }
+  stage.view(cam.tx, cam.tz, H / cam.dist, cam.ox, cam.oy);
 }
 const drone = () => { if (saved) saved = null; goal.follow = null; goal.ox = goal.oy = 0; };
-const zoom = f => { if (!walking) drone(); goal.dist = Math.max(walking ? 2 : 5, Math.min(walking ? 7 : 110, goal.dist * f)); };
-function pan(dx, dy) { drone(); const s = goal.dist / H * .95, a = cam.yaw; goal.tx -= (Math.cos(a) * dx + Math.sin(a) * dy * 1.5) * s; goal.tz -= (-Math.sin(a) * dx + Math.cos(a) * dy * 1.5) * s; goal.tx = Math.max(-2, Math.min(60, goal.tx)); goal.tz = Math.max(-2, Math.min(30, goal.tz)); }
-function spin(dx, dy) { goal.yaw -= dx * .0052; if (!walking) goal.yaw = Math.max(-.5, Math.min(2.1, goal.yaw)); goal.pitch = Math.max(walking ? -.12 : .1, Math.min(1.45, goal.pitch + dy * .0042)); }
+const zoom = f => { if (!walking) drone(); const lo = H / 150, hi = Math.max(ALL().dist * 1.05, 20); goal.dist = Math.max(walking ? H / 110 : lo, Math.min(walking ? H / 30 : hi, goal.dist * f)); };
+function pan(dx, dy) { drone(); const s = goal.dist / H; goal.tx = Math.max(-1, Math.min(59, goal.tx - dx * s)); goal.tz = Math.max(-1, Math.min(29, goal.tz - dy * s)); cam.tx -= dx * s * .85; cam.tz -= dy * s * .85; }
 const view3 = $('view'), pts = new Map(); let drag = 0, pinch = null;
 view3.addEventListener('pointerdown', e => { view3.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY, e.button === 2 || e.shiftKey]); drag = pts.size === 1 ? 0 : 99; pinch = null; });
 view3.addEventListener('pointermove', e => {
   const o = pts.get(e.pointerId); if (!o) { view3.classList.toggle('on', !!at(e.clientX, e.clientY)); return; }
   const n = [e.clientX, e.clientY, o[2]], dx = n[0] - o[0], dy = n[1] - o[1]; pts.set(e.pointerId, n);
-  if (pts.size === 1) { drag += Math.hypot(dx, dy); if (drag > 7) n[2] && !walking ? pan(dx, dy) : spin(dx, dy); }
+  if (pts.size === 1) { drag += Math.hypot(dx, dy); if (drag > 7) { if (!walking) pan(dx, dy); } }
   else { const [a, b] = [...pts.values()], p = [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { zoom(pinch[0] / p[0]); if (!walking) pan(p[1] - pinch[1], p[2] - pinch[2]); } pinch = p; }
 });
 const up = e => { if (pts.delete(e.pointerId) && e.type === 'pointerup' && drag <= 7 && !pts.size) { const m = at(e.clientX, e.clientY); m ? showStaff(m.s.id) : close(); } pinch = null; };
 view3.addEventListener('pointerup', up); view3.addEventListener('pointercancel', up); view3.addEventListener('contextmenu', e => e.preventDefault());
 view3.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * .0012)); }, { passive: false });
 const at = (x, y) => [...men.values()].filter(m => m.hit && (!filter || m.st === filter) && x > m.hit[0] && x < m.hit[2] && y > m.hit[1] && y < m.hit[3]).sort((a, b) => a.near - b.near)[0];
-$('zin').onclick = () => zoom(.72); $('zout').onclick = () => zoom(1.38); $('zfit').onclick = () => { saved = null; if (walking) walk(false); goal = HOME(); };
+$('zin').onclick = () => zoom(.72); $('zout').onclick = () => zoom(1.38); $('zfit').onclick = () => { saved = null; if (walking) walk(false); goal = ALL(); };
 
 // walking as the boss
 const keys = new Set(), stick = { x: 0, y: 0 }; let near = null;
 function walk(on) {
   walking = on; $('bwalk').textContent = on ? 'Berhenti jalan' : 'Jalan'; $('bwalk').setAttribute('aria-pressed', on); $('pad').hidden = !on; $('hint').hidden = !on; document.body.classList.toggle('walk', on); saved = null; close();
-  if (on) { Object.assign(boss, { x: 18.5, y: 4.4, at: 0, yaw: 0, path: [] }); goal = { ...HOME(), yaw: PI, pitch: .16, dist: 4.2 }; } else { boss.at = 0; boss.path = route(boss.x, boss.y, boss.spot.x, boss.spot.y); goal = HOME(); $('talk').hidden = true; near = null; }
+  if (on) { Object.assign(boss, { x: 18.5, y: 4.4, at: 0, yaw: 0, path: [] }); goal = { ...HOME(), dist: H / 48 }; } else { boss.at = 0; boss.path = route(boss.x, boss.y, boss.spot.x, boss.spot.y); goal = HOME(); $('talk').hidden = true; near = null; }
 }
 $('bwalk').onclick = () => walk(!walking); $('talk').onclick = () => near && showStaff(near.s.id);
 const KEY = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Shift: 'run' }, keyOf = e => KEY[e.key] || KEY[e.key.toLowerCase()];
@@ -131,7 +129,7 @@ addEventListener('keydown', e => { if (typing() || !walking) return; const k = k
 function stepBoss(dt) {
   if (!walking) return advance(boss, dt, 1.6);
   let x = stick.x + (keys.has('r') - keys.has('l')), y = -stick.y + (keys.has('u') - keys.has('d')); const l = Math.hypot(x, y); boss.speed = 0;
-  if (l > .15) { const v = (keys.has('run') || Math.hypot(stick.x, stick.y) > .93 ? 4 : 1.9) * Math.min(1, l), a = cam.yaw, dx = (Math.cos(a) * x - Math.sin(a) * y) / l * v * dt, dy = (-Math.sin(a) * x - Math.cos(a) * y) / l * v * dt, ok = (px, py) => px > .3 && py > .3 && px < 57.7 && py < 27.7 && !blocked[cell(px, py)]; boss.yaw = Math.atan2(dx, dy); if (ok(boss.x + dx, boss.y)) boss.x += dx; if (ok(boss.x, boss.y + dy)) boss.y += dy; boss.speed = v; if (x && !pts.size) goal.yaw -= x / l * dt * .55; }
+  if (l > .15) { const v = (keys.has('run') || Math.hypot(stick.x, stick.y) > .93 ? 4 : 1.9) * Math.min(1, l), a = 0, dx = (Math.cos(a) * x - Math.sin(a) * y) / l * v * dt, dy = (-Math.sin(a) * x - Math.cos(a) * y) / l * v * dt, ok = (px, py) => px > .3 && py > .3 && px < 57.7 && py < 27.7 && !blocked[cell(px, py)]; boss.yaw = Math.atan2(dx, dy); if (ok(boss.x + dx, boss.y)) boss.x += dx; if (ok(boss.x, boss.y + dy)) boss.y += dy; boss.speed = v; }
   let best = null, bd = 1.9; for (const m of men.values()) { const d = Math.hypot(m.x - boss.x, m.y - boss.y); if (d < bd) { bd = d; best = m; } }
   if (best !== near || (near && $('talk').hidden === (open !== near.s.id))) { near = best; $('talk').hidden = !near || open === near.s.id; if (near) $('talk').textContent = 'Cakap dengan ' + near.s.name; }
 }
@@ -143,23 +141,23 @@ function advance(m, dt, v) {
   if (!m.path.length) m.at = 1;
 }
 function pose(m, dt) {
-  const sp = m.at && m !== boss || m === boss && !walking && m.at ? m.spot : null; if (m.snap) { m.snap = 0; m.P.yaw = sp ? sp.yaw : m.yaw; stage.animate(m.P, sp ? sp.pose : 'stand', 9, 0, sp?.seat || 0); }
+  const sp = m.at && m !== boss || m === boss && !walking && m.at ? m.spot : null; if (m.snap) { m.snap = 0; stage.animate(m.P, sp ? sp.pose : 'stand', 9, 0, sp?.seat || 0); }
   stage.place(m.P, m.x, m.y, sp ? sp.yaw : m.yaw, dt); const wet = m.x > 18 && m.x < 28 && m.y > 21 && m.y < 26; // crossing the pool means swimming, not walking on it
   stage.animate(m.P, sp ? sp.pose : wet ? 'swim' : m.speed ? 'walk' : 'stand', dt, m.speed, sp?.seat || 0);
 }
-const lit = new Array(26).fill(false); let last = 0;
+const lit = new Array(26).fill(false); let last = 0, told = 0;
 function tick(now) {
-  requestAnimationFrame(tick); if (stage?.flat && now - last < 30) return; const dt = Math.min(.08, (now - last) / 1000 || .016), real = (now - last) / 1000; last = now; if (!stage || document.hidden) return;
+  requestAnimationFrame(tick); if (now - last < 15) return; const dt = Math.min(.08, (now - last) / 1000 || .016), real = (now - last) / 1000; last = now; if (!stage || document.hidden) return;
   for (const m of men.values()) { if (m.st !== stat(m.s)) { send(m.s, m); chips(); if (open === m.s.id) refresh(); } if (m.at && m.st === 'lapang' && now > m.next && !calm && !m.lapor) send(m.s, m); advance(m, dt, m.speed0 ||= m.speed || 1.6); pose(m, calm ? .0001 : dt); }
   stepBoss(dt); pose(boss, dt); const w = new Set(); for (const m of men.values()) if (m.at && m.st === 'kerja') w.add(m.desk); lit.forEach((v, k) => { if (v !== w.has(k)) { lit[k] = !v; stage.setDesk(k, !v); } });
-  moveCamera(dt); stage.render(calm ? .0001 : Math.min(real, 1)); labels(now);
+  moveCamera(dt); if (stage.render(calm ? 0 : Math.min(real, .2)) || now - told > 250) { told = now; labels(now); } // nothing moved, nothing is drawn
 }
 const tc = $('tags'), g = tc.getContext('2d'), F = (w, s) => `${w} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, cut = (t, n) => t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t;
 function pill(t, x, y, font, bg, ink, dot, full) { const w = full || width(t, font) + 16 + (dot ? 13 : 0), h = 22; x = Math.round(x - w / 2); y = Math.round(y); g.fillStyle = bg; g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill(); if (dot) { g.fillStyle = dot; g.beginPath(); g.arc(x + 12, y + 11, 4, 0, 7); g.fill(); } g.font = font; g.fillStyle = ink; g.textBaseline = 'middle'; g.fillText(t, x + 8 + (dot ? 13 : 0), y + h / 2 + 1); }
 const wide = new Map(), width = (t, font) => { const k = font + t; let v = wide.get(k); if (v === undefined) { g.font = font; v = g.measureText(t).width; if (wide.size > 900) wide.clear(); wide.set(k, v); } return v; };
 function labels(now) {
   const k = tc.width / W; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); const boxes = [], hits = b => boxes.some(q => b[0] < q[2] + 3 && b[2] > q[0] - 3 && b[1] < q[3] + 2 && b[3] > q[1] - 2);
-  const list = [...men.values()]; for (const m of list) { const top = 1.93 + m.P.hipY, [x, y, d, ok] = stage.project(m.x, top, m.y), f = stage.project(m.x, Math.max(-.1, m.P.hipY - .1), m.y)[1]; m.near = d; m.p = [x, y, ok]; const hw = Math.max(20, (f - y) * .28); m.hit = ok ? [x - hw, y - 26, x + hw, Math.max(f, y + 34)] : null; }
+  const list = [...men.values()]; for (const m of list) { const top = 2.3 + m.P.hipY, [x, y, d, ok] = stage.project(m.x, top, m.y), f = stage.project(m.x, Math.max(-.1, m.P.hipY - .1), m.y)[1]; m.near = d; m.p = [x, y, ok]; const hw = Math.max(20, (f - y) * .4); m.hit = ok ? [x - hw, y - 26, x + hw, Math.max(f, y + 34)] : null; }
   const rank = m => (open === m.s.id ? -900 : 0) + (m.say && now < m.say.until ? -950 : 0) + (m.st === 'tunggu' ? -200 : 0) + (m.st === 'kerja' ? -20 : 0) + m.near;
   for (const m of list.sort((a, b) => rank(a) - rank(b))) {
     const [x, y, ok] = m.p; if (!ok || x < -60 || x > W + 60 || y < (W < 760 ? 152 : 122) || y > H || (filter && m.st !== filter)) continue; const s = m.s, sel = open === s.id, name = cut(s.name, 18), nf = F(600, 16), df = F(600, 14), dep = cut(depts[s.dept | 0] || '', 14), w0 = width(name, nf) + 29, extra = width(dep, df) + 8, c = STATUS[m.st][2]; let w = w0 + extra;
@@ -167,10 +165,13 @@ function labels(now) {
     if (m.say && now < m.say.until) { const tf = '600 15px Barlow,sans-serif', words = m.say.text.split(' '), rows = ['']; for (const wd of words) { if (rows[rows.length - 1] && width(rows[rows.length - 1] + ' ' + wd, tf) > 220) { if (rows.length === 3) { rows[2] += '…'; break; } rows.push(wd); } else rows[rows.length - 1] = (rows[rows.length - 1] + ' ' + wd).trim(); } rows.forEach((r, i) => { const yy = y - 28 - (rows.length - i) * 22; boxes.push([x - 120, yy, x + 120, yy + 22]); pill(r, x, yy, tf, '#fff3ea', '#26132e'); }); continue; }
     if (!m.at) continue; const turn = Math.floor(now / 5500) + hash(s.id); let t = '';
     if (m.st === 'tunggu') t = s.task || 'Perlu keputusan kau'; else if (m.st !== 'lapang') t = turn % 2 || sel ? s.task || '' : ''; else if (turn % 4 === 0) { const r = chat.find(c => m.x >= c[0] && m.x < c[1] && m.y >= c[2] && m.y < c[3]); if (r) t = r[4][turn % r[4].length]; }
-    if (!t || (m.near > 60 && m.st !== 'tunggu')) continue; t = cut(t, 34); const tf = '500 14px Barlow,sans-serif', tw = width(t, tf) + 16; b = [x - tw / 2, y - 50, x + tw / 2, y - 28]; if (hits(b)) continue; boxes.push(b); pill(t, x, y - 50, tf, m.st === 'tunggu' ? '#ff4d7d' : '#fff3ea', m.st === 'tunggu' ? '#fff' : '#26132e');
+    if (!t || (W / cam.dist > 1e9 && m.st !== 'tunggu')) continue; t = cut(t, 34); const tf = '500 14px Barlow,sans-serif', tw = width(t, tf) + 16; b = [x - tw / 2, y - 50, x + tw / 2, y - 28]; if (hits(b)) continue; boxes.push(b); pill(t, x, y - 50, tf, m.st === 'tunggu' ? '#ff4d7d' : '#fff3ea', m.st === 'tunggu' ? '#fff' : '#26132e');
   }
+  const ppm = H / cam.dist, sign = (t, x, y, font, ink, bg) => { const w = width(t, font) + 16, b = [x - w / 2, y - 11, x + w / 2, y + 11]; if (y < 130 || hits(b)) return; boxes.push(b); pill(t, x, y - 11, font, bg, ink); };
+  if (ppm > 40) for (const q of stage.rooms) { const [x, y] = stage.project(q.x - 1.75 + .02, 0, q.z + 3.5); sign(cut(q.app || q.name, 22), x + 1.75 * ppm, y - 4, F(600, 14), '#ffc9a8', 'rgba(24,12,32,.86)'); }
+  if (ppm > 11) for (const q of stage.signs) { const [x, y] = stage.project(q.x, 1.15, q.z); sign(q.name, x, y, F('italic 700', 17), q.color, 'rgba(24,12,32,.9)'); }
 }
-function size() { const w = innerWidth, h = innerHeight; if (!w || !h || !stage) return; const flip = (w < h) !== (W < H) || !W; W = w; H = h; const d = Math.min(2, devicePixelRatio || 1); tc.width = w * d; tc.height = h * d; stage.size(w, h); if (flip && !walking && !saved) goal = HOME(); }
+function size() { const w = innerWidth, h = innerHeight; if (!w || !h || !stage) return; const flip = (w < h) !== (W < H) || !W; W = w; H = h; const d = Math.min(1.5, devicePixelRatio || 1); tc.width = Math.round(w * d); tc.height = Math.round(h * d); stage.size(w, h); if (flip && !walking && !saved) goal = HOME(); }
 addEventListener('resize', size);
 function updateBoard() { if (!stage) return; const n = { kerja: 0, mesyuarat: 0, tunggu: 0, lapang: 0 }; staff.forEach(s => n[stat(s)]++); stage.setBoard(Object.keys(STATUS).map(k => [n[k], STATUS[k][0], STATUS[k][2]]), title); }
 
@@ -441,11 +442,9 @@ chips();
   };
   listen();
   try {
-    const mb = b => (b / 1048576).toFixed(1); let st; const plain = location.hash === '#ringan';
-    try { if (plain) throw new Error('ringan'); st = await createStage(view3, b => { $('lp').textContent = mb(b) + ' MB dimuat turun'; }); }
-    catch (e) { console.warn('3D tak dapat dibuka, guna paparan ringan:', e); st = await createFlat(view3); $('bwalk').hidden = true; if (!plain) setTimeout(() => say('Grafik 3D dimatikan di browser ini, jadi office dibuka dalam paparan ringan.'), 1200); }
+    const st = createPixel(view3, ROOMS);
     try { await Promise.all([document.fonts.load('italic 700 40px "Barlow Condensed"'), document.fonts.load('italic 800 40px "Barlow Condensed"')]); } catch (e) { }
-    stage = st; boss.P = stage.makePerson('bos', '#ffffff'); boss.snap = 1; stage.setSigns(title, depts, ZONES, SIGN); size(); cam = { ...goal }; sync(); researchBoard(); await stage.ready?.(); if (staff.length) ready = true; updateBoard(); requestAnimationFrame(t => { last = t; tick(t); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); });
+    stage = st; boss.P = stage.makePerson('bos', '#ffffff'); boss.snap = 1; stage.setSigns(title, depts, ZONES, SIGN); size(); cam = { ...goal }; sync(); researchBoard(); if (staff.length) ready = true; updateBoard(); requestAnimationFrame(t => { last = t; tick(t); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); });
     if (location.hash === '#ujian') window.__office = { stage, men, boss, get goal() { return goal; }, set goal(v) { goal = v; cam = { ...v }; }, walk, tick };
-  } catch (e) { console.error(e); $('lp').textContent = (/webgl/i.test(e?.message) ? 'Paparan 3D (WebGL) dimatikan di peranti ini. Hidupkan graphics acceleration dalam tetapan browser atau app, kemudian buka semula.' : 'Paparan 3D gagal dimuatkan. Cuba buka semula.') + ' Butang Staf dan Aktiviti masih boleh digunakan. Kod: ' + String(e?.message || e).slice(0, 140); $('load').classList.add('flat'); }
+  } catch (e) { console.error(e); $('lp').textContent = 'Office gagal dibuka. Cuba buka semula. Butang Staf dan Aktiviti masih boleh digunakan. Kod: ' + String(e?.message || e).slice(0, 140); $('load').classList.add('flat'); }
 })();

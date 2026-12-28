@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<title>THREESIXTYS HEADQUARTERS</title>
+<meta name="claude:search" content="A realistic 3D office on a tower by the sea at sunset, where every app and automation is a staff member. Staff type at their desks when working, meet, queue at the boss's desk when they need a decision, or relax in the lounge, cafe and pool when free. Orbit the view or walk around as the boss, tap a person to open the app, give a task or change status, add staff, and read today's activity. Also: virtual office dashboard, app launcher, 3D agent office, open-world game look.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&display=swap">
+<style>
+/* One sunset palette in both themes: plum dusk, hot pink, peach. The lit office is the picture. */
+:root{color-scheme:dark;--bg:#1b0d24;--card:#fff3ea;--ink:#26132e;--dim:#6b5570;--rule:#ecd3c8;--hot:#e0266f;--k:#0f8a5c;--m:#a86a00;--t:#d32456;--l:#66568a;--d:'Barlow Condensed','Arial Narrow',sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:#fff;font:16px/1.45 Barlow,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:8px;padding:0 14px;cursor:pointer;font-weight:600;background:none}
+:focus-visible{outline:3px solid #ffc24d;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#load{position:fixed;inset:0;z-index:5;display:grid;align-content:end;padding:0 max(24px,6vw) calc(env(safe-area-inset-bottom,0px) + 15vh);background:linear-gradient(#25154a 0,#7c2f68 38%,#ff6a6b 62%,#ffb870 74%,#3a1838 74.2%,#1b0d24 100%);transition:opacity .8s}
+#load::before{content:"";position:absolute;left:50%;top:74%;width:min(46vw,300px);aspect-ratio:2;translate:-50% -100%;border-radius:999px 999px 0 0;background:#ffe2a6}
+#load strong{font:italic 800 clamp(44px,11.5vw,104px)/.9 var(--d);position:relative}
+#load p{margin:10px 0 0;max-width:42ch;position:relative}
+#load.gone{opacity:0;pointer-events:none}#load.flat{z-index:1}
+#view,#tags{position:fixed;inset:0;width:100%;height:100%;display:block}
+#view{touch-action:none;cursor:grab}#view.on{cursor:pointer}#tags{pointer-events:none}
+header{position:fixed;z-index:2;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 10px) max(12px,env(safe-area-inset-right,0px)) 0 max(14px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+header>*{pointer-events:auto}
+h1{margin:0;font:italic 800 clamp(23px,6.6vw,34px)/1 var(--d);flex:1;text-shadow:0 1px 10px #1b0d24aa}
+#chips{display:flex;gap:6px;width:100%}
+#chips button{min-height:44px;background:#1f1029cc;padding:0 13px;font-size:14px;display:flex;align-items:center;gap:7px}
+#chips b{font:700 23px/1 var(--d)}
+#chips i,.dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+#chips [aria-pressed=true]{background:var(--card);color:var(--ink)}
+#note{position:fixed;z-index:4;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 142px);background:var(--card);color:var(--ink);padding:10px 16px;border-radius:8px;width:max-content;max-width:88vw;font-weight:600}
+nav{position:fixed;z-index:2;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;flex-wrap:wrap;gap:7px;justify-content:center;pointer-events:none}
+nav>*{pointer-events:auto}
+nav button{background:var(--card);color:var(--ink);white-space:nowrap}
+nav button:disabled{opacity:.6}
+nav .go{background:var(--hot);color:#fff}
+#zoom{position:fixed;z-index:2;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);display:grid;gap:6px}
+#zoom button{width:48px;padding:0;background:#1f1029cc;font:700 25px/1 var(--d)}#zoom #zfit{font-size:15px}
+#pad{position:fixed;z-index:2;left:18px;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);width:124px;height:124px;border-radius:50%;background:#1f102988;border:2px solid #fff6;touch-action:none;display:grid;place-items:center}
+#pad i{width:52px;height:52px;border-radius:50%;background:#fff3eae6}
+#talk{position:fixed;z-index:2;left:50%;translate:-50%;bottom:calc(env(safe-area-inset-bottom,0px) + 214px);background:var(--hot);max-width:80vw}
+#hint{position:fixed;z-index:2;left:50%;translate:-50%;bottom:78px;margin:0;font-size:15px;text-shadow:0 1px 6px #000;white-space:nowrap}
+@media(pointer:coarse){#hint{display:none}}
+.walk #brest,.walk #bcode,.walk #brep,.walk #bres,.walk #bmeet,.walk #blog,.walk #binst{display:none}
+@media(max-width:759px){#chips button{flex:1;flex-wrap:wrap;gap:1px 6px;padding:5px 9px;font-size:13px;align-content:center}#chips i{order:1}#chips b{flex:1;text-align:left;order:2}#chips span{order:3;width:100%;text-align:left;white-space:nowrap}nav button{padding:0 12px}}
+@media(max-width:759px){#zoom{bottom:calc(env(safe-area-inset-bottom,0px) + 125px)}.walk #zoom{bottom:calc(env(safe-area-inset-bottom,0px) + 74px)}}
+@media(max-width:400px){nav button{padding:0 9px;font-size:15px}}
+@media(min-width:760px){#chips{width:auto}h1{flex:none;margin-right:10px}#talk{bottom:120px}}
+</style>
+<canvas id="view" role="img" aria-label="Office 3D waktu senja. Guna butang Staf untuk senarai yang boleh dibaca."></canvas>
+<canvas id="tags" aria-hidden="true"></canvas>
+<div id="load"><strong>THREESIXTYS HEADQUARTERS</strong><p>Menyiapkan office, staf dan matahari terbenam. <span id="lp"></span></p></div>
+<header>
+  <h1 id="title">THREESIXTYS HEADQUARTERS</h1>
+  <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
+  <div id="chips" role="group" aria-label="Tapis ikut status"></div>
+</header>
+<div id="pad" hidden aria-label="Kawalan jalan"><i></i></div>
+<button id="talk" hidden></button>
+<p id="hint" hidden>WASD untuk jalan, Shift untuk lari, tarik tetikus untuk pusing, E untuk cakap</p>
+<div id="zoom"><button id="zin" aria-label="Besarkan">+</button><button id="zout" aria-label="Kecilkan">−</button><button id="zfit" aria-label="Tunjuk seluruh office">Semua</button></div>
+<nav><button id="bwalk" class="go" aria-pressed="false">Jalan</button><button id="bmeet">Meeting</button><button id="brep">Report</button><button id="bres">Research</button><button id="brest">Rehat semua</button><button id="bstaff">Staf</button><button id="bcode">Code</button><button id="blog">Aktiviti</button><button id="binst" hidden>Pasang di PC</button></nav>
+<div id="note" role="status" hidden></div>
+
+<style>
+#sheet{position:fixed;z-index:3;inset:auto 0 0 0;max-height:62%;overflow-y:auto;overscroll-behavior:contain;background:var(--card);color:var(--ink);color-scheme:light;padding:16px 18px calc(env(safe-area-inset-bottom,0px) + 20px);border-radius:16px 16px 0 0;user-select:text;-webkit-user-select:text}
+@media(min-width:760px){#sheet{inset:12px 12px 12px auto;width:380px;max-height:none;border-radius:14px}}
+#sheet h2{font:italic 800 36px/1 var(--d);margin:0}
+#sheet h3{font-size:15px;margin:20px 0 6px}
+#sheet p{margin:4px 0 0;color:var(--dim)}
+.hd{display:flex;gap:12px;align-items:flex-start}.hd>div{flex:1}
+.hd button{padding:0 10px;margin:-6px -8px 0 0}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.seg button{padding:0 2px;font-size:14px;background:#f8ddd0}
+.seg [aria-pressed=true]{background:var(--c);color:#fff}
+#sheet label{display:block;font-weight:600;font-size:15px;margin:14px 0 4px}
+#sheet input,#sheet select,#sheet textarea{width:100%;min-height:44px;border:2px solid var(--rule);border-radius:8px;background:#fff;padding:8px 10px;font-size:16px}
+#sheet textarea{min-height:68px;resize:vertical;display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pri,.sec{flex:1 1 130px;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;font-weight:700;text-decoration:none;padding:0 14px}
+.pri{background:var(--hot);color:#fff}.sec{background:#f8ddd0;color:var(--ink)}
+.list{list-style:none;margin:8px 0 0;padding:0}
+.list li{border-top:1px solid var(--rule)}
+.list button{width:100%;text-align:left;padding:9px 0;display:flex;gap:11px;align-items:center;font-weight:400}
+.list strong{display:block}.list small,.log small{font-size:14px;color:var(--dim);display:block;overflow-wrap:anywhere}
+.log li{padding:8px 0}
+.sw{display:flex;flex-wrap:wrap;gap:6px}.sw button{width:44px;padding:0;background:var(--s);border:2px solid #0002}.sw [aria-pressed=true]{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--ink)}
+.proj{border-top:1px solid var(--rule);padding:12px 0}.proj small{display:block;font-size:14px;color:var(--dim)}.proj .dot{margin-top:7px}
+.says{margin:6px 0 0;padding-left:18px;overflow-wrap:anywhere}.says li{margin:3px 0}.proj .hd button{color:var(--hot);margin:-8px -6px 0 0}
+.quick [aria-pressed=true]{background:var(--ink);color:#fff}
+a.ln{color:var(--ink);font-weight:600}a.src{color:var(--hot);font-size:14px;display:inline-block;padding:4px 0;min-height:28px}
+details{border:1px solid var(--rule);border-radius:10px;padding:0 12px 12px;margin-top:12px}details:not([open]){padding-bottom:0}summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}summary::after{content:"+";margin-left:auto;font-size:22px}[open]>summary::after{content:"−"}.steps{margin:0;padding-left:20px}.steps li{margin:3px 0}
+ul.talk{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px;align-content:start;max-height:27vh;overflow-y:auto;overscroll-behavior:contain}
+@media(min-width:760px){ul.talk{max-height:46vh}}ul.talk.all{max-height:none}
+.talk li{background:#f8ddd0;border-radius:12px 12px 12px 3px;padding:8px 12px;margin-right:24px;overflow-wrap:anywhere}.talk b{display:block;font-size:14px}
+.talk .me{background:var(--ink);color:#fff;border-radius:12px 12px 3px 12px;margin:0 0 0 40px}
+.quick,.pickers{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.quick button,.pickers button{background:#f8ddd0;font-size:15px;padding:0 12px}.pickers [aria-pressed=true]{background:var(--ink);color:#fff}
+#sheet .fine{font-size:14px;margin-top:12px}#sheet .sum{color:var(--ink);white-space:pre-wrap}
+#sheet .tick{display:flex;gap:10px;font-weight:400;align-items:flex-start;margin:8px 0}#sheet .tick input{width:22px;min-height:22px;height:22px;flex:none;margin:1px 0 0}
+</style>
+<section id="sheet" hidden aria-live="off"></section>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/jsm/"}}</script>
+<script type="module" src="app.js"></script>
+<script type="module" src="desktop.js"></script>
+</body>
+</html>
