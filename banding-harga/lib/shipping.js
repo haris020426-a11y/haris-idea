@@ -46,6 +46,9 @@ const TYPES = [
   T('coffee|kopi|tea|teh|snack|biscuit|biskut|chocolate|sambal|spice|rempah|kerepek|sauce|kicap', 100, 350, 1000, 'food'), T('vitamin|supplement|capsule', 60, 180, 450, 'supplement'),
   T('brake pad', 900, 1600, 2800, 'brake pads'), T('door lock|door handle', 250, 600, 1200, 'lock or handle'), T('gear knob', 120, 300, 600, 'gear knob'), T('steering wheel|stereng', 1300, 2200, 3500, 'steering wheel'), T('car mat|floor mat', 1500, 3000, 6000, 'car mats'),
   T('cordless drill|drill|gerudi', 900, 1800, 3200, 'drill'), T('screwdriver|spanner|wrench|plier|pemutar skru|playar', 80, 280, 900, 'hand tool'), T('tool ?kit|tool set', 600, 1800, 4500, 'tool set'),
+  T('1[:/]64', 20, 60, 250, '1:64 scale item'), T('display (?:case|box)', 100, 300, 900, 'display case'), T('bezel', 10, 40, 120, 'watch bezel'), T('poster', 40, 100, 250, 'poster'),
+  T('seat (?:post )?clamp', 40, 80, 160, 'bicycle seat clamp'), T('seat ?post', 200, 350, 600, 'bicycle seat post'), T('(?:handle ?bar|handle|bmx|quill|mallet) stem', 250, 400, 650, 'bicycle stem'), T('gyro rotor', 100, 200, 350, 'bicycle gyro'), T('brake lever', 80, 180, 350, 'brake lever'),
+  T('mou?ld', 40, 120, 350, 'craft mould'), T('pastel|crayon', 100, 250, 500, 'art set'), T('shear|scissor|gunting', 100, 250, 500, 'scissors'), T('basket|bakul', 150, 450, 1200, 'basket'), T('mini ?figure', 10, 60, 300, 'minifigure'),
   T('racket|racquet|raket', 80, 180, 400, 'racket'), T('football|basketball|bola', 300, 480, 700, 'ball'), T('fishing reel|mesin pancing', 200, 350, 750, 'fishing reel'), T('fishing lure|umpan', 8, 30, 100, 'lure'),
 ];
 const LIQUID = /(?<![a-z])(shampoo|syampu|serum|toner|cream|krim|lotion|losyen|perfume|minyak|oil|sauce|sos|kicap|sambal|honey|madu|juice|sunscreen|cleanser|soap|sabun|syrup|sirap|ink|paint|glue|spray|moisturi[sz]er)(?![a-z])/i;

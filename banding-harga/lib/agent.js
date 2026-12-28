@@ -10,6 +10,7 @@ const LOOK = 400; // barang yang ditimbang setiap hari
 const ASK = 100; // barang yang perlu harga Shopee daripada kau
 export const FULL = 500; // draf AI yang belum diluluskan; lebih dari ni, ia berhenti menambah
 const DEAR = 8; // barang yang dijual lebih 8 kali had harga Shopee hampir pasti bukan barang murah
+const NOT_GOODS = /(?<![a-z])(?:(?:carry|boost(?:ing)?|piloting) service|shipping upgrade|upgrade shipping|extra shipping|digital (?:code|download|item)|gift card|top-? ?up|in-?game|account for sale)(?![a-z])/i; // perkhidmatan, bukan barang
 const WAVE = 20; // dikerjakan sekumpulan demi sekumpulan, supaya draf yang siap terus tersimpan
 const PAGES = 9; // halaman carian eBay paling jauh, 100 listing setiap halaman
 const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minRoi: [1, 1000, 'Lowest ROI'], perDay: [1, 100, 'Listings a day'] };
@@ -19,6 +20,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   const today = () => now().slice(0, 10);
   let running = null;
 
+  const bad = (row) => { const k = checkKind(row.title); return k.stop.length || k.care.length || NOT_GOODS.test(row.title) ? 'rules' : row.totalUsd * db.settings.usdMyr > a().maxCost * DEAR ? 'dear' : null; };
   const drafts = () => db.items.filter((i) => i.agent && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status));
   const mark = (id, why) => { a().seen[id] = { day: today(), why }; };
   const tidy = () => { const s = a(); s.seen = Object.fromEntries(Object.entries(s.seen).filter(([, v]) => daysAgo(v.day, today()) <= 60).slice(-3000)); s.ask = s.ask.filter((r) => daysAgo(r.day, today()) <= 7); s.runs = s.runs.slice(0, 14); };
@@ -41,7 +43,6 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   async function work(log) {
     const s = a(); const skip = (row, why) => { log.skipped[why] = (log.skipped[why] || 0) + 1; mark(row.id, why); };
     log.repriced = tools.repriceAll();
-    const bad = (row) => { const k = checkKind(row.title); return k.stop.length || k.care.length ? 'rules' : row.totalUsd * db.settings.usdMyr > s.maxCost * DEAR ? 'dear' : null; };
     s.ask = s.ask.filter((r) => { const why = bad(r); if (why) skip(r, why); return !why; }); save(); // senarai lama ikut peraturan semasa
     const made = db.items.filter((i) => i.agent && nowLocal(new Date(i.agent.at)).slice(0, 10) === today()).length;
     const room = Math.min(s.perDay - made, FULL - drafts().length);
@@ -61,6 +62,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
       if (limit !== null && limit < 1) { skip(row, 'roi'); continue; }
       names.push({ title: row.title }); list.push({ row, limit: limit === null ? null : Math.min(limit, s.maxCost) });
     }
+    list.sort((x, y) => (x.limit === null) - (y.limit === null)); // yang beratnya boleh dianggar dulu; susunan push kekal dalam setiap bahagian
     const known = (row) => { const x = db.shopeeSeen?.[row.id]; return x && daysAgo(x.at.slice(0, 10), today()) <= 7 ? x : null; };
     const jobs = list.filter((x) => x.limit !== null && !known(x.row)); let failed = null; // berat tak diketahui: tanya kau, jangan teka
     const find = async (wave) => {
@@ -105,7 +107,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const t = s.tries; return !(t?.day === today() && (t.n >= 3 || Date.now() - t.at < 36e5));
   }
 
-  const show = () => { const { on, hour, maxCost, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minRoi, perDay, full: FULL, ask: ask.map((r) => ({ ...r, ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
+  const show = () => { const { on, hour, maxCost, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minRoi, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
   return {
     show,
     state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).length }),

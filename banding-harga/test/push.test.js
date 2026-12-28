@@ -101,3 +101,8 @@ test('AI harian: barang yang terlalu mahal atau berisiko dibuang, juga daripada 
   const j = a.db(); const keep = j.agent.ask[0]; j.agent.ask.push({ ...keep, id: '300000000990', title: 'Phone 5G Dual SIM 256GB', totalUsd: 50 }, { ...keep, id: '300000000991', title: 'Tennis racket', totalUsd: 301 }); a.put(j);
   r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title), ['Rattan basket handmade Kelantan']); assert.deepEqual([r.runs[0].skipped.dear, r.runs[0].skipped.rules], [1, 1]);
 });
+test('AI harian: yang beratnya diketahui disenaraikan dulu, dan perkhidmatan bukan barang', async (t) => {
+  const rows = ['Wau bulan Kelantan', 'Priority Shipping Upgrade', 'Rattan basket handmade'].map((title, i) => ({ ...row(i + 1), title, totalUsd: 45, priceUsd: 45 }));
+  const a = await start(t, { affiliate: { hasKeys: false }, ebay: { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? rows : [], checked: 3, missed: 0 }) } });
+  const r = await a.run(); assert.deepEqual(r.ask.map((x) => [x.title, x.limit === null]), [['Rattan basket handmade', false], ['Wau bulan Kelantan', true]]); assert.equal(r.runs[0].skipped.rules, 1);
+});
