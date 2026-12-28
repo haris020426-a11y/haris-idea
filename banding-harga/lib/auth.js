@@ -17,23 +17,30 @@ export function createAuth({ env, dataDir, hosted }) {
   const read = (name) => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8')); } catch { return null; } };
   const own = () => { const a = hosted && !fromEnv ? read('auth.json') : null; return /^[a-f0-9]{128}$/.test(a?.hash) && a.salt ? a : null; };
   const link = () => { const s = hosted && !fromEnv ? read('setup.json') : null; return /^[a-f0-9]{64}$/.test(s?.hash) && Number(s.until) > Date.now() && own()?.setup !== s.hash ? s : null; };
+  const write = async (password, setup, still) => {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = (await scrypt(password, salt, 64)).toString('hex');
+    if (!still()) return false; // mungkin dah berubah sementara hash dikira
+    const file = path.join(dataDir, 'auth.json'); const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ salt, hash, setup }), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+    return true;
+  };
   return {
     secret: () => fromEnv || own()?.hash || '',
     canCreate: () => Boolean(link()),
+    canChange: () => Boolean(own()),
     async check(password) {
       if (fromEnv) return same(sha(password), sha(fromEnv));
       const a = own();
       return Boolean(a) && same(await scrypt(String(password ?? '').slice(0, 200), a.salt, 64), Buffer.from(a.hash, 'hex'));
     },
     validCode: (code) => { const s = link(); return Boolean(s) && same(sha(code), Buffer.from(s.hash, 'hex')); },
-    async create(code, password) {
-      const salt = crypto.randomBytes(16).toString('hex');
-      const hash = (await scrypt(password, salt, 64)).toString('hex');
-      if (!this.validCode(code)) return false; // mungkin dah diguna sementara hash dikira
-      const file = path.join(dataDir, 'auth.json'); const tmp = `${file}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ salt, hash, setup: sha(code).toString('hex') }), { mode: 0o600 });
-      fs.renameSync(tmp, file);
-      return true;
+    create(code, password) { return write(password, sha(code).toString('hex'), () => this.validCode(code)); },
+    // Kata laluan lama disemak dulu. Link yang mencipta kata laluan asal kekal dikira dah diguna.
+    async change(current, password) {
+      const a = own(); if (!a || !await this.check(current)) return false;
+      return write(password, a.setup, () => own()?.hash === a.hash);
     },
   };
 }

@@ -80,3 +80,21 @@ test('di internet: link sekali guna cipta kata laluan', async (t) => {
   assert.equal((await call('GET', '/api/state', null, h)).status, 401);
   assert.equal((await call('POST', '/api/login', { password: 'kata-laluan-panjang' })).status, 401);
 });
+
+test('di internet: tukar kata laluan dalam Settings', async (t) => {
+  const dir = tmp(t); const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  fs.writeFileSync(path.join(dir, 'setup.json'), JSON.stringify({ hash: sha('kod'), until: Date.now() + 6e4 }));
+  const call = await run(t, dir, {}); const cookie = (r) => ({ Cookie: r.headers.get('set-cookie').split(';')[0] });
+  const a = cookie(await call('POST', '/api/setup', { code: 'kod', password: 'kata-laluan-lama' })); const login = (password) => call('POST', '/api/login', { password });
+  const change = (current, password, h) => call('POST', '/api/password', { current, password }, h);
+  assert.equal((await change('kata-laluan-lama', 'kata-laluan-baru', {})).status, 401, 'mesti log masuk');
+  assert.equal((await change('salah', 'kata-laluan-baru', a)).status, 400); assert.equal((await change('kata-laluan-lama', 'pendek', a)).status, 400);
+  assert.equal((await change('kata-laluan-lama', 'kata-laluan-lama', a)).status, 400); assert.equal((await login('kata-laluan-lama')).status, 200);
+  const r = await change('kata-laluan-lama', 'kata-laluan-baru', a); assert.equal(r.status, 200);
+  assert.equal((await call('GET', '/api/state', null, a)).status, 401, 'peranti lain keluar'); assert.equal((await call('GET', '/api/state', null, cookie(r))).status, 200);
+  assert.equal((await login('kata-laluan-lama')).status, 401); assert.equal((await login('kata-laluan-baru')).status, 200);
+  assert.equal((await call('POST', '/api/setup', { code: 'kod', password: 'penceroboh-panjang' })).status, 410, 'link lama tak hidup semula');
+  for (let i = 0; i < 12; i++) await change('salah', 'kata-laluan-lain', cookie(r)); assert.equal((await change('kata-laluan-baru', 'kata-laluan-lain', cookie(r))).status, 429);
+  const env = await run(t, tmp(t), { APP_PASSWORD: 'ujian-sahaja-panjang' }); const e = cookie(await env('POST', '/api/login', { password: 'ujian-sahaja-panjang' }));
+  assert.equal((await change.call(null, 'x', 'kata-laluan-baru', {})).status, 401); assert.equal((await env('POST', '/api/password', { current: 'ujian-sahaja-panjang', password: 'kata-laluan-baru' }, e)).status, 400);
+});

@@ -135,7 +135,7 @@ Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings
 Ini satu-satunya website untuk app ni. Susunan di Hostinger dan cara sambung akaun ada dalam `saurusshop/PANDUAN.md`. Salinan di hagormy.com dah dibuang pada 28 Disember 2026.
 
 - App ni berjalan di Hostinger melalui `hosting.js` (Node.js 24, jenis "other", tiada build). PC tak perlu hidup.
-- Kata laluan dicipta sendiri melalui link sekali guna (`https://saurusshop.com/#setup=KOD`). Tanpa kata laluan atau link yang sah, app terkunci. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang, dan semua peranti kena log masuk semula.
+- Kata laluan dicipta sendiri melalui link sekali guna (`https://saurusshop.com/#setup=KOD`). Tanpa kata laluan atau link yang sah, app terkunci. Tukar kata laluan: **Settings > Change password**. Lupa kata laluan: minta Claude buat link baru. Rekod tak hilang, dan semua peranti kena log masuk semula.
 - Link dibuat dengan menulis `setup.json` (`hash` SHA-256 bagi kod, `until` dalam milisaat) ke `~/saurusshop-data`. Kod asal jangan disimpan dalam repo.
 - `APP_PASSWORD` dalam Environment variables di hPanel masih boleh diguna, dan ia mengatasi kata laluan tadi.
 - Rekod dan gambar disimpan dalam `~/saurusshop-data` di Hostinger, di luar folder app (ditetapkan oleh `DATA_DIR`), supaya kekal bila app dikemas kini. Ia berasingan daripada app PC dan versi phone.

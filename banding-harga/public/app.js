@@ -141,12 +141,17 @@ function settings() {
     ${field('Add to SpeedPAK rates (%)', 'shipExtraPct', s.shipExtraPct, NUM, 'For a price rise or peak season. 0 = as published')}${field('US import duty (%)', 'usDutyPct', s.usDutyPct ?? '', NUM, 'Orange Connex charges you duty based on where the item was made. Copy the rate from your SpeedPAK Seller Portal. The app adds their 4.5% processing fee.')}</div></section>
     <section><h3>Text added to every listing</h3><label>For example handling time or how to contact you<textarea name="listingNote" maxlength="1500">${esc(s.listingNote)}</textarea></label></section>
     <div class="actions"><button class="primary">Save settings</button></div></form>
-    ${backend.phone ? '' : `<section class="after"><h3>Shopee seller account</h3><p>${sh.connected ? '<span class="good">Connected.</span>' : sh.canConnect ? 'Keys found, account not connected yet.' : 'Only needed if you also publish to Shopee. Follow PANDUAN.md to add the keys.'}</p>${sh.canConnect ? finish('shopee') : ''}</section>`}`;
+    ${backend.phone ? '' : `<section class="after"><h3>Shopee seller account</h3><p>${sh.connected ? '<span class="good">Connected.</span>' : sh.canConnect ? 'Keys found, account not connected yet.' : 'Only needed if you also publish to Shopee. Follow PANDUAN.md to add the keys.'}</p>${sh.canConnect ? finish('shopee') : ''}</section>
+    ${state.canChangePassword ? '<section><h3>Change password</h3><p class="mute">Use at least 12 characters. Your other devices will need to log in again with the new password.</p><form id="pass" class="stack"><input type="text" name="username" value="Price Compare" autocomplete="username" hidden><label>Current password<input type="password" name="current" autocomplete="current-password" required></label><label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="200" required></label><label>Type the new password again<input type="password" name="again" autocomplete="new-password" required></label><div class="actions"><button>Change password</button></div></form></section>' : ''}`}`;
   const send = (f, fn) => { f.onsubmit = (e) => { e.preventDefault(); run(() => fn(Object.fromEntries(new FormData(f))), e.submitter); }; };
   const saved = async (path, body, msg) => { await api('POST', path, body); await refresh(); toast(msg); };
   send($('#set'), (v) => saved('/settings', v, 'Settings saved.'));
   document.querySelectorAll('[data-keys]').forEach((f) => send(f, async (v) => { tested = null; await saved(`/keys/${f.dataset.keys}`, v, 'Keys saved.'); if (f.dataset.keys === 'ebay' && state.ebay.hasKeys) { tested = await api('POST', '/ebay/check'); render(); } if (f.dataset.keys === 'claude') { await api('POST', '/claude/check'); toast('Your Claude key works. You can scan receipts now.'); } }));
   document.querySelectorAll('[data-finish]').forEach((f) => send(f, (v) => saved(`/connect/${f.dataset.finish}`, v, 'Account connected.')));
+  if ($('#pass')) send($('#pass'), async (v) => {
+    if (v.password !== v.again) throw new Error('The two new passwords don\'t match.');
+    await api('POST', '/password', { current: v.current, password: v.password }); $('#pass').reset(); toast('Password changed. Use the new one on your other devices.');
+  });
   if ($('#policies')) send($('#policies'), async (v) => { await api('POST', '/ebay/setup', v); setup = null; await refresh(); toast('Choices saved.'); });
   if ($('#location')) send($('#location'), async (v) => { await api('POST', '/ebay/location', v); setup = await api('GET', '/ebay/setup'); await refresh(); toast('Location added.'); });
 }

@@ -99,9 +99,22 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     }
     if (!loggedIn(req)) throw new UserError(auth.secret() ? 'Log in first.' : 'Open your setup link to create a password.', 401);
 
+    if (p === '/api/password' && m === 'POST') {
+      if (!auth.canChange()) throw new UserError('This password is set in the hosting settings (APP_PASSWORD). Change it there.');
+      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      fails = fails.filter((x) => x.t > Date.now() - 15 * 60000);
+      if (fails.filter((x) => x.ip === ip).length >= 10) throw new UserError('Too many attempts. Try again in 15 minutes.', 429);
+      const pw = typeof b.password === 'string' ? b.password : '';
+      if (pw.length < MIN || pw.length > 200) throw new UserError(`Use a password with at least ${MIN} characters.`);
+      if (pw === b.current) throw new UserError('Choose a password that is different from the current one.');
+      const fail = { t: Date.now(), ip }; fails.push(fail);
+      if (!await auth.change(b.current, pw)) throw new UserError('The current password is wrong.');
+      fails = fails.filter((x) => x !== fail);
+      return welcome(res, req); // peranti ni kekal masuk, yang lain kena log masuk semula
+    }
     if (p === '/api/state' && m === 'GET') {
       return {
-        ...core.state(url.searchParams.get('period')), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()),
+        ...core.state(url.searchParams.get('period')), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys }, reader: { hasKey: reader.hasKey },
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
