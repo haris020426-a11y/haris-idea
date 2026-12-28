@@ -63,6 +63,21 @@ export const priceForRoi = (roiPct, totalCostRm, target, s) => priceForMargin(0,
 // Harga paling rendah yang masih beri untung minimum dalam RM.
 function priceForProfit(totalCostRm, target, s) { return s.minProfitRm > 0 ? priceForMargin(0, totalCostRm + s.minProfitRm, target, s) ?? 0 : 0; }
 
+// Harga daripada AI harian: ROI tak pernah di bawah had. Selagi boleh, ia tak lebih mahal daripada harga biasa di eBay.
+export function agentPrice(a, minRoi, target, s, cap = true) {
+  if (!a.recommended) return null;
+  const floor = Math.max(priceForRoi(minRoi, a.totalCostRm, target, s), priceForProfit(a.totalCostRm, target, s)); const top = a.market === null ? null : round2(a.market * 0.98);
+  const price = Math.max(floor, cap && top !== null ? Math.min(a.recommended.price, top) : a.recommended.price);
+  return { price, fits: top !== null && floor <= top, atTop: top === null ? null : profitAt(top, a.totalCostRm, target, s).roiPct, ...profitAt(price, a.totalCostRm, target, s) };
+}
+// Kos barang paling tinggi yang masih beri ROI tu pada harga eBay sekarang. null = berat tak diketahui, false = terlalu berat.
+export function costLimit(a, minRoi, s) {
+  if (a.ship?.over) return false;
+  if (!a.budget || !a.ship?.rateRm) return null;
+  const net = profitAt(a.budget.price, 0, 'ebay', s).profitRm;
+  return Math.floor((Math.min(net / (1 + minRoi / 100), net - (s.minProfitRm || 0)) - a.ship.rateRm) * 100) / 100;
+}
+
 // Bantu buat keputusan: patut teruskan atau tak, dan kenapa.
 export function decide(item, a, s) {
   const other = item.target === 'ebay' ? 'eBay' : 'Shopee';

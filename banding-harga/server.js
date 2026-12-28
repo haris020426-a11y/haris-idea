@@ -11,6 +11,7 @@ import { MIN, createAuth } from './lib/auth.js';
 import { createAffiliate } from './lib/affiliate.js';
 import { createReader } from './lib/receipts.js';
 import { createReports } from './lib/reports.js';
+import { createAgent } from './lib/agent.js';
 import { createPhotos } from './lib/photos.js';
 import { createEbay, runameProblem } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
@@ -45,6 +46,8 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const core = createCore({ db, save, photos, ebay, shopee, affiliate, isLive, reader, isImage: store.isImage, readImage: store.readImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
   const auth = createAuth({ env, dataDir, hosted });
   const reports = createReports({ db, save });
+  const agent = createAgent({ db, save, tools: core.tools, ebay, affiliate, reader });
+  setInterval(() => agent.tick(), 10 * 60000).unref(); // di PC. Di hosting, app ditidurkan bila tiada pelawat, jadi setiap permintaan pun menyemak
   if (hosted && !db.noticeToken) { db.noticeToken = crypto.randomBytes(24).toString('hex'); save(); } // eBay: 32 hingga 80 aksara
   const noticeUrl = (req) => `https://${req.headers.host}${NOTICE}`;
   let fails = [];
@@ -124,7 +127,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     }
     if (p === '/api/state' && m === 'GET') {
       return {
-        ...core.state(url.searchParams.get('period')), reports: reports.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
+        ...core.state(url.searchParams.get('period')), reports: reports.state(), agent: agent.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys }, reader: { hasKey: reader.hasKey }, photos: photos.state(),
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
@@ -205,7 +208,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       db.settings.ebay = { ...db.settings.ebay, location: await ebay.addLocation({ name: city, city, state, postcode }) }; save();
       return { ok: true };
     }
-    return reports.route(m, p, b) ?? core.route(m, p, b);
+    return reports.route(m, p, b) ?? await agent.route(m, p, b) ?? core.route(m, p, b);
   }
 
   return http.createServer(async (req, res) => {
@@ -227,6 +230,9 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
         if (req.method !== 'GET' || !code || code.length > 500) return json(400, { error: 'Missing challenge_code.' });
         return json(200, { challengeResponse: crypto.createHash('sha256').update(code).update(db.noticeToken).update(noticeUrl(req)).digest('hex') });
       }
+      // Jadual hosting mengetuk di sini setiap jam. Ia cuma memulakan kerja harian kalau dah tiba masa, dan tak memulangkan apa-apa maklumat.
+      const work = agent.tick();
+      if (url.pathname === '/agent/wake') { if (req.method !== 'GET') return json(405, { error: 'Use GET.' }); await work; return json(200, { ok: true }); }
       if (hosted && !auth.secret() && !auth.canCreate()) { // di internet, terkunci terus selagi tiada kata laluan atau link
         res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(LOCKED);
       }

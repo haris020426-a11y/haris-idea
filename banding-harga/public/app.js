@@ -5,6 +5,7 @@ import { createSold } from './sold.js';
 import { createBooks } from './books.js';
 import { createGuide } from './guide.js';
 import { createReports } from './reports.js';
+import { createAgentPage } from './agent.js';
 
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
@@ -25,6 +26,7 @@ const MENU = [
   'Sell',
   ['barang', 'Price check', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5', 'Check'],
   ['laku', 'Best sellers', 'M4 17l5-5 4 4 7-8M15 8h5v5', 'Sold'],
+  ['ai', 'Daily AI', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', 'AI'],
   ['lulus', 'Approvals', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5', 'Approve'],
   'Track',
   ['stok', 'Stock', 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10'],
@@ -59,7 +61,7 @@ async function run(fn, btn) {
 async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
 
 const BRAND = '<div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>';
-const HIDE = ['panduan', 'laporan']; // di phone, dua halaman ni dibuka dari Dashboard atau Settings
+const HIDE = ['panduan', 'laporan', 'ai']; // di phone, halaman ni dibuka dari Dashboard atau Settings
 const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
 // Link sekali guna: pemilik cipta kata laluan sendiri.
@@ -85,13 +87,13 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? (backend.phone && m === 'Team' ? '' : `<span class="group">${m}</span>`) : backend.phone && ['lulus', 'laku', 'resit', 'dokumen', 'laporan'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
+  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? (backend.phone && m === 'Team' ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'lulus', 'laku', 'resit', 'dokumen', 'laporan'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
-  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || settings)();
+  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || agent.views[tab] || settings)();
 }
 
 const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
@@ -132,7 +134,7 @@ function ebaySetup() {
 function settings() {
   const s = state.settings; const sh = state.shopee;
   head('Settings');
-  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `<section class="bar"><div><h3>Team report research</h3><p class="mute">Reports from your AI staff, and the key they use to send them.</p></div><button data-tab="laporan">Open reports</button></section>${ebaySetup()}
+  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `<section class="bar"><div><h3>Daily AI</h3><p class="mute">${state.agent.on ? 'On. ' : ''}Finds products every day, sets the price and prepares listings for you to approve.</p></div><button data-tab="ai">Open</button></section><section class="bar"><div><h3>Team report research</h3><p class="mute">Reports from your AI staff, and the key they use to send them.</p></div><button data-tab="laporan">Open reports</button></section>${ebaySetup()}
     <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>
     <section><h3>Read receipts with Claude</h3><p class="mute">Create an API key in the ${site('https://platform.claude.com/settings/keys', 'Claude Console')} and paste it here. This is a paid account of its own, billed by use. Each receipt photo you scan is sent to Anthropic, the company behind Claude, to be read. Nothing is saved until you check it.</p>${keyForm('claude', ['ANTHROPIC_API_KEY'])}</section>
     <section id="ai-photos"><h3>Edit photos with AI</h3><p class="mute">Uses Google's Nano Banana image model. Create an API key in ${site('https://aistudio.google.com/apikey', 'Google AI Studio')}, turn on billing there, and paste the key here. It costs about US$${state.photos.costUsd.toFixed(2)} a photo, paid to Google, up to ${state.photos.daily} photos a day. Photos you edit are sent to Google. Edited photos carry Google's invisible AI mark.</p>${state.photos.hasKey ? `<p>${state.photos.month} photo${state.photos.month === 1 ? '' : 's'} edited this month, about US$${(state.photos.month * state.photos.costUsd).toFixed(2)}.</p>` : ''}${keyForm('gemini', ['GEMINI_API_KEY'])}</section>
@@ -174,13 +176,14 @@ function confirmBox(title, text, yes, fn) {
 const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
 const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books });
 const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
+const agent = createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState: () => state, BOX });
 const reports = createReports({ $, head, api, run, refresh, toast, confirmBox, getState: () => state });
 const guide = createGuide({ $, head, esc, api, run, refresh, getState: () => state });
 const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, open: (id) => products.show(id), BOX });
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
+  if (agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
   if (d.period) { period = d.period; run(refresh); }
   else if (d.tab) { tab = d.tab; reports.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); run(refresh); scrollTo(0, 0); }

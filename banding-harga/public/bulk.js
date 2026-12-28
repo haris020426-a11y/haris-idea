@@ -30,7 +30,7 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
     const list = ready(); for (const id of picked) if (!list.some((i) => i.id === id)) picked.delete(id);
     const late = items().filter(waiting).sort((a, b) => a.startsAt.localeCompare(b.startsAt)); const open = items().filter((i) => i.decision === 'proceed' && !['published', 'publishing'].includes(i.status) && !list.includes(i)).length;
     const many = list.filter(can).length;
-    head('Approvals');
+    head('Approvals', '<button data-tab="ai">Daily AI</button>');
     main.innerHTML = `<p class="mute">Nothing goes on eBay or Shopee until you approve it here.</p>
       ${many ? `<div class="bar pick"><label class="check"><input type="checkbox" id="pick-all" ${many === picked.size ? 'checked' : ''}><span>Select all ${many}</span></label><button class="primary" data-bulk ${picked.size ? '' : 'disabled'}>${picked.size ? `Publish or schedule ${picked.size}` : 'Select listings to publish'}</button></div>` : ''}
       <div class="cards">${list.map((it) => `<div class="card"><span class="thumb">${pic(it)}</span><span class="card-body">${can(it) ? `<label class="check"><input type="checkbox" data-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''}><strong>${esc(it.listing.title)}</strong></label>` : `<strong>${esc(it.listing.title)}</strong>`}<span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${keep(it)}</small><small>${it.target === 'ebay' ? 'eBay' : 'Shopee'} · quantity ${it.listing.stock}</small></span><span class="actions"><button data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button></span></span></div>`).join('')}</div>

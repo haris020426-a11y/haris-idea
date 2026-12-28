@@ -94,9 +94,9 @@ export function shopWords(title) {
 }
 export const unitsIn = (title) => { const n = Number(/^\s*(\d{1,2})\s?(?:[x×]|cans?|tins?|bottles?|boxes|bags?|tubs?)\s/i.exec(title)?.[1]); return n > 1 ? n : 1; };
 // Padanan Shopee yang paling serupa namanya. Kalau tak cukup serupa, lebih baik tiada daripada salah barang.
-export function closest(title, found) {
+export function closest(title, found, least = 0.3) {
   const t = tokens(title); let best = null;
-  for (const f of found) { const s = alike(t, tokens(f.title)); if (s >= 0.3 && s > (best?.s || 0)) best = { s, f }; }
+  for (const f of found) { const s = alike(t, tokens(f.title)); if (s >= least && s > (best?.s || 0)) best = { s, f }; }
   return best?.f || null;
 }
 

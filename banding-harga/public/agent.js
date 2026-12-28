@@ -1,0 +1,72 @@
+// Daily AI: draf yang disediakan setiap hari, barang yang perlu harga Shopee, dan peraturan yang kau tetapkan.
+const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
+const hourName = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+const s = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const WHY = { rules: 'risky brand or eBay rule', have: 'like something you already have', weight: 'too heavy or unknown weight', cost: 'too expensive on Shopee', roi: 'ROI too low', match: 'no sure match on Shopee' };
+
+export function createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState, BOX }) {
+  const main = $('#main'); let data = null; let timer = 0;
+  const when = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  const drafts = () => getState().items.filter((i) => i.agent && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status));
+  const pic = (src) => `<span class="mini">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : BOX}</span>`;
+
+  function todo(it) {
+    const n = (it.missing?.length || 0) + (it.unsaid?.length || 0);
+    return n ? `<small>${s(n, 'thing')} left: ${esc([...(it.missing || []), ...(it.unsaid?.length ? ['Tick the three promises.'] : [])].slice(0, 3).join(' '))}</small>` : '<small class="good">Ready for your approval</small>';
+  }
+  const draft = (it) => {
+    const p = it.analysis.chosen; const n = it.agent; const low = p && p.roiPct < data.minRoi; const over = it.analysis.market && it.listing.price > it.analysis.market;
+    return `<li>${pic(it.listing.images[0] || it.ebayResults[0]?.image)}<span class="offer-name"><strong>${esc(it.listing.title)}</strong><small>Shopee ${money(n.costRm)}${n.pieces > 1 ? ` for ${n.pieces}` : ''}${n.auto ? ', found automatically' : ', price you added'} · about ${Number(n.sold).toLocaleString('en-MY')} sold on eBay</small>
+      ${p ? `<small>You keep ${money(p.profitRm)} · <b class="${low ? 'bad' : 'good'}">ROI ${p.roiPct}%</b> · ${p.marginPct}% margin</small>` : ''}${over ? '<small class="bad">This price is above what the item sells for on eBay now.</small>' : ''}${todo(it)}</span>
+      <span class="amount"><strong>${money(it.listing.price, 'USD')}</strong><small>about ${money(it.listing.price * getState().settings.usdMyr)}</small></span><button class="pill" data-open="${it.id}">${it.missing?.length || it.unsaid?.length ? 'Finish' : 'Review'}</button></li>`;
+  };
+  const ask = (r) => `<li>${pic(r.img)}<span class="offer-name"><strong>${esc(r.title)}</strong><small>About ${r.sold.toLocaleString('en-MY')} sold${r.monthly ? `, ${r.monthly} a month` : ''} · <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">See on eBay ↗</a></small><small>${r.limit === null ? `Weight unknown. Enter the packed weight too.` : `Works at <strong>${money(r.limit)}</strong> or less on Shopee.`}${r.units > 1 ? ` eBay sells ${r.units} together, so enter the price for ${r.units}.` : ''}</small></span>
+    <span class="amount"><strong>${money(r.totalUsd, 'USD')}</strong><small>about ${money(r.totalUsd * getState().settings.usdMyr)}</small></span>
+    <form class="vsf" data-ask="${esc(r.id)}"><a class="btn" href="https://shopee.com.my/search?keyword=${encodeURIComponent(r.find)}" target="_blank" rel="noopener noreferrer">Find on Shopee ↗</a><input name="price" ${NUM} required placeholder="Shopee RM" aria-label="Shopee price in RM for ${esc(r.title)}">${r.limit === null ? `<input name="kg" ${NUM} required placeholder="Weight kg" aria-label="Packed weight in kg for ${esc(r.title)}">` : ''}<button>Check</button><button type="button" class="link" data-ai-skip="${esc(r.id)}">Not this one</button></form></li>`;
+  function past(r) {
+    const no = Object.entries(r.skipped || {}).map(([k, n]) => `${n} ${WHY[k] || k}`).join(', ');
+    return `<div class="line"><span><strong>${when(r.at)}</strong>${r.error ? `<small class="bad">Stopped: ${esc(r.error)}</small>` : `<small>${r.full ? 'No new listings: 20 are still waiting for you.' : `Checked ${s(r.checked, 'eBay listing')}. Made ${s(r.made.length, 'listing')}.`}${r.asked ? ` ${s(r.asked, 'product')} need${r.asked === 1 ? 's' : ''} a Shopee price.` : ''}${r.repriced ? ` Updated ${s(r.repriced, 'price')}.` : ''}</small>${no ? `<small>Left out: ${esc(no)}.</small>` : ''}${r.warn ? `<small class="bad">${esc(r.warn)}</small>` : ''}`}</span></div>`;
+  }
+
+  function draw() {
+    const st = getState(); head('Daily AI', data ? `<button data-ai-run ${data.running || !data.hasEbay ? 'disabled' : ''}>${data.running ? 'Working…' : 'Run now'}</button>` : '');
+    if (!data) { main.innerHTML = '<p class="mute">Loading…</p>'; return; }
+    const d = data; const mine = drafts();
+    const next = !d.on ? '' : d.running ? 'Working now. This can take a few minutes.' : d.ranToday ? `Done for today. Next check tomorrow after ${hourName(d.hour)}.` : `Next check after ${hourName(d.hour)}.`;
+    main.innerHTML = `<section><div class="bar"><h3>${d.on ? '<span class="tag ok">✓ On</span>' : '<span class="tag">Off</span>'} Finds products and sets prices every day</h3><button class="${d.on ? '' : 'primary'}" data-ai-on="${d.on ? 'off' : 'on'}" ${d.hasEbay ? '' : 'disabled'}>${d.on ? 'Turn off' : 'Turn on'}</button></div>
+        <p>It looks for items selling well from Malaysia, keeps those under <strong>${money(d.maxCost)}</strong> on Shopee, and sets a price with at least <strong>${d.minRoi}% ROI</strong> after fees and shipping. It never publishes. You approve every listing.</p>
+        ${next ? `<p class="mute" role="status">${next}</p>` : ''}
+        ${d.hasEbay ? '' : '<p class="note">Connect eBay in <button class="link" data-tab="tetapan">Settings</button> first.</p>'}
+        ${st.settings.usDutyPct == null ? '<p class="note">US import duty isn\'t in these numbers yet, so your real ROI will be lower. <button class="link" data-tab="tetapan">Add your rate</button></p>' : ''}
+        ${d.hasShopee ? '' : '<p class="hint">Shopee only allows automatic price search with its affiliate keys. Until you <button class="link" data-tab="tetapan">add them</button>, the AI lists what to check and you type the Shopee price.</p>'}
+        ${d.hasShopee && !d.hasClaude ? '<p class="hint">Products are matched by name only. <button class="link" data-tab="tetapan">Add a Claude API key</button> to have Claude compare size, amount and version too.</p>' : ''}</section>
+      <section><div class="bar"><h3>Listings waiting for you</h3><span class="mute">${mine.length || ''}</span></div>${mine.length ? `<ul class="offers sold">${mine.map(draft).join('')}</ul><p class="mute">Buy the item and check it before you approve. eBay doesn't allow shipping straight from a Shopee seller to your buyer, and the photos must be yours. Shopee shows the lowest price for a listing, so check it's for the right size.</p>` : '<p class="mute">Nothing here yet. New listings show up after the next check.</p>'}</section>
+      ${d.ask.length ? `<section><div class="bar"><h3>Needs a Shopee price</h3><span class="mute">${d.ask.length}</span></div><p class="mute">Type the price you see. If it fits your rules, the listing is made straight away.</p><ul class="offers sold">${d.ask.map(ask).join('')}</ul></section>` : ''}
+      <section><h3>Rules</h3><form id="ai-rules" class="grid"><label>Shopee price below (RM)<input name="maxCost" ${NUM} required value="${d.maxCost}"></label><label>Lowest ROI (%)<input name="minRoi" ${NUM} required value="${d.minRoi}"></label><label>Most listings a day<input name="perDay" type="number" min="1" max="20" step="1" required value="${d.perDay}"></label><label>Check after<select name="hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === d.hour ? 'selected' : ''}>${hourName(h)}</option>`).join('')}</select></label><div class="actions wide"><button>Save rules</button></div></form><p class="mute">While this is on, the lowest ROI applies to every price the app sets. Prices you typed yourself stay as they are.</p></section>
+      ${d.runs.length ? `<section><h3>Past checks</h3>${d.runs.slice(0, 7).map(past).join('')}</section>` : ''}`;
+    $('#ai-rules').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => { data = await api('POST', '/agent', Object.fromEntries(['maxCost', 'minRoi', 'perDay', 'hour'].map((k) => [k, f[k].value]))); await refresh(); toast('Rules saved. They apply from the next check.'); }, e.submitter); };
+    clearTimeout(timer); if (d.running) timer = setTimeout(poll, 3000);
+  }
+  const here = () => Boolean(main.querySelector('#ai-rules'));
+  async function poll() {
+    if (!here()) return;
+    try { const was = data.running; const next = await api('GET', '/agent'); if (!here()) return; data = next; if (was && !next.running) { await refresh(); const r = next.runs[0]; toast(r?.error ? `Stopped: ${r.error}` : `Done. ${s(r.made.length, 'listing')} made.`); } else timer = setTimeout(poll, 3000); } catch { if (here()) timer = setTimeout(poll, 8000); }
+  }
+  main.addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-ask]'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation();
+    run(async () => {
+      const { result: r, ...next } = await api('POST', '/agent/price', { id: f.dataset.ask, price: f.price.value, kg: f.kg?.value }); data = next; await refresh();
+      toast(r.made ? 'Listing made. Add your photos to finish it.' : r.no === 'cost' ? `Skipped. It isn't below ${money(data.maxCost)}.` : r.no === 'roi' ? `Skipped. At eBay's price the ROI is only ${r.roi}%.` : 'Skipped. It\'s too heavy for SpeedPAK.');
+    }, e.submitter);
+  }, true);
+  function view() { draw(); run(async () => { data = await api('GET', '/agent'); if (getState() && main.isConnected && document.querySelector('[data-tab="ai"][aria-current]')) draw(); }); }
+  function click(b) {
+    const d = b.dataset;
+    if ('aiRun' in d) run(async () => { data = await api('POST', '/agent/run'); draw(); }, b);
+    else if (d.aiOn) run(async () => { data = await api('POST', '/agent', { on: d.aiOn === 'on' }); await refresh(); toast(data.on ? 'Daily AI is on. It only makes drafts.' : 'Daily AI is off.'); }, b);
+    else if (d.aiSkip) run(async () => { data = await api('POST', '/agent/skip', { id: d.aiSkip }); await refresh(); }, b);
+    else return false;
+    return true;
+  }
+  return { views: { ai: view }, click };
+}

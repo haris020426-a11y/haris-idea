@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../server.js';
+
+const row = (n, title, usd, sold = 50) => ({ id: String(300000000000 + n), title, url: `https://www.ebay.com/itm/${300000000000 + n}`, img: null, priceUsd: usd, shippingUsd: 0, totalUsd: usd, sold, listed: null });
+const ROWS = [row(1, 'Batik sarong cotton Malaysia 2m', 60, 90), row(2, 'Steel lunch box 1.4L three tier', 60, 80), row(3, 'Nike running shoes', 90, 70), row(4, 'Bamboo soap dish small', 6, 60), row(5, 'Wau bulan mini Kelantan', 80, 40)];
+async function start(t, opts = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); let sent = 0;
+  const ebay = { hasKeys: true, canConnect: true, connected: true, publish: async () => { sent++; }, categories: async () => [], aspects: async () => [], fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? structuredClone(ROWS) : [], checked: category === 6028 ? 5 : 0, missed: 0 }), ...opts.ebay };
+  const app = createApp({ env: { PUBLISH_LIVE: 'ya' }, dataDir, ...opts, ebay });
+  await new Promise((r) => app.listen(0, '127.0.0.1', r)); t.after(() => { app.closeAllConnections(); app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  const root = `http://127.0.0.1:${app.address().port}`;
+  const call = async (m, p, b) => { const r = await fetch(root + '/api' + p, { method: m, headers: { 'X-App': 'banding-harga' }, body: b && JSON.stringify(b) }); return { status: r.status, body: await r.json() }; };
+  const done = async () => { for (let i = 0; i < 100; i++) { const r = (await call('GET', '/agent')).body; if (!r.running) return r; await new Promise((x) => setTimeout(x, 20)); } throw new Error('lama sangat'); };
+  return { call, root, dataDir, done, sent: () => sent, items: async () => (await call('GET', '/state')).body.items };
+}
+const shop = (price, n = {}) => ({ hasKeys: true, search: async (q) => (n.q?.push(q), [{ title: q, url: 'https://shopee.com.my/x', image: null, priceRm: price }]) });
+
+test('AI harian: draf dengan ROI 50% ke atas, tak pernah publish', async (t) => {
+  const a = await start(t, { affiliate: shop(25) }); assert.equal((await a.call('GET', '/agent')).body.on, false);
+  await a.call('POST', '/agent/run'); const r = await a.done(); const log = r.runs[0];
+  assert.equal(log.error, undefined); assert.equal(log.made.length, 2); assert.equal(log.skipped.rules, 1, 'jenama dilangkau'); assert.equal(log.skipped.roi, 1);
+  const items = await a.items(); assert.equal(items.length, 2);
+  for (const it of items) {
+    assert.ok(it.analysis.chosen.roiPct >= 50); assert.ok(it.listing.price <= it.analysis.market); assert.equal(it.status, 'draft'); assert.equal(it.listing.images.length, 0); assert.ok(it.unsaid.length, 'janji hanya kau boleh tanda');
+    assert.equal((await a.call('POST', `/items/${it.id}/submit`)).status, 400);
+  }
+  assert.equal(a.sent(), 0);
+  // berat tak diketahui: tanya, jangan teka
+  assert.deepEqual(r.ask.map((x) => [x.title, x.limit]), [['Wau bulan mini Kelantan', null]]);
+  assert.equal((await a.call('POST', '/agent/price', { id: r.ask[0].id, price: 20 })).status, 400);
+  const k = (await a.call('POST', '/agent/price', { id: r.ask[0].id, price: 20, kg: 0.5 })).body; assert.ok(k.result.made); assert.equal((await a.items())[0].packedKg, 0.5);
+  await a.call('POST', '/agent/run'); assert.equal((await a.done()).runs[0].made.length, 0, 'tiada salinan kedua');
+});
+
+test('AI harian: RM30 atau lebih ditolak, dan ROI ikut peraturan kau', async (t) => {
+  const a = await start(t, { affiliate: shop(30) }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 0); assert.equal(r.runs[0].skipped.cost, 2);
+  const b = await start(t, { affiliate: shop(25) }); await b.call('POST', '/agent', { minRoi: 400 }); await b.call('POST', '/agent/run'); assert.equal((await b.done()).runs[0].made.length, 0);
+  assert.equal((await b.call('POST', '/agent', { minRoi: 0 })).status, 400); assert.equal((await b.call('POST', '/agent', { perDay: 2.5 })).status, 400); assert.equal((await b.call('POST', '/agent', { hour: '' })).status, 400);
+});
+
+test('tanpa key Shopee: barang disenaraikan, dan harga yang kau taip terus jadi draf atau ditolak', async (t) => {
+  const a = await start(t, { affiliate: { hasKeys: false } }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 0); assert.equal(r.ask.length, 3);
+  const [one, two, three] = r.ask; assert.ok(one.limit > 0 && one.limit <= 30);
+  const ok = (await a.call('POST', '/agent/price', { id: one.id, price: one.limit - 0.5 })).body; assert.ok(ok.result.made); assert.ok((await a.items())[0].analysis.chosen.roiPct >= 50);
+  assert.equal((await a.call('POST', '/agent/price', { id: two.id, price: 45 })).body.result.no, 'cost'); assert.equal((await a.call('POST', '/agent/skip', { id: three.id })).body.ask.length, 0);
+});
+
+test('Claude tolak padanan yang salah, dan bilangan barang dikira dalam kos', async (t) => {
+  const reader = { hasKey: true, match: async (rows) => rows.map((x) => ({ id: x.id, same: /Batik/.test(x.title), offer: 0, pieces: 2, title: 'Batik Sarong Cotton 2m Malaysia' })) };
+  const a = await start(t, { affiliate: shop(12), reader }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 1); assert.equal(r.runs[0].skipped.match, 1);
+  const [it] = await a.items(); assert.equal(it.costRm, 24); assert.equal(it.listing.title, 'Batik Sarong Cotton 2m Malaysia'); assert.ok(it.analysis.chosen.roiPct >= 50);
+});
+
+test('jalan sekali sehari bila dikejutkan, dan hanya bila dihidupkan', async (t) => {
+  let looks = 0; const a = await start(t, { affiliate: shop(25), ebay: { fromMalaysia: async () => { looks++; return { rows: [], checked: 1, missed: 0 }; } } });
+  const wake = async () => { const r = await fetch(a.root + '/agent/wake'); return [r.status, await r.json()]; };
+  assert.deepEqual(await wake(), [200, { ok: true }]); assert.equal(looks, 0);
+  await a.call('POST', '/agent', { on: true, hour: 0 }); await wake(); await a.done(); const n = looks; assert.ok(n > 0); await wake(); assert.equal(looks, n); assert.equal((await a.call('GET', '/agent')).body.ranToday, true);
+});
+
+test('eBay gagal: direkod, dan tak diulang bertubi-tubi', async (t) => {
+  let n = 0; const a = await start(t, { affiliate: shop(25), ebay: { fromMalaysia: async () => { n++; throw Object.assign(new Error('eBay search: had dicapai'), { status: 429 }); } } });
+  await a.call('POST', '/agent', { on: true, hour: 0 }); const r = await a.done(); assert.match(r.runs[0]?.error || (await fetch(a.root + '/agent/wake'), (await a.done()).runs[0].error), /had dicapai/); const was = n; await fetch(a.root + '/agent/wake'); assert.equal(n, was);
+});
+
+test('harga automatik ikut ROI bila kos berubah, harga yang kau taip kekal', async (t) => {
+  const a = await start(t, { affiliate: shop(20) }); await a.call('POST', '/agent/run'); await a.done(); const [x, y] = await a.items();
+  await a.call('PATCH', `/items/${y.id}`, { listing: { price: 33 } });
+  await a.call('PATCH', `/items/${x.id}`, { packedKg: 1.5 }); const now = (await a.items()).find((i) => i.id === x.id); assert.ok(now.analysis.chosen.roiPct >= 50); assert.notEqual(now.listing.price, x.listing.price);
+  const set = await a.call('POST', '/settings', { usdMyr: 2.4 }); assert.equal(set.status, 200, JSON.stringify(set.body)); await a.call('POST', '/agent/run'); const r = await a.done(); assert.ok(r.runs[0].repriced >= 1, JSON.stringify([r.runs, (await a.items()).map((i) => [i.autoPrice, i.listing.price, i.decision, i.status, i.analysis.verdict])]));
+  const last = await a.items(); assert.ok(last.find((i) => i.id === x.id).analysis.chosen.roiPct >= 50); assert.equal(last.find((i) => i.id === y.id).listing.price, 33);
+});

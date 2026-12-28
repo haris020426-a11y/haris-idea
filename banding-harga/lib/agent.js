@@ -1,0 +1,131 @@
+// AI harian: cari barang yang laku dari Malaysia, semak harga Shopee, kira untung, tetapkan harga dan sediakan draf.
+// Ia tak pernah menghantar apa-apa untuk dipublish. Kelulusan tetap di tangan pemilik.
+import { UserError, str } from './core.js';
+import { closest, daysAgo, shopWords, unitsIn } from './sold.js';
+import { checkKind } from './safety.js';
+import { nowLocal } from './ledger.js';
+
+export const DEFAULTS = { on: false, hour: 7, maxCost: 30, minRoi: 50, perDay: 5 };
+const LOOK = 25; // carian Shopee setiap hari
+const ASK = 10; // barang yang perlu harga Shopee daripada kau
+const FULL = 20; // draf AI yang belum disentuh; lebih dari ni, ia berhenti menambah
+const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minRoi: [1, 1000, 'Lowest ROI'], perDay: [1, 20, 'Listings a day'] };
+
+export function createAgent({ db, save, tools, ebay, affiliate, reader, now = nowLocal }) {
+  const a = () => { const s = (db.agent ??= {}); for (const [k, v] of Object.entries({ ...DEFAULTS, seen: {}, ask: [], runs: [] })) s[k] ??= v; return s; }; // objek yang sama setiap kali
+  const today = () => now().slice(0, 10);
+  let running = null;
+
+  const drafts = () => db.items.filter((i) => i.agent && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status));
+  const mark = (id, why) => { a().seen[id] = { day: today(), why }; };
+  const tidy = () => { const s = a(); s.seen = Object.fromEntries(Object.entries(s.seen).filter(([, v]) => daysAgo(v.day, today()) <= 60).slice(-3000)); s.ask = s.ask.filter((r) => daysAgo(r.day, today()) <= 7); s.runs = s.runs.slice(0, 14); };
+  // Barang yang ditolak dilihat semula selepas seminggu, sebab harga berubah. Yang dah dibuat atau kau buang, tidak.
+  const fresh = (id) => { const v = a().seen[id]; return !v || (!['made', 'skip'].includes(v.why) && daysAgo(v.day, today()) >= 7); };
+
+  // Satu tempat sahaja yang memutuskan: kos di bawah had, dan ROI cukup pada harga yang masih bersaing di eBay.
+  async function consider(row, offer, pieces, title, kg = null) {
+    const s = a(); const costRm = Math.round(offer.priceRm * pieces * 100) / 100;
+    if (!(costRm < s.maxCost)) return { no: 'cost' };
+    const p = tools.priceFor({ ...row, title: title || row.title }, costRm, s.minRoi, kg);
+    if (!p) return { no: 'weight' };
+    if (!p.fits) return { no: 'roi', roi: p.atTop };
+    const it = await tools.make(row, offer, { costRm: pieces > 1 ? costRm : null, title, kg, note: { at: new Date().toISOString(), minRoi: s.minRoi, costRm, pieces, auto: Boolean(offer.auto), sold: row.sold } });
+    mark(row.id, 'made'); a().ask = a().ask.filter((r) => r.id !== row.id); save();
+    return { it };
+  }
+
+  async function work(log) {
+    const s = a(); const skip = (row, why) => { log.skipped[why] = (log.skipped[why] || 0) + 1; mark(row.id, why); };
+    log.repriced = tools.repriceAll(); save();
+    const room = Math.min(s.perDay, FULL - drafts().length);
+    if (room <= 0) { log.full = true; return; }
+    const found = await tools.gather(); log.checked = found.checked;
+    const names = db.items.map((i) => ({ title: i.name })); const list = [];
+    for (const row of found.rows) {
+      if (list.length >= LOOK) break;
+      if (!fresh(row.id) || tools.owned(row)) continue;
+      const kind = checkKind(row.title);
+      if (kind.stop.length || kind.care.length) { skip(row, 'rules'); continue; }
+      if (closest(row.title, names, 0.6)) { skip(row, 'have'); continue; }
+      const limit = tools.limit(row, s.minRoi);
+      if (limit === false) { skip(row, 'weight'); continue; }
+      if (limit !== null && limit < 1) { skip(row, 'roi'); continue; }
+      names.push({ title: row.title }); list.push({ row, limit: limit === null ? null : Math.min(limit, s.maxCost) });
+    }
+    const known = (row) => { const x = db.shopeeSeen?.[row.id]; return x && daysAgo(x.at.slice(0, 10), today()) <= 7 ? x : null; };
+    const jobs = list.filter((x) => x.limit !== null && !known(x.row)); let failed = null; // berat tak diketahui: tanya kau, jangan teka
+    if (affiliate.hasKeys) {
+      const queue = [...jobs];
+      await Promise.all([0, 1, 2].map(async () => { for (let x; !failed && (x = queue.shift());) { try { x.offers = (await affiliate.search(shopWords(x.row.title))).slice(0, 8); } catch (e) { failed = e; } } }));
+      if (failed) log.warn = failed.message;
+      const ready = jobs.filter((x) => x.offers?.length); let picks = null;
+      if (ready.length && reader?.hasKey) {
+        try { picks = new Map((await reader.match(ready.map((x) => ({ id: x.row.id, title: x.row.title, offers: x.offers.map((o) => ({ title: o.title, priceRm: o.priceRm })) })))).map((p) => [p.id, p])); log.claude = true; } catch (e) { log.warn = e.message; }
+      }
+      for (const x of ready) {
+        const p = picks?.get(x.row.id); const o = picks ? (p?.same ? x.offers[p.offer] : null) : closest(x.row.title, x.offers, 0.45);
+        if (o) Object.assign(x, { offer: { ...o, auto: true }, pieces: picks ? p.pieces : unitsIn(x.row.title), title: picks ? p.title : '' });
+      }
+    }
+    for (const x of list) {
+      if (log.made.length >= room) break;
+      const mine = x.limit === null ? null : known(x.row); const offer = mine ? { priceRm: mine.priceRm, at: mine.at } : x.offer;
+      if (offer) { const r = await consider(x.row, offer, mine ? 1 : x.pieces, mine ? '' : x.title); if (r.it) log.made.push(r.it.id); else skip(x.row, r.no); } else if (x.offers) skip(x.row, 'match');
+      else if (a().ask.length < ASK && !a().ask.some((r) => r.id === x.row.id)) { const { row } = x; a().ask.push({ ...row, limit: x.limit, find: shopWords(row.title), units: unitsIn(row.title), day: today() }); log.asked++; }
+    }
+  }
+
+  function run(by) {
+    if (running) return running;
+    const log = { at: new Date().toISOString(), by, checked: 0, made: [], asked: 0, repriced: 0, skipped: {} };
+    const t = a().tries; a().tries = { day: today(), n: t?.day === today() ? t.n + 1 : 1, at: Date.now() }; save(); // ditulis dulu, supaya dua proses tak buat kerja yang sama
+    running = (async () => {
+      try { await work(log); a().lastDay = today(); } catch (e) { log.error = e.message; }
+      log.done = new Date().toISOString(); a().runs.unshift(log); tidy(); save(); running = null; return log;
+    })();
+    return running;
+  }
+  // Sekali sehari selepas jam yang dipilih. Kalau gagal atau terhenti, cuba lagi selepas sejam, paling banyak tiga kali.
+  function due() {
+    const s = db.agent; if (!s?.on || running || !ebay.hasKeys || s.lastDay === today()) return false;
+    if (Number(now().slice(11, 13)) < (s.hour ?? DEFAULTS.hour)) return false;
+    const t = s.tries; return !(t?.day === today() && (t.n >= 3 || Date.now() - t.at < 36e5));
+  }
+
+  const show = () => { const { on, hour, maxCost, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minRoi, perDay, ask, runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
+  return {
+    show,
+    state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).length }),
+    tick: () => (due() ? run('auto') : null),
+    idle: () => running,
+    async route(m, p, b) {
+      if (!p.startsWith('/api/agent')) return null;
+      if (p === '/api/agent' && m === 'GET') return show();
+      if (p === '/api/agent' && m === 'POST') {
+        const next = {};
+        for (const [k, [min, max, name]] of Object.entries(LIMITS)) if (k in b) {
+          const n = b[k] === '' || b[k] === null ? NaN : Number(b[k]); if (!Number.isFinite(n) || n < min || n > max || (k !== 'maxCost' && k !== 'minRoi' && !Number.isInteger(n))) throw new UserError(`${name} must be from ${min} to ${max}.`);
+          next[k] = n;
+        }
+        if ('on' in b) { if (b.on === true && !ebay.hasKeys) throw new UserError('Connect eBay in Settings first.'); next.on = b.on === true; }
+        Object.assign(a(), next); save(); return show();
+      }
+      if (p === '/api/agent/run' && m === 'POST') {
+        if (!ebay.hasKeys) throw new UserError('Connect eBay in Settings first.');
+        run('you'); return show(); // siap di belakang; halaman bertanya semula
+      }
+      const row = a().ask.find((r) => r.id === str(b.id, 20));
+      if (!row) throw new UserError('That product is no longer on the list.', 404);
+      if (p === '/api/agent/skip' && m === 'POST') { mark(row.id, 'skip'); a().ask = a().ask.filter((r) => r !== row); save(); return show(); }
+      if (p === '/api/agent/price' && m === 'POST') {
+        const priceRm = Number(b.price); if (!(priceRm > 0) || priceRm > 1e6) throw new UserError('Enter the price you saw on Shopee.');
+        const kg = row.limit === null ? Number(b.kg) : null; if (kg !== null && !(kg > 0 && kg <= 1000)) throw new UserError('Enter the packed weight in kg.');
+        const at = new Date().toISOString(); db.shopeeSeen = { ...db.shopeeSeen, [row.id]: { priceRm, at } };
+        const r = await consider(row, { priceRm, at }, 1, '', kg);
+        if (!r.it) { mark(row.id, r.no); a().ask = a().ask.filter((x) => x.id !== row.id); save(); }
+        return { ...show(), result: r.it ? { made: r.it.id, name: r.it.name } : { no: r.no, roi: r.roi ?? null } };
+      }
+      throw new UserError('Not found.', 404);
+    },
+  };
+}
