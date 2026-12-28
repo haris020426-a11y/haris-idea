@@ -189,7 +189,14 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       store.save();
     },
 
-    async publish(item) {
+    // Tarik balik listing yang dijadualkan, dan pastikan eBay memang dah menariknya.
+    async withdraw(item) {
+      const headers = { Authorization: `Bearer ${await getUserToken()}`, 'Content-Type': 'application/json' }; const url = `${api}/sell/inventory/v1/offer/${item.ebayOfferId}`;
+      await requestJson('Cancel eBay schedule', `${url}/withdraw`, { method: 'POST', headers });
+      if ((await requestJson('Check eBay offer', url, { headers })).status === 'PUBLISHED') throw new Error('Cancel eBay schedule: eBay still shows it as published');
+    },
+
+    async publish(item, { startAt = null } = {}) {
       const saved = store.db.settings.ebay;
       const use = { payment: saved.payment || cfg('EBAY_PAYMENT_POLICY_ID'), returns: saved.returns || cfg('EBAY_RETURN_POLICY_ID'), fulfillment: saved.fulfillment || cfg('EBAY_FULFILLMENT_POLICY_ID'), location: saved.location || cfg('EBAY_LOCATION_KEY') };
       if (Object.values(use).some((v) => !v)) throw new Error('Choose your eBay payment, return and shipping policies and your location in Settings first.');
@@ -229,6 +236,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
         sku: item.id, marketplaceId: market, format: 'FIXED_PRICE', availableQuantity: l.stock, categoryId, listingDuration: 'GTC', listingDescription: toHtml(l.description), merchantLocationKey: use.location,
         listingPolicies: { paymentPolicyId: use.payment, returnPolicyId: use.returns, fulfillmentPolicyId: use.fulfillment },
         pricingSummary: { price: { currency: 'USD', value: l.price.toFixed(2) } },
+        ...(startAt && { listingStartDate: startAt }), // eBay sendiri yang mulakan pada waktu ni, walaupun app tertutup
       };
       if (item.ebayOfferId) {
         await requestJson('Update eBay offer', `${inv}/offer/${item.ebayOfferId}`, { method: 'PUT', headers, body: JSON.stringify(offer) });
@@ -240,6 +248,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       // Tanya eBay sendiri tawaran ni untuk laman mana, sebelum ia boleh dilihat pembeli.
       const got = await requestJson('Check eBay site', `${inv}/offer/${item.ebayOfferId}`, { headers });
       if (got.marketplaceId !== market || got.pricingSummary?.price?.currency !== 'USD') throw new Error(`eBay has this offer on ${got.marketplaceId || 'an unknown site'}, not ebay.com in US$. Nothing was published.`);
+      if (startAt ? !(Math.abs(Date.parse(got.listingStartDate) - Date.parse(startAt)) < 60000) : Date.parse(got.listingStartDate) > Date.now()) throw new Error('eBay didn\'t save the start time you chose. Nothing was published.');
       const p = await requestJson('Publish to eBay', `${inv}/offer/${item.ebayOfferId}/publish`, { method: 'POST', headers });
       return { listingId: String(p.listingId), url: `https://www.${sandbox ? 'sandbox.' : ''}ebay.com/itm/${p.listingId}` };
     },

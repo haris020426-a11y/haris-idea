@@ -133,6 +133,27 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - Kau pun boleh tulis sendiri dengan **Add report**. Had: 500 laporan, 60 laporan sejam.
 - Laporan AI ialah nasihat sahaja dan boleh silap. Semak dulu sebelum beli stok atau tukar harga.
 
+## ROI dan General
+
+- **ROI** = untung dibanding duit yang kau keluarkan (barang, pos, kos lain). ROI 60% bermaksud belanja RM100, untung RM60 selepas yuran. **Margin** = untung dibanding harga jual.
+- Butang **General** ada di halaman setiap barang, dan dalam **Settings**. Pilih **Auto**, **ROI** atau **Margin**, kemudian isi peratus.
+- **Save** ubah harga cadangan sahaja. **Save and update** tukar juga harga listing yang belum live, dan setiap satu perlu diluluskan semula.
+
+## Publish banyak barang atau ikut jadual
+
+- Buka **Approvals**. Semua listing yang dah lengkap muncul di situ. Tanda yang kau nak, kemudian **Publish or schedule**.
+- Pilih mula sekarang atau pada masa tertentu, dan semua sekali atau satu demi satu (contohnya setiap 3 jam). Masa ikut waktu Malaysia.
+- Jarak paling dekat 15 minit, dan paling jauh 3 minggu (had eBay). eBay sendiri mulakan listing tu, jadi app tak perlu dibuka.
+- Biar halaman terbuka semasa menghantar. Kalau satu gagal, yang lain diteruskan. Kalau tiga gagal berturut-turut, app berhenti.
+- **Unschedule** batalkan listing yang belum bermula.
+
+## Edit gambar dengan AI
+
+- Buat kunci di Google AI Studio, hidupkan billing di sana, dan tampal dalam **Settings**, **Edit photos with AI**. Anggaran US$0.06 setiap gambar, dibayar kepada Google. Had 100 gambar sehari.
+- Gambar yang kau muat naik terus diedit dan masuk ke dalam draf: cop, pelekat dan benda lain dibuang, barang diluruskan, latar ditukar.
+- AI kedua membandingkan hasil dengan gambar asal. Kalau barang berubah, gambar asal dikekalkan. **Compare with originals** tunjuk dua-dua.
+- Kalau gambar ada nama atau logo orang lain, app berhenti dan tanya dulu. Edit hanya kalau kau yang ambil gambar tu atau pemiliknya izinkan.
+
 ## Sambung eBay
 Semua dibuat dalam **Settings → Connect eBay**. Jangan hantar key dalam chat atau GitHub.
 1. Daftar di https://developer.ebay.com dan buat keyset **Production**. eBay biarkan ia tak aktif sehingga notis padam akaun ditetapkan: tekan **Notifications** di sebelah App ID, pilih **Marketplace Account Deletion**, isi email kau, kemudian tampal **Notification endpoint** dan **Verification token** dari Settings app (ada pada versi website sahaja, sebab eBay perlukan alamat https).

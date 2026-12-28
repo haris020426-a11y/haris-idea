@@ -150,3 +150,10 @@ button.slide { position:relative; display:grid; grid-template-columns:minmax(0,3
 .r-body .scroll { overflow-x:auto; margin:.7rem 0; } .r-body table { border-collapse:collapse; font-size:.92rem; } .r-body th, .r-body td { text-align:left; padding:.45rem .8rem .45rem 0; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:normal; } .reports .actions { margin:0 0 1rem 1.1rem; }
 #team code { display:block; overflow-wrap:anywhere; user-select:all; font-size:.88rem; } #team .line small { display:block; }
 .chips button[aria-pressed="true"] { background:var(--ink); color:#0d1433; }
+
+/* General, banyak listing sekali gus, gambar AI */
+.goal { margin-top:.6rem; } .pick { margin:.6rem 0 1rem; } .card-body > .check { align-items:flex-start; cursor:pointer; } .card-body > .check strong { overflow-wrap:anywhere; line-height:1.35; min-width:0; } .card-foot small { display:block; }
+.queue { list-style:none; margin:1rem 0; padding:0; } .queue li { display:flex; gap:.8rem; align-items:flex-start; padding:.75rem 0; border-top:1px solid var(--line); } .queue li > span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; } .queue small { display:block; } .queue .when { flex:0 1 32%; text-align:right; font-size:.9rem; overflow-wrap:anywhere; }
+.pair { display:flex; gap:.5rem; } .pair input { width:5.5rem; flex:none; } #when [hidden], #pct[hidden] { display:none; }
+.photos .tag.ai { left:auto; right:6px; bottom:auto; top:6px; background:#e4dcff; color:#33206e; } .photos li:has(.x) .tag.ai { right:auto; left:6px; } .photos .busy img { opacity:.35; } .photos .wait { position:absolute; inset:0; display:grid; place-items:center; font-weight:600; } #photo-notes .hint p { margin:0 0 .6rem; } #photo-notes > * { margin-top:.8rem; }
+.versus { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; margin:1rem 0; } .versus figure { margin:0; } .versus img, .versus svg { width:100%; aspect-ratio:1; object-fit:contain; background:#fff; border-radius:var(--r); display:block; } .versus figcaption { margin:.4rem 0; font-size:.9rem; } .versus button { width:100%; }

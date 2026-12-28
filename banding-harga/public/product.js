@@ -5,6 +5,7 @@ const LEVEL = { go: '✓', thin: '!', no: '✕', wait: '?' };
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const BASIC = ['Brand', 'Type', 'Color', 'Material', 'Size'];
 import { preparePhoto } from './photo.js';
+import { createBulk, fromBox, newYork, toBox, waiting, when } from './bulk.js';
 
 const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No photo yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#5d676f"/></svg>';
 
@@ -16,7 +17,7 @@ const ago = (iso) => { const d = Math.floor((Date.now() - Date.parse(iso)) / 864
 
 export function createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go }) {
   const main = $('#main'); const dialog = $('#dialog');
-  let openId = null; let filter = 'all'; let saving = Promise.resolve(); let down = false; let photos = []; let tidy = true;
+  let openId = null; let filter = 'all'; let saving = Promise.resolve(); let down = false; let photos = []; let mode = null; const work = new Map(); // kerja gambar AI, ikut alamat gambar
   for (const [t, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(t, () => { down = v; }, true);
 
   const items = () => getState().items;
@@ -25,17 +26,20 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   const img = (src, alt = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
   const pic = (it) => (it?.listing.images[0] ? img(it.listing.images[0], it.name) : BOX);
   const ext = (url, text, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-  const stage = (it) => (it.status !== 'draft' ? STATUS[it.status] : it.decision === 'skipped' ? 'Skipped' : it.decision === 'proceed' ? 'Preparing listing' : 'To decide');
+  const stage = (it) => (waiting(it) ? 'Scheduled' : it.status !== 'draft' ? STATUS[it.status] : it.decision === 'skipped' ? 'Skipped' : it.decision === 'proceed' ? 'Preparing listing' : 'To decide');
   const locked = (it) => ['published', 'publishing'].includes(it.status);
   const price = (it) => { const a = it.analysis; return a.chosen ? { v: it.listing.price, ...a.chosen, label: 'Your price' } : a.recommended ? { v: a.recommended.price, ...a.recommended, label: 'Suggested price' } : null; };
   const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${esc(name)}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
+
+  const roi = (p) => (p?.roiPct == null ? '' : ` · ROI ${p.roiPct}%`);
+  const goalText = (s) => (s.goalKind ? `${s.goalKind === 'roi' ? 'ROI' : 'Margin'} ${s.goalPct}%` : `Auto, ${s.marginMin}–${s.marginMax}% margin`);
 
   // ---------- Senarai ----------
   const GROUP = { all: ['All', () => true], decide: ['To decide', (i) => !i.decision], listing: ['Listing', (i) => i.decision === 'proceed' && i.status !== 'published'], live: ['Live', (i) => i.status === 'published'], check: ['Check Shopee', stale], skipped: ['Skipped', (i) => i.decision === 'skipped'] };
   function card(it) {
     const p = price(it); const a = it.analysis;
     return `<button class="card" data-open="${it.id}"><span class="thumb">${pic(it)}</span><span class="card-body"><span class="tag ${it.status === 'failed' ? 'late' : it.status === 'published' ? 'ok' : ''}">${stage(it)}</span><strong>${esc(it.name)}</strong>
-      <span class="card-foot">${p ? `<b>${money(p.v, a.currency)}</b><small class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} profit · ${p.marginPct}%</small>` : '<small>Add a cost to see the profit</small>'}</span></span></button>`;
+      <span class="card-foot">${p ? `<b>${money(p.v, a.currency)}</b><small class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} profit · ${p.marginPct}% margin${roi(p)}</small>` : '<small>Add a cost to see the profit</small>'}</span></span></button>`;
   }
   // Barang dari Shopee ditunjuk dulu. Disimpan hanya bila kau tekan.
   async function incoming(text) {
@@ -81,10 +85,11 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     const a = it.analysis; const p = price(it); const many = items().length > 1;
     const market = a.market && p ? (a.market > p.v ? `<div class="was"><span class="mute">Market</span> <s>${money(a.market, a.currency)}</s></div>` : `<div class="mute">Market ${money(a.market, a.currency)}</div>${a.market < p.v ? '<div class="bad">Above market price</div>' : ''}`) : '';
     return `<div><div class="arrows"><button class="round" data-home aria-label="Back to all products">←</button>${many ? '<button class="round" data-step="-1" aria-label="Previous product">‹</button><button class="round" data-step="1" aria-label="Next product">›</button>' : ''}</div>
-      <h2>${esc(it.name)}</h2><p>${PLATFORM[it.target]} · ${stage(it)}${it.listingUrl ? ` · ${ext(it.listingUrl, 'View listing ↗')}` : ''}</p></div>
-      <figure class="stage">${pic(it)}<figcaption>${p ? `Profit ${money(p.profitRm)}, margin ${p.marginPct}%` : 'Add your cost to see the profit'}</figcaption></figure>
+      <h2>${esc(it.name)}</h2><p>${PLATFORM[it.target]} · ${stage(it)}${it.listingUrl && !waiting(it) ? ` · ${ext(it.listingUrl, 'View listing ↗')}` : ''}</p></div>
+      <figure class="stage">${pic(it)}<figcaption>${p ? `Profit ${money(p.profitRm)}, margin ${p.marginPct}%${p.roiPct == null ? '' : `, ROI ${p.roiPct}%`}` : 'Add your cost to see the profit'}</figcaption></figure>
       <div class="side">${p ? `<div class="mute">${p.label}</div><div class="price">${money(p.v, a.currency)}</div>${a.currency === 'USD' ? `<div class="mute">about ${money(p.revenueRm)}</div>` : ''}${market}` : ''}
-      ${a.options?.length ? `<p class="mute">Choose your margin:</p><div class="sizes">${a.options.map((o) => `<button data-price="${o.price}" aria-pressed="${o.price === it.listing.price}" ${locked(it) ? 'disabled' : ''}>${o.targetMargin}%</button>`).join('')}</div>` : ''}</div>`;
+      ${a.options?.length ? `<p class="mute">Choose your margin:</p><div class="sizes">${a.options.map((o) => `<button data-price="${o.price}" aria-pressed="${o.price === it.listing.price}" ${locked(it) ? 'disabled' : ''}>${o.targetMargin}%</button>`).join('')}${a.general ? `<button data-price="${a.general.price}" aria-pressed="${a.general.price === it.listing.price}" ${locked(it) ? 'disabled' : ''}>${a.general.kind === 'roi' ? 'ROI ' : ''}${a.general.pct}%</button>` : ''}</div>` : ''}
+      <button class="goal" data-goal>General: ${goalText(getState().settings)} ✎</button></div>`;
   }
   function steps(it) {
     const done = [it.analysis.ebayMedianUsd !== null && it.analysis.ready, it.decision === 'proceed', it.decision === 'proceed' && !it.missing.length, ['published', 'simulated'].includes(it.status)];
@@ -133,7 +138,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   function verdict(it) {
     const v = it.advice; const a = it.analysis; const p = price(it);
     return `<div class="verdict ${v.level}"><span class="mark" aria-hidden="true">${LEVEL[v.level]}</span><div><h3>${v.title}</h3><p>${v.text}</p></div></div>
-      ${p ? `<dl class="sum"><div><dt>${p.label}</dt><dd>${money(p.v, a.currency)}</dd></div><div><dt>In ringgit</dt><dd>${money(p.revenueRm)}</dd></div><div><dt>Platform fees (estimate)</dt><dd>−${money(p.feesRm)}</dd></div>${p.dutyRm ? `<div><dt>US import duty (estimate)</dt><dd>−${money(p.dutyRm)}</dd></div>` : ''}<div><dt>Product and other costs</dt><dd>−${money(a.totalCostRm - a.shipRm)}</dd></div><div><dt>Shipping${a.ship && !a.ship.manual && a.shipRm ? `, SpeedPAK${a.ship.confirmed ? '' : ' (estimate)'}` : ''}</dt><dd>${a.shipRm ? `−${money(a.shipRm)}` : '–'}</dd></div><div class="total"><dt>You keep</dt><dd class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} <small>${p.marginPct}%</small></dd></div></dl>${range(it)}` : ''}
+      ${p ? `<dl class="sum"><div><dt>${p.label}</dt><dd>${money(p.v, a.currency)}</dd></div><div><dt>In ringgit</dt><dd>${money(p.revenueRm)}</dd></div><div><dt>Platform fees (estimate)</dt><dd>−${money(p.feesRm)}</dd></div>${p.dutyRm ? `<div><dt>US import duty (estimate)</dt><dd>−${money(p.dutyRm)}</dd></div>` : ''}<div><dt>Product and other costs</dt><dd>−${money(a.totalCostRm - a.shipRm)}</dd></div><div><dt>Shipping${a.ship && !a.ship.manual && a.shipRm ? `, SpeedPAK${a.ship.confirmed ? '' : ' (estimate)'}` : ''}</dt><dd>${a.shipRm ? `−${money(a.shipRm)}` : '–'}</dd></div><div class="total"><dt>You keep</dt><dd class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} <small>${p.marginPct}% margin</small></dd></div>${p.roiPct == null ? '' : `<div><dt>ROI, profit for every RM100 you spend</dt><dd class="${p.roiPct > 0 ? 'good' : 'bad'}">${p.roiPct}%</dd></div>`}</dl>${range(it)}` : ''}
       ${v.warn.map((w) => `<p class="hint">${w}</p>`).join('')}
       ${it.decision === 'proceed' || locked(it) ? '' : `<div class="actions choose"><button class="primary go" data-proceed>${it.decision === 'skipped' ? 'Proceed after all' : `Proceed: build ${PLATFORM[it.target]} listing`}</button>${it.decision === 'skipped' ? '<span class="mute">You skipped this product.</span>' : '<button data-skip>Skip it</button>'}</div>`}`;
   }
@@ -162,7 +167,22 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     const v = it.listing.aspects; const defs = it.aspectDefs || BASIC.map((name) => ({ name, values: [] }));
     return defs.map((d, i) => `<label>${esc(d.name)}${d.required && d.name !== 'Brand' ? ' <em>required</em>' : ''}${d.only ? `<select name="a.${esc(d.name)}"><option value=""></option>${d.values.map((x) => `<option ${x === v[d.name] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<input name="a.${esc(d.name)}" maxlength="50" value="${esc(v[d.name])}" ${d.values.length ? `list="v${i}"` : ''} ${d.name === 'Brand' ? 'placeholder="Unbranded"' : ''}>${d.values.length ? `<datalist id="v${i}">${d.values.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}`}</label>`).join('');
   }
-  const photoGrid = (lock) => photos.map((u, i) => `<li>${img(u, `Photo ${i + 1}`)}${i === 0 ? '<span class="tag">Main</span>' : lock ? '' : `<button type="button" class="pill" data-main="${i}">Make main</button>`}${lock ? '' : `<button type="button" class="x" data-unphoto="${i}" aria-label="Remove photo ${i + 1}">×</button>`}</li>`).join('');
+  // Gambar AI: apa yang tengah berjalan, dan apa yang perlu kau putuskan.
+  const mine = (u) => /^\/api\/images\//.test(u);
+  const ai = () => getState().photos;
+  const pair = (it, u) => { const e = it?.photoEdits || {}; if (e[u]) return { from: e[u].from, to: u }; const to = Object.keys(e).findLast((k) => e[k].from === u); return to ? { from: u, to } : null; };
+  const photoGrid = (lock) => photos.map((u, i) => `<li class="${work.get(u)?.state === 'busy' ? 'busy' : ''}">${img(u, `Photo ${i + 1}`)}${current()?.photoEdits?.[u] ? '<span class="tag ai">AI</span>' : ''}${work.get(u)?.state === 'busy' ? '<span class="wait">Editing…</span>' : ''}${i === 0 ? '<span class="tag">Main</span>' : lock ? '' : `<button type="button" class="pill" data-main="${i}">Make main</button>`}${lock ? '' : `<button type="button" class="x" data-unphoto="${i}" aria-label="Remove photo ${i + 1}">×</button>`}</li>`).join('');
+  function photoNotes(it) {
+    const lock = locked(it); const s = ai(); if (lock || !s) return '';
+    const say = photos.map((u, i) => { const w = work.get(u); if (!w || w.state === 'busy') return '';
+      const text = w.state === 'held' ? `Photo ${i + 1} is marked ${w.mark ? `"${esc(w.mark)}"` : 'with someone\'s name or logo'}. Only edit it if you took it, or the owner said you can use it.` : `Photo ${i + 1}: ${esc(w.reason)}`;
+      return `<div class="hint"><p>${text}</p><div class="actions">${w.state === 'held' ? `<button type="button" data-own="${i}">I can use it, edit it</button><button type="button" data-unphoto="${i}">Remove photo</button>` : `<button type="button" data-ai="${i}">Try again</button>`}</div></div>`; }).join('');
+    const left = photos.filter((u) => mine(u) && !it.photoEdits?.[u] && !work.has(u)).length; const edited = photos.some((u) => pair(it, u));
+    return `${say}<div class="actions">${s.hasKey && left ? `<button type="button" data-ai="all">Edit ${left} photo${left > 1 ? 's' : ''} with AI</button>` : ''}${edited ? '<button type="button" data-compare>Compare with originals</button>' : ''}</div>`;
+  }
+  // AI ditawarkan dulu kalau kunci dah ada; kalau tak, pembetulan percuma dalam browser.
+  const modes = () => ({ ...(ai()?.hasKey ? Object.fromEntries(Object.entries(ai().styles).map(([k, n]) => [k, `AI: ${n.toLowerCase()}, about US$${ai().costUsd.toFixed(2)} a photo`])) : {}), basic: 'Free: brighten, and centre on white if the background is plain', none: 'Don\'t edit' });
+  const modeNow = () => (mode && mode in modes() ? mode : Object.keys(modes())[0]);
   const words = (it) => (it.words.length ? `<p class="mute">Words other sellers use. Add only what is true for yours:</p><div class="chips">${it.words.map((w) => `<button type="button" class="pill" data-word="${esc(w)}">+ ${esc(w)}</button>`).join('')}</div>` : '');
   function category(it) {
     if (it.target !== 'ebay' || !getState().ebay.hasKeys) return '';
@@ -174,7 +194,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   function editor(it) {
     const l = it.listing; const eb = it.target === 'ebay'; const lock = locked(it);
     return `${it.fromSold ? `<div id="from">${fromSold(it)}</div>` : ''}<div class="build"><div>
-      <section><h3>Photos</h3><ul class="photos" id="photos">${photoGrid(lock)}</ul>${lock ? '' : `<label class="drop" id="drop"><input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Tap to choose, or drop them here. Up to 12, at least 500 pixels wide or tall.</small></label><label class="check"><input type="checkbox" id="tidy"${tidy ? ' checked' : ''}> Edit my photos for me</label><p class="mute">Brightens them. If the background is already plain and light, it becomes pure white and your item is centred.</p>
+      <section><h3>Photos</h3><ul class="photos" id="photos">${photoGrid(lock)}</ul><div id="photo-notes">${photoNotes(it)}</div>${lock ? '' : `<label class="drop" id="drop"><input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Tap to choose, or drop them here. Up to 12, at least 500 pixels wide or tall.</small></label><label>Edit new photos<select id="mode">${Object.entries(modes()).map(([k, n]) => `<option value="${k}" ${k === modeNow() ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>${ai() ? (ai().hasKey ? '<p class="mute">AI removes stamps, stickers and clutter, straightens the item and changes the background. A second check compares it with your original, and your original is always kept.</p>' : '<p class="mute">AI can also remove stamps and clutter and make a new background. <button type="button" class="link" data-tab="tetapan">Set it up in Settings</button></p>') : ''}
         ${getState().phone ? '' : '<details><summary>Add a photo by link</summary><form id="photo-link" class="search"><input name="url" type="url" required placeholder="https://" aria-label="Photo link"><button>Add</button></form></details>'}<small>Use your own photos, or ones you have permission to use.</small>`}</section>
       ${category(it)}
       <form id="edit"><fieldset ${lock ? 'disabled' : ''}>
@@ -207,11 +227,12 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   function dock(it) {
     const p = price(it);
     if (it.decision !== 'proceed') return '';
+    if (waiting(it)) return `<span><strong>Starts ${when(it.startsAt)}</strong><small>Malaysia time · ${newYork(it.startsAt)} in New York</small></span><button data-unschedule="${it.id}">Unschedule</button>`;
     if (it.status === 'published') return `<span><strong>Live on ${PLATFORM[it.target]}</strong></span>${it.listingUrl ? ext(it.listingUrl, 'View listing ↗', 'btn primary') : ''}`;
     if (it.status === 'publishing') return '<span><strong>Publishing…</strong></span>';
     const n = it.missing.length; const say = n ? 0 : it.unsaid?.length || 0;
     if (say) return `<span><strong>${say} thing${say > 1 ? 's' : ''} to confirm</strong><small>In the eBay safety check</small></span><button class="primary" data-safe>Confirm</button>`;
-    return `<span><strong>${it.status === 'simulated' ? 'Simulation passed' : n ? esc(it.missing[0]) : byHand(it) ? 'Ready to copy' : 'Ready for your approval'}</strong><small>${n > 1 ? `${n - 1} more thing${n > 2 ? 's' : ''} to finish` : it.status === 'simulated' ? 'Nothing was published' : p ? `You keep ${money(p.profitRm)} per unit, ${p.marginPct}%` : ''}</small></span><button class="primary" data-review ${n ? 'disabled' : ''}>Review<span class="long"> and ${byHand(it) ? 'copy' : 'approve'}</span></button>`;
+    return `<span><strong>${it.status === 'simulated' ? 'Simulation passed' : n ? esc(it.missing[0]) : byHand(it) ? 'Ready to copy' : 'Ready for your approval'}</strong><small>${n > 1 ? `${n - 1} more thing${n > 2 ? 's' : ''} to finish` : it.status === 'simulated' ? 'Nothing was published' : p ? `You keep ${money(p.profitRm)} per unit, ${p.marginPct}% margin${roi(p)}` : ''}</small></span><button class="primary" data-review ${n ? 'disabled' : ''}>Review<span class="long"> and ${byHand(it) ? 'copy' : 'approve'}</span></button>`;
   }
 
   function detail(it) {
@@ -231,6 +252,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   // ---------- Simpan sendiri ----------
   // Butang tak boleh diganti masa jari masih menekan, nanti kliknya hilang.
   const idle = () => (down ? new Promise((ok) => document.addEventListener('pointerup', () => setTimeout(ok), { once: true, capture: true })) : null);
+  const paintPhotos = (it) => { if (openId !== it.id || !$('#photos')) return; $('#photos').innerHTML = photoGrid(locked(it)); $('#photo-notes').innerHTML = photoNotes(it); };
   async function paint(it) {
     await idle();
     if (openId !== it.id || !$('#hero')) return;
@@ -238,7 +260,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     if ($('#safety')) { const on = document.activeElement?.closest?.('#safety') && document.activeElement.name; $('#safety').innerHTML = safety(it); if (on) $(`#safety [name="${on}"]`)?.focus(); }
     const again = $('.again'); if (again && usedOffer(it) && !again.contains(document.activeElement) && !$('[data-recheck]').price.value) again.outerHTML = recheck(it, usedOffer(it));
     if (!$('#edit')) return;
-    $('#preview').innerHTML = preview(it); if ($('#from')) $('#from').innerHTML = fromSold(it); $('#words').innerHTML = words(it); $('#photos').innerHTML = photoGrid(locked(it));
+    $('#preview').innerHTML = preview(it); if ($('#from')) $('#from').innerHTML = fromSold(it); $('#words').innerHTML = words(it); paintPhotos(it);
     const d = $('[name="l.description"]'); if (d !== document.activeElement) d.value = it.listing.description;
     const p = $('[name="l.price"]'); if (p !== document.activeElement) p.value = it.listing.price ?? '';
     counter();
@@ -273,43 +295,85 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   }
 
   async function addPhotos(files) {
-    const id = openId; let bad = null;
+    const id = openId; let bad = null; const m = modeNow(); const fresh = [];
     for (const f of files) {
       if (photos.length >= 12) { bad = 'You can add up to 12 photos.'; break; }
-      try { const blob = await preparePhoto(f, tidy); const { url } = await api('POST', '/images', blob); if (openId !== id) return; photos.push(url); } catch (e) { bad = e.message; }
+      try { const blob = await preparePhoto(f, m === 'basic'); const { url } = await api('POST', '/images', blob); if (openId !== id) return; photos.push(url); fresh.push(url); } catch (e) { bad = e.message; }
     }
     await patch(); if (bad) toast(bad);
+    if (ai()?.styles[m]) await Promise.all(fresh.map((u) => editPhoto(id, u, m)));
+  }
+  // Tukar satu gambar dalam draf, walaupun kau dah buka halaman lain sementara menunggu.
+  async function swap(id, from, to) {
+    if (openId === id && $('#edit')) { photos = photos.map((u) => (u === from ? to : u)); await patch(); return; }
+    const it = (await api('GET', '/state')).items.find((i) => i.id === id); if (!it || locked(it) || !it.listing.images.includes(from)) return;
+    put(await api('PATCH', `/items/${id}`, { listing: { images: it.listing.images.map((u) => (u === from ? to : u)) } }));
+  }
+  async function editPhoto(id, url, style, own = false) {
+    const show = () => { const it = items().find((i) => i.id === id); if (it) paintPhotos(it); };
+    if (work.get(url)?.state === 'busy') return;
+    work.set(url, { state: 'busy' }); show();
+    try {
+      const { job } = await api('POST', `/items/${id}/photo`, { image: url, style, own }); let r; let miss = 0;
+      do { await new Promise((ok) => setTimeout(ok, 2500)); try { r = await api('GET', `/photo-jobs/${job}`); miss = 0; } catch (e) { if (e.status || ++miss > 8) throw e; } } while (!r || r.state === 'busy');
+      if (r.state !== 'done') { work.set(url, { ...r, style }); return; }
+      work.delete(url); await swap(id, url, r.url);
+    } catch (e) { work.set(url, { state: 'bad', reason: e.message, style }); } finally { show(); }
+  }
+  function compare2(it) {
+    const list = photos.map((u, i) => ({ u, i, p: pair(it, u) })).filter((x) => x.p);
+    dialog.className = 'wide-dialog';
+    dialog.innerHTML = `<h2>Compare photos</h2><p class="mute">Check the colour, pattern, words and number of pieces. If the AI photo doesn't match your item, use the original.</p>${list.map(({ u, i, p }) => `<div class="versus"><figure>${img(p.from, `Photo ${i + 1}, original`)}<figcaption>Original</figcaption><button data-swap="${i}" data-to="${esc(p.from)}" ${u === p.from ? 'disabled' : ''}>${u === p.from ? '✓ Using this' : 'Use original'}</button></figure><figure>${img(p.to, `Photo ${i + 1}, edited by AI`)}<figcaption>AI edit</figcaption><button data-swap="${i}" data-to="${esc(p.to)}" ${u === p.to ? 'disabled' : ''}>${u === p.to ? '✓ Using this' : 'Use AI edit'}</button></figure></div>`).join('')}<div class="actions"><button id="no">Close</button></div>`;
+    $('#no').onclick = () => dialog.close();
+    if (!dialog.open) dialog.showModal();
+  }
+  // General: satu sasaran harga untuk semua barang. Setiap barang masih boleh diubah sendiri.
+  function goal() {
+    const s = getState().settings; const n = items().filter((i) => i.decision === 'proceed' && !locked(i) && i.analysis.ready).length;
+    dialog.className = '';
+    dialog.innerHTML = `<h2>General price target</h2><p class="mute">Sets the suggested price for every product. You can still change the price of any single product.</p><form id="goal" class="stack">
+      <label>Set prices by<select name="goalKind"><option value="">Auto: follow eBay prices, ${s.marginMin}–${s.marginMax}% margin</option><option value="roi">ROI: profit compared with what you spend</option><option value="margin">Margin: profit compared with the selling price</option></select></label>
+      <label id="pct">Percent<input name="goalPct" type="number" step="any" min="0" inputmode="decimal" value="${s.goalPct || ''}"></label><p class="mute" id="goal-say"></p>
+      <div class="actions"><button class="primary" value="save">Save</button>${n ? `<button value="apply">Save and update ${n} listing${n > 1 ? 's' : ''}</button>` : ''}<button type="button" id="no">Cancel</button></div>${n ? '<p class="mute">Updating changes the price of listings that aren\'t live yet. Each one needs your approval again.</p>' : ''}</form>`;
+    const f = $('#goal'); f.goalKind.value = s.goalKind || '';
+    const say = () => { const v = Number(f.goalPct.value); $('#pct').hidden = !f.goalKind.value; f.goalPct.required = Boolean(f.goalKind.value); $('#goal-say').textContent = !(v > 0) || !f.goalKind.value ? '' : f.goalKind.value === 'roi' ? `Spend RM100 on the product and shipping, keep RM${v} profit after fees.` : `Sell for RM100, keep RM${v} profit after fees and costs.`; };
+    f.oninput = say; say(); $('#no').onclick = () => dialog.close();
+    f.onsubmit = (e) => { e.preventDefault(); run(async () => {
+      if ($('#edit') && openId) await patch();
+      const r = await api('POST', '/settings', { goalKind: f.goalKind.value, goalPct: f.goalPct.value, applyGoal: e.submitter?.value === 'apply' });
+      dialog.close(); await refresh(); toast(r.changed ? `Saved. ${r.changed} price${r.changed > 1 ? 's' : ''} updated.` : 'General price target saved.');
+    }, e.submitter); };
+    dialog.showModal();
   }
 
   // ---------- Kelulusan ----------
   function review(it) {
     const s = getState(); const p = price(it); const l = it.listing; const where = PLATFORM[it.target]; const copy = byHand(it);
     dialog.className = 'wide-dialog';
-    dialog.innerHTML = `<h2>${copy ? 'Copy your listing' : s.live ? `Publish to ${where}?` : 'Check your listing'}</h2><div class="review"><div>${preview(it)}</div><div><dl class="sum">${it.target === 'ebay' ? '<div><dt>Site</dt><dd>ebay.com (US)</dd></div>' : ''}<div><dt>Price</dt><dd>${money(l.price, it.analysis.currency)}</dd></div><div><dt>You keep per unit</dt><dd class="${p?.profitRm > 0 ? 'good' : 'bad'}">${p ? `${money(p.profitRm)} <small>${p.marginPct}%</small>` : '–'}</dd></div>${it.target === 'ebay' ? `<div><dt>Packed weight</dt><dd>${it.packedKg ? `${it.packedKg} kg` : 'Not entered'}</dd></div><div><dt>Shipping included</dt><dd>${money(it.analysis.shipRm || 0)}</dd></div>` : ''}<div><dt>Quantity</dt><dd>${l.stock}</dd></div><div><dt>Photos</dt><dd>${l.images.length}</dd></div><div><dt>Category</dt><dd>${esc(it.category?.id === l.categoryId ? it.category.name : l.categoryId || `${where} will suggest one`)}</dd></div>${Object.entries(l.aspects).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    dialog.innerHTML = `<h2>${copy ? 'Copy your listing' : s.live ? `Publish to ${where}?` : 'Check your listing'}</h2><div class="review"><div>${preview(it)}</div><div><dl class="sum">${it.target === 'ebay' ? '<div><dt>Site</dt><dd>ebay.com (US)</dd></div>' : ''}<div><dt>Price</dt><dd>${money(l.price, it.analysis.currency)}</dd></div><div><dt>You keep per unit</dt><dd class="${p?.profitRm > 0 ? 'good' : 'bad'}">${p ? `${money(p.profitRm)} <small>${p.marginPct}% margin${roi(p)}</small>` : '–'}</dd></div>${it.target === 'ebay' ? `<div><dt>Packed weight</dt><dd>${it.packedKg ? `${it.packedKg} kg` : 'Not entered'}</dd></div><div><dt>Shipping included</dt><dd>${money(it.analysis.shipRm || 0)}</dd></div>` : ''}<div><dt>Quantity</dt><dd>${l.stock}</dd></div><div><dt>Photos</dt><dd>${l.images.length}</dd></div><div><dt>Category</dt><dd>${esc(it.category?.id === l.categoryId ? it.category.name : l.categoryId || `${where} will suggest one`)}</dd></div>${Object.entries(l.aspects).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${p && p.marginPct < s.settings.marginMin ? `<p class="hint">Margin is below your ${s.settings.marginMin}% target.</p>` : ''}
       ${(it.safety?.care || []).map((x) => `<p class="hint">${esc(x.text)}</p>`).join('')}
+      ${l.images.some((u) => it.photoEdits?.[u]) ? '<p class="hint">Some photos were edited by AI. Make sure they still look exactly like your item.</p>' : ''}
       ${copy ? `<p class="mute">Copy each part into ${where}, then add your photos there. The app doesn't publish this one for you.</p><div class="actions"><button class="primary" data-copy="title">Copy title</button><button class="primary" data-copy="description">Copy description</button>${ext(it.target === 'ebay' ? 'https://www.ebay.com/sl/sell' : 'https://seller.shopee.com.my', `Open ${where} ↗`, 'btn')}<button id="no">Close</button></div>` : `<p class="mute">${s.live ? `Approving sends this to your ${where} store and buyers can see it right away.` : 'Simulation mode is on, so approving won\'t publish anything.'}</p>
+      ${it.target === 'ebay' && s.live ? `<label>Start later (optional, Malaysia time)<input type="datetime-local" id="later" min="${toBox(Date.now() + 9e5)}" max="${toBox(Date.now() + 21 * 864e5)}"><small id="later-say">Leave blank to publish now.</small></label>` : ''}
       <div class="actions"><button class="primary go" id="yes">${s.live ? `Approve and publish to ${where}` : 'Approve (simulation)'}</button><button id="no">Not yet</button></div>`}</div></div>`;
     $('#no').onclick = () => dialog.close();
     for (const b of dialog.querySelectorAll('[data-copy]')) b.onclick = () => navigator.clipboard.writeText(l[b.dataset.copy]).then(() => { b.textContent = `✓ ${b.dataset.copy === 'title' ? 'Title' : 'Description'} copied`; }, () => toast('Copying was blocked. Press and hold the text to copy it.'));
+    const later = $('#later'); if (later) later.oninput = () => { $('#yes').textContent = later.value ? 'Approve and schedule on eBay' : 'Approve and publish to eBay'; $('#later-say').textContent = later.value ? `${newYork(fromBox(later.value))} in New York. eBay starts it by itself.` : 'Leave blank to publish now.'; };
     if (!copy) $('#yes').onclick = (e) => run(async () => {
       try {
-        const r = await api('POST', `/items/${it.id}/approve`, { hash: it.hash });
-        toast(r.status === 'published' ? `Your listing is live on ${where}.` : r.status === 'simulated' ? 'Simulation passed. Nothing was published.' : `Not published: ${r.error}`);
+        const r = await api('POST', `/items/${it.id}/approve`, { hash: it.hash, startAt: later?.value ? fromBox(later.value) : null });
+        toast(waiting(r) ? `Scheduled for ${when(r.startsAt)}, Malaysia time.` : r.status === 'published' ? `Your listing is live on ${where}.` : r.status === 'simulated' ? 'Simulation passed. Nothing was published.' : `Not published: ${r.error}`);
       } finally { dialog.close(); openId = it.id; go('barang'); await refresh(); }
     }, e.currentTarget);
     dialog.showModal();
   }
-  function approvals() {
-    const p = items().filter((i) => i.status === 'pending');
-    head('Approvals');
-    main.innerHTML = `<p class="mute">Nothing goes on eBay or Shopee until you approve it here.</p><div class="cards">${p.map((it) => `<div class="card"><span class="thumb">${pic(it)}</span><span class="card-body"><strong>${esc(it.listing.title)}</strong><span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${PLATFORM[it.target]} · quantity ${it.listing.stock}</small></span><span class="actions"><button class="primary" data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button></span></span></div>`).join('')}</div>${p.length ? '' : '<p>Nothing is waiting. Finish a listing, then press Review.</p>'}`;
-  }
 
   // ---------- Peristiwa ----------
-  main.addEventListener('input', (e) => { if (e.target.name === 'l.title') counter(); if (e.target.id === 'tidy') tidy = e.target.checked; });
+  main.addEventListener('input', (e) => { if (e.target.name === 'l.title') counter(); });
   main.addEventListener('change', (e) => {
     if (e.target.id === 'files') { const f = [...e.target.files]; e.target.value = ''; run(() => addPhotos(f)); }
+    else if (e.target.id === 'mode') mode = e.target.value;
     else if (e.target.id === 'cat') run(() => act('POST', 'category', { id: e.target.value }));
     else if (e.target.name?.startsWith('v.')) run(() => patch({ vouch: { [e.target.name.slice(2)]: e.target.checked } }));
     else if (e.target.closest('#costs, #edit')) run(() => patch());
@@ -332,7 +396,9 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       else await patch();
     }, e.submitter);
   });
+  const bulk = createBulk({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, pic, price, byHand });
   function click(b) {
+    if (bulk.click(b)) return true;
     const d = b.dataset; const it = current();
     if ('paste' in d) run(async () => {
       let t = ''; try { t = await navigator.clipboard.readText(); } catch { $('#q').focus(); throw new Error('Paste the Shopee link into the box above, then press Check price.'); }
@@ -355,6 +421,10 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     else if (d.word) { const t = $('[name="l.title"]'); const next = `${t.value.trim()} ${d.word}`.trim(); if (next.length > t.maxLength) toast('The title is full. Remove a word first.'); else { t.value = next; run(() => patch(), b); } }
     else if (d.main) { photos.unshift(...photos.splice(Number(d.main), 1)); run(() => patch()); }
     else if (d.unphoto) { photos.splice(Number(d.unphoto), 1); run(() => patch()); }
+    else if ('goal' in d) goal();
+    else if (d.ai || d.own) { const pick = d.ai === 'all' ? photos.filter((u) => mine(u) && !it.photoEdits?.[u] && !work.has(u)) : [photos[d.ai || d.own]]; const m = modeNow(); const style = ai().styles[m] ? m : 'clean'; run(() => Promise.all(pick.map((u) => editPhoto(it.id, u, work.get(u)?.style || style, Boolean(d.own))))); }
+    else if ('compare' in d) compare2(it);
+    else if (d.swap) run(async () => { await swap(it.id, photos[d.swap], d.to); compare2(current()); }, b);
     else if ('review' in d) run(async () => { const id = openId; await patch(); if (byHand(current())) return review(current()); const r = put(await api('POST', `/items/${id}/submit`)); await paint(r); review(r); }, b);
     else if ('safe' in d) { $('#safe').scrollIntoView({ behavior: 'smooth' }); $('#safety input:not(:checked)')?.focus({ preventScroll: true }); }
     else if (d.look) review(items().find((i) => i.id === d.look));
@@ -363,6 +433,6 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     else return false;
     return true;
   }
-  return { views: { barang: () => (current() ? detail(current()) : home()), lulus: approvals }, click, incoming, close: () => { openId = null; }, show: (id) => { openId = id || null; }, opened: () => openId };
+  return { views: { barang: () => (current() ? detail(current()) : home()), lulus: bulk.view }, click, incoming, close: () => { openId = null; }, show: (id) => { openId = id || null; }, opened: () => openId };
 }
 export { BOX };

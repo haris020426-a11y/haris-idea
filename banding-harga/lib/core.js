@@ -1,5 +1,5 @@
 // Semua logik barang, listing, stok dan duit. Dikongsi oleh server PC dan versi phone.
-import { analyse, decide } from './pricing.js';
+import { analyse, decide, priceForMargin } from './pricing.js';
 import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWords, shopeeKey } from './listing.js';
 import { CATEGORIES, DOCS, EARN, makeDoc, nextNo, sameReceipt, suggestDeductions, tidyFound, yearOf } from './books.js';
 import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
@@ -11,6 +11,7 @@ import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', shipFlatRm: 'Extra per parcel', promoPct: 'Promoted Listings fee', minProfitRm: 'Minimum profit', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
+const DAYS = 21; // eBay: jadual paling jauh tiga minggu
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 export class UserError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
@@ -31,7 +32,7 @@ const link = (v, name) => {
   return u.href;
 };
 
-export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage, readImage, dropImages, reader, hash }) {
+export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, isImage, readImage, dropImages, reader, hash }) {
   const id4 = (p) => p + hex(4);
   const market = new Map(); // hasil carian eBay, dalam memori sejam sahaja; tak disimpan ke fail
   const maxTitle = (it) => (it.target === 'ebay' ? 80 : 120);
@@ -240,10 +241,26 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       }
       if ('listingNote' in b) next.listingNote = String(b.listingNote ?? '').replace(/\r\n/g, '\n').trim().slice(0, 1500);
       if (!(next.usdMyr > 0)) throw new UserError('The USD rate must be above 0.');
+      if ('goalKind' in b) {
+        if (!['', 'roi', 'margin'].includes(b.goalKind)) throw new UserError('Choose ROI or margin.');
+        const pct = b.goalKind ? num(b.goalPct, 'General percentage', { max: b.goalKind === 'roi' ? 1000 : 90 }) : 0;
+        if (b.goalKind && !(pct > 0)) throw new UserError('Enter a percentage above 0.');
+        if (b.goalKind === 'margin' && priceForMargin(pct, 10, 'ebay', next) === null) throw new UserError('That margin plus the platform fees is over 100%. Enter a lower percentage.');
+        Object.assign(next, { goalKind: b.goalKind, goalPct: pct });
+      }
       if (next.marginMin > next.marginMax) throw new UserError('Minimum margin can\'t be higher than the maximum.');
       if (next.usdMyr !== db.settings.usdMyr) next.usdMyrDate = null;
-      db.settings = next; save();
-      return { ok: true };
+      db.settings = next;
+      // Hanya kalau kau pilih: tukar harga listing yang belum live. Semuanya perlu diluluskan semula.
+      let changed = 0;
+      if (b.applyGoal === true) for (const it of db.items) {
+        if (it.decision !== 'proceed' || ['published', 'publishing'].includes(it.status)) continue;
+        const p = analyse(it, next, db.items).recommended?.price; if (!(p > 0) || p === it.listing.price) continue;
+        if (it.autoPrice != null) it.autoPrice = p;
+        it.listing.price = p; it.status = 'draft'; it.error = null; changed++;
+      }
+      save();
+      return { ok: true, changed };
     }
     // Langkah persediaan yang kau dah siapkan, ditanda sendiri dalam Seller guide.
     if (p === '/api/guide' && m === 'GET') return GUIDE;
@@ -437,7 +454,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       }
     }
 
-    const r = /^\/api\/items\/(BH[0-9A-F]{12})(?:\/(search|shopee|recheck|offers|use|category|describe|proceed|skip|submit|reject|approve)(?:\/([ES][0-9A-F]+))?)?$/.exec(p);
+    const r = /^\/api\/items\/(BH[0-9A-F]{12})(?:\/(search|shopee|recheck|offers|use|category|describe|proceed|skip|submit|reject|approve|photo|unschedule)(?:\/([ES][0-9A-F]+))?)?$/.exec(p);
     if (!r) throw new UserError('Not found.', 404);
     const it = find(r[1]);
     const action = r[2]; const rowId = r[3];
@@ -446,7 +463,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     if (!action && m === 'DELETE') {
       if (db.ledger.some((e) => e.itemId === it.id)) throw new UserError('This product has stock records, so it can\'t be deleted. Delete those records first.', 409);
       db.items.splice(db.items.indexOf(it), 1); save();
-      dropImages(it.listing.images); return { ok: true };
+      dropImages([...new Set([...it.listing.images, ...Object.entries(it.photoEdits || {}).flatMap(([k, v]) => [k, v.from])])]); return { ok: true };
     }
     // Harga Shopee sekarang. Boleh juga untuk listing yang dah live: listing dan harga jual tak disentuh.
     if (action === 'recheck' && m === 'POST') {
@@ -459,7 +476,26 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       save();
       return view(it);
     }
-    if (it.status === 'published') throw new UserError('This product is already published. Edit it on the platform.', 409);
+    // Batalkan jadual sebelum listing bermula. Listing yang dah bermula tak disentuh.
+    if (action === 'unschedule' && m === 'POST') {
+      if (it.status !== 'published' || !it.startsAt) throw new UserError('This listing isn\'t scheduled.', 409);
+      if (Date.parse(it.startsAt) <= Date.now()) throw new UserError('This listing has already started. End it in eBay Seller Hub.', 409);
+      it.status = 'publishing'; save();
+      try { await ebay.withdraw(it); } catch (e) { it.status = 'published'; save(); throw new UserError(`${e.message}. It is still scheduled. You can also cancel it in eBay Seller Hub, under Scheduled.`, 502); }
+      Object.assign(it, { status: 'draft', startsAt: null, publishedAt: null, approvedAt: null, listingId: null, listingUrl: null }); save();
+      return view(it);
+    }
+    if (it.status === 'published') throw new UserError(it.startsAt && Date.parse(it.startsAt) > Date.now() ? 'This listing is scheduled. Cancel the schedule before you change it.' : 'This product is already published. Edit it on the platform.', 409);
+
+    // Kemas gambar dengan AI. Gambar siap dipulangkan kepada halaman, yang memasukkannya ke dalam draf.
+    if (action === 'photo' && m === 'POST') {
+      if (!photos.hasKey) throw new UserError('Add your Gemini API key in Settings first.');
+      if (!isImage(b.image) || !readImage(b.image) || !it.listing.images.includes(b.image)) throw new UserError('Upload this photo first. Photos added by link can\'t be edited.');
+      const style = Object.hasOwn(photos.state().styles, b.style) ? b.style : 'clean'; const from = it.photoEdits?.[b.image]?.from || b.image; const own = b.own === true;
+      const id = photos.start(from, style, own, (url) => { const x = db.items.find((i) => i.id === it.id); if (!x) { dropImages([url]); return; } x.photoEdits = { ...x.photoEdits, [url]: { from, style, ...(own && { own: true }) } }; save(); });
+      if (!id) throw new UserError('Too many photos are being edited. Wait for them to finish.', 429);
+      return { job: id };
+    }
 
     if (!action && m === 'PATCH') {
       const copy = structuredClone(it);
@@ -528,12 +564,21 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       if (it.status !== 'pending') throw new UserError('This product hasn\'t been submitted for approval.', 409);
       if (b.hash !== hash(it)) throw new UserError('The listing changed since you opened it. Review it again.', 409);
       checkListing(it);
+      let startAt = null;
+      if (b.startAt) {
+        const t = Date.parse(String(b.startAt)); const ahead = t - Date.now();
+        if (it.target !== 'ebay') throw new UserError('Only eBay listings can be scheduled.');
+        if (!Number.isFinite(t)) throw new UserError('Choose a valid start time.');
+        if (ahead < 5 * 60000) throw new UserError('Choose a start time at least 15 minutes from now.');
+        if (ahead > DAYS * 864e5) throw new UserError('eBay only allows scheduling up to 3 weeks ahead.');
+        startAt = new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
+      }
       it.approvedAt = new Date().toISOString();
       if (!isLive()) { it.status = 'simulated'; save(); return view(it); }
       it.status = 'publishing'; save();
       try {
-        const out = await (it.target === 'ebay' ? ebay : shopee).publish(it);
-        Object.assign(it, { status: 'published', publishedAt: new Date().toISOString(), listingId: out.listingId, listingUrl: out.url, error: null });
+        const out = await (it.target === 'ebay' ? ebay.publish(it, { startAt }) : shopee.publish(it));
+        Object.assign(it, { status: 'published', startsAt: startAt, publishedAt: new Date().toISOString(), listingId: out.listingId, listingUrl: out.url, error: null });
       } catch (e) {
         Object.assign(it, { status: 'failed', error: e.message });
       }

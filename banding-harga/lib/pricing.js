@@ -15,6 +15,8 @@ export const DEFAULT_SETTINGS = {
   shipExtraPct: 0,     // pelarasan kalau kadar SpeedPAK naik
   shipFlatRm: 0,       // tambahan tetap setiap bungkusan, kalau Quote CPaSS lebih tinggi
   promoPct: 0,         // yuran Promoted Listings, kalau kau guna
+  goalKind: '',        // General: 'roi' atau 'margin'; kosong = ikut julat margin di atas
+  goalPct: 0,
   minProfitRm: 0,      // untung paling kurang setiap jualan; 0 = ikut margin sahaja
   lowStock: 3,
   listingNote: '',
@@ -45,7 +47,8 @@ export function profitAt(price, totalCostRm, target, s) {
   const feesRm = (revenueRm * c.feePct) / 100 + c.fixedRm;
   const dutyRm = (revenueRm * c.dutyPct) / 100;
   const profitRm = revenueRm - feesRm - dutyRm - totalCostRm;
-  return { revenueRm: round2(revenueRm), feesRm: round2(feesRm), dutyRm: round2(dutyRm), profitRm: round2(profitRm), marginPct: round2((profitRm / revenueRm) * 100) };
+  // Margin = untung / harga jual. ROI = untung / duit yang kau keluarkan (barang, pos, lain-lain).
+  return { revenueRm: round2(revenueRm), feesRm: round2(feesRm), dutyRm: round2(dutyRm), profitRm: round2(profitRm), marginPct: round2((profitRm / revenueRm) * 100), roiPct: totalCostRm > 0 ? round2((profitRm / totalCostRm) * 100) : null };
 }
 
 export function priceForMargin(marginPct, totalCostRm, target, s) {
@@ -54,6 +57,8 @@ export function priceForMargin(marginPct, totalCostRm, target, s) {
   if (keep <= 0) return null; // yuran + margin melebihi 100%
   return ceil2((totalCostRm + c.fixedRm) / keep / c.rate);
 }
+
+export const priceForRoi = (roiPct, totalCostRm, target, s) => priceForMargin(0, totalCostRm * (1 + roiPct / 100), target, s);
 
 // Harga paling rendah yang masih beri untung minimum dalam RM.
 function priceForProfit(totalCostRm, target, s) { return s.minProfitRm > 0 ? priceForMargin(0, totalCostRm + s.minProfitRm, target, s) ?? 0 : 0; }
@@ -121,6 +126,9 @@ export function analyse(item, s, others = []) {
   });
   const result = { ...base, ready: true, costRm: round2(cost), costFrom, totalCostRm: round2(totalCostRm), shipRm: round2(shipRm), breakEven: priceForMargin(0, totalCostRm, target, s), options };
   if (options.some((o) => o === null)) return { ...result, options: [], verdict: 'impossible' };
+  // General yang kau tetapkan sendiri mengatasi julat margin. Pasaran masih ditunjuk sebagai amaran.
+  const goal = s.goalKind && s.goalPct > 0 ? (s.goalKind === 'roi' ? priceForRoi : priceForMargin)(s.goalPct, totalCostRm, target, s) : null;
+  if (goal) result.general = { kind: s.goalKind, pct: s.goalPct, price: goal, ...profitAt(goal, totalCostRm, target, s) };
 
   const [low, middle, high] = options;
   const floor = Math.max(low.price, priceForProfit(totalCostRm, target, s));
@@ -131,6 +139,7 @@ export function analyse(item, s, others = []) {
     else { recommended = Math.min(Math.max(round2(market * 0.98), floor), Math.max(high.price, floor)); verdict = 'ok'; }
     result.atMarket = profitAt(market, totalCostRm, target, s);
   }
+  if (goal) { recommended = Math.max(goal, priceForProfit(totalCostRm, target, s)); if (market !== null) verdict = market < recommended ? 'above-market' : 'ok'; }
   result.recommended = { price: recommended, ...profitAt(recommended, totalCostRm, target, s) };
   result.verdict = verdict;
   if (item.listing?.price > 0) result.chosen = profitAt(item.listing.price, totalCostRm, target, s);
