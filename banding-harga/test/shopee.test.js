@@ -37,7 +37,7 @@ test('semak semula: listing live tak disentuh, yang belum live perlu diluluskan 
   let sent = 0; const ebay = { hasKeys: false, canConnect: false, connected: true, publish: async () => { sent++; return { listingId: '1', url: 'https://www.ebay.com/itm/1' }; } };
   const call = await start(t, { ebay });
   const it = (await call('POST', '/items', { name: 'Kotak', target: 'ebay', shopeePrice: 20, packedKg: 0.1, listing: { description: 'd', price: 12, stock: 1, images: ['https://contoh.test/a.jpg'] } })).body; const u = `/items/${it.id}`;
-  await call('POST', '/live', { on: true });
+  await call('POST', '/live', { on: true }); await call('PATCH', u, { vouch: { stock: true, photos: true, real: true } });
   let r = await call('POST', u + '/submit'); const old = r.body.hash;
   r = await call('POST', u + '/recheck', { price: 22 });
   assert.equal(r.body.status, 'draft'); assert.equal((await call('POST', u + '/approve', { hash: old })).status, 409); assert.equal(sent, 0);

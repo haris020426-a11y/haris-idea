@@ -155,7 +155,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       ${field('Product cost (RM)', 'costRm', it.costRm, `${NUM} placeholder="${it.target === 'ebay' && it.shopeePrice ? `${it.shopeePrice.toFixed(2)} from Shopee` : ''}"`)}
       ${it.target === 'ebay' ? field('Packed weight (kg)', 'packedKg', it.packedKg, `${NUM} placeholder="${weightHint(it)}"`) : ''}
       ${field('Shipping you pay (RM)', 'shippingRm', it.shippingRm, `${NUM} placeholder="${shipHint(it)}"`)}
-      ${field('Other costs (RM)', 'otherRm', it.otherRm, NUM, 'Packaging, ads, tax')}
+      ${field('Other costs (RM)', 'otherRm', it.otherRm, NUM, 'Packaging, tax')}
       <label>Sell on<select name="target"><option value="ebay" ${it.target === 'ebay' ? 'selected' : ''}>eBay</option><option value="shopee" ${it.target === 'shopee' ? 'selected' : ''}>Shopee</option></select></label></div></fieldset></form><div id="ship">${shipping(it)}</div>`;
 
   function aspectFields(it) {
@@ -187,6 +187,17 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       </fieldset></form></div>
       <aside><h3>How buyers will see it</h3><div id="preview">${preview(it)}</div>${eb ? '<p class="mute">eBay doesn\'t allow buying from Shopee after an order comes in and shipping straight to the buyer. Sell your own stock, or use a wholesale supplier.</p>' : ''}</aside></div>`;
   }
+  // Semakan keselamatan eBay: apa yang menghalang, apa yang perlu dibaca, dan apa yang hanya kau boleh sahkan.
+  const RISK = { stop: ['bad', '✕ Fix before listing'], care: ['late', '! Read before listing'], ok: ['ok', '✓ No problems found'] };
+  const rule = (k) => { const p = k && getState().policy?.[k]; return p ? ` ${ext(p.url, `${esc(p.name)} ↗`)}` : ''; };
+  function safety(it) {
+    const s = it.safety; if (!s) return ''; const v = getState().vouch || {}; const lock = locked(it) ? 'disabled' : '';
+    const line = (tone, mark) => (x) => `<li class="state ${tone}"><b aria-hidden="true">${mark}</b><span>${esc(x.text)}${rule(x.policy)}</span></li>`;
+    return `<div class="bar"><h3>${s.full ? 'What eBay may object to' : 'Is this allowed on eBay?'}</h3><span class="tag ${RISK[s.level][0]}">${RISK[s.level][1]}</span></div>
+      ${s.stop.length || s.care.length || s.tip.length ? `<ul class="risks">${s.stop.map(line('stop', '✕')).join('')}${s.care.map(line('care', '!')).join('')}${s.tip.map(line('idea', '+')).join('')}</ul>` : ''}
+      ${s.full ? `<h4>Only you can confirm these</h4>${Object.entries(v).map(([k, t]) => `<label class="check"><input type="checkbox" name="v.${k}" ${s.vouch.includes(k) ? 'checked' : ''} ${lock}><span>${esc(t)}${rule({ stock: 'drop', photos: 'photo', real: 'fake' }[k])}</span></label>`).join('')}` : ''}
+      <p class="mute">The app checks words and numbers. It can't see whether an item is genuine, and it can't promise eBay will agree. <button class="link" data-tab="panduan">Open the seller guide</button></p>`;
+  }
   function preview(it) {
     const l = it.listing;
     return `<article class="listing"><div class="listing-pic">${pic(it)}</div>${l.images.length > 1 ? `<div class="listing-more">${l.images.slice(1, 5).map((u) => img(u)).join('')}</div>` : ''}<h4>${esc(l.title) || 'Your title'}</h4><p class="listing-price">${l.price ? money(l.price, it.analysis.currency) : 'No price yet'}</p><p>New · ${l.stock || 0} available</p><div class="listing-desc">${esc(l.description) || 'Your description'}</div></article>`;
@@ -198,7 +209,8 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     if (it.decision !== 'proceed') return '';
     if (it.status === 'published') return `<span><strong>Live on ${PLATFORM[it.target]}</strong></span>${it.listingUrl ? ext(it.listingUrl, 'View listing ↗', 'btn primary') : ''}`;
     if (it.status === 'publishing') return '<span><strong>Publishing…</strong></span>';
-    const n = it.missing.length;
+    const n = it.missing.length; const say = n ? 0 : it.unsaid?.length || 0;
+    if (say) return `<span><strong>${say} thing${say > 1 ? 's' : ''} to confirm</strong><small>In the eBay safety check</small></span><button class="primary" data-safe>Confirm</button>`;
     return `<span><strong>${it.status === 'simulated' ? 'Simulation passed' : n ? esc(it.missing[0]) : byHand(it) ? 'Ready to copy' : 'Ready for your approval'}</strong><small>${n > 1 ? `${n - 1} more thing${n > 2 ? 's' : ''} to finish` : it.status === 'simulated' ? 'Nothing was published' : p ? `You keep ${money(p.profitRm)} per unit, ${p.marginPct}%` : ''}</small></span><button class="primary" data-review ${n ? 'disabled' : ''}>Review<span class="long"> and ${byHand(it) ? 'copy' : 'approve'}</span></button>`;
   }
 
@@ -210,6 +222,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       <h2>Compare prices</h2><div class="cols" id="compare">${compare(it)}</div>
       <h2>Decide</h2><div class="decide"><section>${costs(it)}</section><section id="verdict">${verdict(it)}</section></div>
       ${it.decision === 'proceed' ? `<h2 id="listing">Your ${PLATFORM[it.target]} listing</h2>${editor(it)}` : ''}
+      ${it.safety ? `<h2 id="safe">eBay safety check</h2><section id="safety">${safety(it)}</section>` : ''}
       <p><button class="danger" data-del="${it.id}">Delete product</button></p><div class="dock" id="dock" ${it.decision === 'proceed' ? '' : 'hidden'}>${dock(it)}</div>`;
     counter();
   }
@@ -222,6 +235,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     await idle();
     if (openId !== it.id || !$('#hero')) return;
     $('#hero').innerHTML = hero(it); $('#steps').innerHTML = steps(it); $('#verdict').innerHTML = verdict(it); $('#ship').innerHTML = shipping(it); $('#costs [name=shippingRm]').placeholder = shipHint(it); const wf = $('#costs [name=packedKg]'); if (wf) wf.placeholder = weightHint(it); $('#dock').innerHTML = dock(it);
+    if ($('#safety')) { const on = document.activeElement?.closest?.('#safety') && document.activeElement.name; $('#safety').innerHTML = safety(it); if (on) $(`#safety [name="${on}"]`)?.focus(); }
     const again = $('.again'); if (again && usedOffer(it) && !again.contains(document.activeElement) && !$('[data-recheck]').price.value) again.outerHTML = recheck(it, usedOffer(it));
     if (!$('#edit')) return;
     $('#preview').innerHTML = preview(it); if ($('#from')) $('#from').innerHTML = fromSold(it); $('#words').innerHTML = words(it); $('#photos').innerHTML = photoGrid(locked(it));
@@ -273,6 +287,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     dialog.className = 'wide-dialog';
     dialog.innerHTML = `<h2>${copy ? 'Copy your listing' : s.live ? `Publish to ${where}?` : 'Check your listing'}</h2><div class="review"><div>${preview(it)}</div><div><dl class="sum"><div><dt>Price</dt><dd>${money(l.price, it.analysis.currency)}</dd></div><div><dt>You keep per unit</dt><dd class="${p?.profitRm > 0 ? 'good' : 'bad'}">${p ? `${money(p.profitRm)} <small>${p.marginPct}%</small>` : '–'}</dd></div>${it.target === 'ebay' ? `<div><dt>Packed weight</dt><dd>${it.packedKg ? `${it.packedKg} kg` : 'Not entered'}</dd></div><div><dt>Shipping included</dt><dd>${money(it.analysis.shipRm || 0)}</dd></div>` : ''}<div><dt>Quantity</dt><dd>${l.stock}</dd></div><div><dt>Photos</dt><dd>${l.images.length}</dd></div><div><dt>Category</dt><dd>${esc(it.category?.id === l.categoryId ? it.category.name : l.categoryId || `${where} will suggest one`)}</dd></div>${Object.entries(l.aspects).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${p && p.marginPct < s.settings.marginMin ? `<p class="hint">Margin is below your ${s.settings.marginMin}% target.</p>` : ''}
+      ${(it.safety?.care || []).map((x) => `<p class="hint">${esc(x.text)}</p>`).join('')}
       ${copy ? `<p class="mute">Copy each part into ${where}, then add your photos there. The app doesn't publish this one for you.</p><div class="actions"><button class="primary" data-copy="title">Copy title</button><button class="primary" data-copy="description">Copy description</button>${ext(it.target === 'ebay' ? 'https://www.ebay.com/sl/sell' : 'https://seller.shopee.com.my', `Open ${where} ↗`, 'btn')}<button id="no">Close</button></div>` : `<p class="mute">${s.live ? `Approving sends this to your ${where} store and buyers can see it right away.` : 'Simulation mode is on, so approving won\'t publish anything.'}</p>
       <div class="actions"><button class="primary go" id="yes">${s.live ? `Approve and publish to ${where}` : 'Approve (simulation)'}</button><button id="no">Not yet</button></div>`}</div></div>`;
     $('#no').onclick = () => dialog.close();
@@ -296,6 +311,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   main.addEventListener('change', (e) => {
     if (e.target.id === 'files') { const f = [...e.target.files]; e.target.value = ''; run(() => addPhotos(f)); }
     else if (e.target.id === 'cat') run(() => act('POST', 'category', { id: e.target.value }));
+    else if (e.target.name?.startsWith('v.')) run(() => patch({ vouch: { [e.target.name.slice(2)]: e.target.checked } }));
     else if (e.target.closest('#costs, #edit')) run(() => patch());
   });
   for (const t of ['dragover', 'dragleave', 'drop']) main.addEventListener(t, (e) => {
@@ -340,6 +356,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     else if (d.main) { photos.unshift(...photos.splice(Number(d.main), 1)); run(() => patch()); }
     else if (d.unphoto) { photos.splice(Number(d.unphoto), 1); run(() => patch()); }
     else if ('review' in d) run(async () => { const id = openId; await patch(); if (byHand(current())) return review(current()); const r = put(await api('POST', `/items/${id}/submit`)); await paint(r); review(r); }, b);
+    else if ('safe' in d) { $('#safe').scrollIntoView({ behavior: 'smooth' }); $('#safety input:not(:checked)')?.focus({ preventScroll: true }); }
     else if (d.look) review(items().find((i) => i.id === d.look));
     else if (d.reject) run(async () => { await api('POST', `/items/${d.reject}/reject`); openId = d.reject; go('barang'); await refresh(); }, b);
     else if (d.del) confirmBox('Delete product?', `"${it.name}" and its photos will be removed from this app and can't be recovered. Listings already on the platform aren't affected.`, 'Delete', async () => { await api('DELETE', `/items/${d.del}`); openId = null; });

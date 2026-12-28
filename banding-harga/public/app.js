@@ -3,6 +3,7 @@ import { createTrack } from './track.js';
 import { BOX, createProducts } from './product.js';
 import { createSold } from './sold.js';
 import { createBooks } from './books.js';
+import { createGuide } from './guide.js';
 
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
@@ -30,6 +31,7 @@ const MENU = [
   ['resit', 'Receipts', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
   ['dokumen', 'Documents', 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],
   'Account',
+  ['panduan', 'Seller guide', 'M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM9 9h6M9 13h6'],
   ['tetapan', 'Settings', 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4'],
 ];
 
@@ -54,6 +56,7 @@ async function run(fn, btn) {
 async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
 
 const BRAND = '<div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>';
+const HIDE = ['panduan']; // di phone, panduan dibuka dari Dashboard, Settings atau semakan
 const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
 // Link sekali guna: pemilik cipta kata laluan sendiri.
@@ -79,13 +82,13 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? `<span class="group">${m}</span>` : backend.phone && ['lulus', 'laku', 'resit', 'dokumen'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
+  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? `<span class="group">${m}</span>` : backend.phone && ['lulus', 'laku', 'resit', 'dokumen'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
-  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || settings)();
+  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || settings)();
 }
 
 const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
@@ -126,20 +129,20 @@ function ebaySetup() {
 function settings() {
   const s = state.settings; const sh = state.shopee;
   head('Settings');
-  main.innerHTML = `${backend.phone ? '' : `${ebaySetup()}
+  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `${ebaySetup()}
     <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>
     <section><h3>Read receipts with Claude</h3><p class="mute">Create an API key in the ${site('https://platform.claude.com/settings/keys', 'Claude Console')} and paste it here. This is a paid account of its own, billed by use. Each receipt photo you scan is sent to Anthropic, the company behind Claude, to be read. Nothing is saved until you check it.</p>${keyForm('claude', ['ANTHROPIC_API_KEY'])}</section>
     <section><h3>Business details</h3><p class="mute">${state.business.name ? `Documents are made out by <strong>${esc(state.business.name)}</strong>.` : 'Shown at the top of your invoices, payslips and other documents.'}</p><div class="actions"><button data-business>${state.business.name ? 'Edit details' : 'Add business details'}</button></div></section>`}
     <form id="set"><section><h3>Margin and exchange rate</h3><div class="grid">
-    ${field('Minimum margin (%)', 'marginMin', s.marginMin, NUM)}${field('Maximum margin (%)', 'marginMax', s.marginMax, NUM)}
+    ${field('Minimum margin (%)', 'marginMin', s.marginMin, NUM)}${field('Maximum margin (%)', 'marginMax', s.marginMax, NUM)}${field('Minimum profit per sale (RM)', 'minProfitRm', s.minProfitRm, NUM, 'On top of the margin. For example 100. 0 = margin only')}
     ${field('Low stock alert (units)', 'lowStock', s.lowStock, NUM, 'Warn me at or below this')}${field('US$1 = RM', 'usdMyr', s.usdMyr, NUM, s.usdMyrDate ? `Rate from ${esc(s.usdMyrDate)}` : 'Entered manually')}</div>
     ${backend.phone ? '' : '<div class="actions"><button type="button" data-rate>Get latest rate</button></div>'}</section>
     <section><h3>Platform fees</h3><p class="note">The default fees are estimates. Replace them with the actual fees on your account, because they directly change the profit shown.</p><div class="grid">
-    ${field('eBay fee (%)', 'ebayFeePct', s.ebayFeePct, NUM)}${field('USD to RM conversion cost (%)', 'ebayFxPct', s.ebayFxPct, NUM)}${field('eBay fixed fee (US$)', 'ebayFixedUsd', s.ebayFixedUsd, NUM)}
+    ${field('eBay fee (%)', 'ebayFeePct', s.ebayFeePct, NUM)}${field('USD to RM conversion cost (%)', 'ebayFxPct', s.ebayFxPct, NUM)}${field('eBay fixed fee (US$)', 'ebayFixedUsd', s.ebayFixedUsd, NUM)}${field('Promoted Listings (%)', 'promoPct', s.promoPct, NUM, 'The ad rate you set on eBay, often around 5. 0 = no ads')}
     ${field('Shopee fee (%)', 'shopeeFeePct', s.shopeeFeePct, NUM)}${field('Shopee fixed fee (RM)', 'shopeeFixedRm', s.shopeeFixedRm, NUM)}</div></section>
     <section><h3>Shipping and US duty</h3><p class="mute">Shipping follows the Orange Connex rates for eBay SpeedPAK via Quantium, Malaysia to the US, checked ${esc(state.rates.checked)}. Confirm the current price on the ${site(state.rates.link, 'official calculator')}.</p><div class="grid">
-    ${field('Add to SpeedPAK rates (%)', 'shipExtraPct', s.shipExtraPct, NUM, 'For a price rise or peak season. 0 = as published')}${field('US import duty (%)', 'usDutyPct', s.usDutyPct ?? '', NUM, 'Orange Connex charges you duty based on where the item was made. Copy the rate from your SpeedPAK Seller Portal. The app adds their 4.5% processing fee.')}</div></section>
-    <section><h3>Text added to every listing</h3><label>For example handling time or how to contact you<textarea name="listingNote" maxlength="1500">${esc(s.listingNote)}</textarea></label></section>
+    ${field('Add to SpeedPAK rates (%)', 'shipExtraPct', s.shipExtraPct, NUM, 'For a price rise or peak season. 0 = as published')}${field('Extra per parcel (RM)', 'shipFlatRm', s.shipFlatRm, NUM, 'If Quote in CPaSS costs more than the app shows, enter the difference. Some sellers see about RM5')}${field('US import duty (%)', 'usDutyPct', s.usDutyPct ?? '', NUM, 'Orange Connex charges you duty based on where the item was made. Copy the rate from your SpeedPAK Seller Portal. The app adds their 4.5% processing fee.')}</div></section>
+    <section><h3>Text added to every listing</h3><label>For example where it ships from and your handling time<textarea name="listingNote" maxlength="1500">${esc(s.listingNote)}</textarea></label><p class="mute">Don't put a phone number, email, WhatsApp or website here. eBay doesn't allow it.</p><div class="actions"><button type="button" data-note>Fill in a suggested text</button></div></section>
     <div class="actions"><button class="primary">Save settings</button></div></form>
     ${backend.phone ? '' : `<section class="after"><h3>Shopee seller account</h3><p>${sh.connected ? '<span class="good">Connected.</span>' : sh.canConnect ? 'Keys found, account not connected yet.' : 'Only needed if you also publish to Shopee. Follow PANDUAN.md to add the keys.'}</p>${sh.canConnect ? finish('shopee') : ''}</section>
     ${state.canChangePassword ? '<section><h3>Change password</h3><p class="mute">Use at least 12 characters. Your other devices will need to log in again with the new password.</p><form id="pass" class="stack"><input type="text" name="username" value="Price Compare" autocomplete="username" hidden><label>Current password<input type="password" name="current" autocomplete="current-password" required></label><label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="200" required></label><label>Type the new password again<input type="password" name="again" autocomplete="new-password" required></label><div class="actions"><button>Change password</button></div></form></section>' : ''}`}`;
@@ -167,11 +170,12 @@ function confirmBox(title, text, yes, fn) {
 const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
 const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books });
 const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
+const guide = createGuide({ $, head, esc, api, run, refresh, getState: () => state });
 const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, open: (id) => products.show(id), BOX });
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
+  if (guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
   if (d.period) { period = d.period; run(refresh); }
   else if (d.tab) { tab = d.tab; if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); run(refresh); scrollTo(0, 0); }
@@ -181,6 +185,7 @@ document.addEventListener('click', (e) => {
   else if (d.forget) confirmBox('Remove these keys?', d.forget === 'ebay' ? 'eBay will be disconnected and live publishing turned off.' : d.forget === 'claude' ? 'You can still upload receipts, but you\'ll type the details yourself.' : 'Automatic Shopee search will stop.', 'Remove keys', async () => { await api('DELETE', `/keys/${d.forget}`); setup = tested = null; });
   else if (d.live === 'on') confirmBox('Turn on live publishing?', 'From now on, approving a listing puts it on your real store. Each listing still waits for your approval.', 'Turn on', () => api('POST', '/live', { on: true }));
   else if (d.live === 'off') run(async () => { await api('POST', '/live', { on: false }); await refresh(); }, b);
+  else if ('note' in d) { const n = $('[name=listingNote]'); if (n.value.trim()) toast('There is already text here. Clear it first if you want the suggestion.'); else { n.value = 'Ships from Malaysia with tracking.\nPlease check the photos, size and details before you buy. If you have a question, send me a message on eBay and I will reply within one business day.'; toast('Check the text, then press Save settings.'); } }
   else if ('test' in d) run(async () => { tested = await api('POST', '/ebay/check'); render(); }, b);
   else if (d.clip) run(async () => { try { await navigator.clipboard.writeText(d.clip); } catch { throw new Error('Couldn\'t copy. Select the text and copy it yourself.'); } toast('Copied.'); });
   else if (d.connect === 'ebay' && state.ebay.notice) run(async () => { location.assign((await api('GET', '/connect/ebay')).url); }, b);

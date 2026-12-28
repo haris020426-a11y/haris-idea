@@ -9,9 +9,9 @@ export const RATES = {
     [1.1, 68], [1.2, 70.89], [1.3, 73.78], [1.4, 76.67], [1.5, 80.67], [1.6, 83.44], [1.7, 86.33], [1.8, 89.22], [1.9, 90.56], [2, 95.33],
     [2.5, 111], [3, 126.22], [3.5, 141.44], [4, 156.78], [4.5, 172.11], [5, 189.67]],
 };
-export function rateFor(kg, extraPct = 0) {
+export function rateFor(kg, extraPct = 0, flatRm = 0) {
   const b = kg > 0 && RATES.bands.find(([max]) => kg <= max + 1e-9);
-  return b ? Math.round(b[1] * (100 + (extraPct || 0))) / 100 : null;
+  return b ? Math.round(b[1] * (100 + (extraPct || 0)) + (flatRm || 0) * 100) / 100 : null;
 }
 
 // Berat biasa tanpa bungkusan dalam gram: [paling ringan, biasa, paling berat]. Anggaran sahaja.
@@ -110,8 +110,8 @@ export function guessWeight(it, others = []) {
 export function shipFor(it, s, others) {
   if (it.target !== 'ebay') return null;
   const guess = guessWeight(it, others); const confirmed = it.packedKg > 0;
-  const kg = confirmed ? it.packedKg : guess?.kg ?? null; const x = s.shipExtraPct;
-  const rate = kg === null ? null : rateFor(kg, x);
+  const kg = confirmed ? it.packedKg : guess?.kg ?? null; const x = s.shipExtraPct; const y = s.shipFlatRm;
+  const rate = kg === null ? null : rateFor(kg, x, y);
   return { kg, confirmed, guess, rateRm: rate, over: kg !== null && rate === null,
-    range: !confirmed && guess ? [rateFor(guess.low, x), rateFor(guess.high, x)] : null, manual: it.shippingRm != null };
+    range: !confirmed && guess ? [rateFor(guess.low, x, y), rateFor(guess.high, x, y)] : null, manual: it.shippingRm != null };
 }

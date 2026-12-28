@@ -1,5 +1,5 @@
 // Simpan halaman "app tak hidup" sahaja. Fail app sentiasa terus dari server, supaya versi lama tak tersangkut.
-const CACHE = 'bh-23';
+const CACHE = 'bh-24';
 const FILES = ['/offline.html', '/offline.css', '/offline.js'];
 const SKY = '/stardust.png'; // latar halaman offline; server diutamakan
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll([...FILES, SKY])).then(() => self.skipWaiting())));

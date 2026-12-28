@@ -100,6 +100,8 @@ test('tukar ke live batalkan semakan lama', async (t) => {
   r = await call('POST', u + '/submit'); const old = r.body.hash;
   assert.equal((await call('POST', '/api/live', { on: true })).status, 200);
   assert.equal((await call('POST', u + '/approve', { hash: old })).status, 409); assert.equal(calls, 0);
+  assert.equal((await call('POST', u + '/submit')).status, 400, 'tiga janji belum disahkan');
+  await call('PATCH', u, { vouch: { stock: true, photos: true, real: true } }); assert.equal((await call('POST', u + '/submit')).body.status, 'pending');
   const now = (await call('GET', '/api/state')).body.items[0];
   assert.equal((await call('POST', u + '/approve', { hash: now.hash })).body.status, 'published'); assert.equal(calls, 1);
 });

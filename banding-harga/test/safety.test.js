@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../server.js';
+import { checkKind, checkSafety, POLICY, VOUCH } from '../lib/safety.js';
+import { GUIDE, STEPS } from '../lib/guide.js';
+import { analyse, decide, DEFAULT_SETTINGS as S, profitAt } from '../lib/pricing.js';
+import { rateFor } from '../lib/shipping.js';
+import { orderHealth } from '../lib/orders.js';
+
+const kinds = (t) => { const k = checkKind(t); return [k.stop.map((x) => x.policy), k.care.map((x) => x.policy)]; };
+const item = (l = {}, x = {}) => ({ id: 'A', name: 'Steel lunch box', target: 'ebay', decision: 'proceed', status: 'draft', facts: { features: [], box: [] }, ebayResults: [], ...x,
+  listing: { title: 'Stainless Steel Lunch Box 1.2L Leakproof Two Layer Bento Silver', description: 'Ships from Malaysia. '.repeat(12), price: 30, stock: 1, aspects: { 'Country of Origin': 'China' }, images: ['/images/a.jpg', '/images/b.jpg', '/images/c.jpg', '/images/d.jpg'], ...l } });
+const stops = (l, x, y) => checkSafety(item(l, x), y).stop.map((s) => s.policy);
+const cares = (l, x, y) => checkSafety(item(l, x), y).care.map((s) => s.policy);
+
+test('jenis barang: yang eBay larang dihalang', () => {
+  for (const [t, p] of [['Relx vape pod', 'smoke'], ['Johnnie Walker Whisky 1L', 'drink'], ['Balisong stainless steel', 'knife'], ['Brass knuckles gold', 'weapon'], ['Chilli seeds 50pcs', 'plant'], ['Live plant philodendron', 'plant'], ['Antique ivory statue', 'animal'], ['Prescription medicine 10mg', 'drugs'], ['Skin bleaching cream', 'makeup'], ['WiFi jammer portable', 'device'], ['Clock hidden camera 4K', 'device'], ['Rolex replica watch', 'fake'], ['Mirror quality handbag', 'fake']]) assert.ok(kinds(t)[0].includes(p), t);
+});
+test('jenis barang: perkara biasa tak dihalang', () => {
+  for (const t of ['Seed bead bracelet kit', 'Vintage cigarette case silver', 'Wine glass set of 4', 'Ivory colour hijab chiffon', 'Tiger print scarf', 'Seedling tray 72 cells', 'Butterfly brooch', 'Fake eyelashes 10 pairs', 'Apple slicer steel', 'Supreme quality batik sarong', 'Pocket mirror', 'Nunchaku toy foam', 'Camera strap leather', 'Clock wall vintage', 'Batik shirt men', 'Pewter mug Malaysia', 'Kris Allen CD', 'Proton Saga door handle']) assert.deepEqual(kinds(t)[0], [], t);
+  for (const t of ['Batik shirt men', 'Pewter mug Malaysia', 'Wine glass set of 4', 'Tea set porcelain', 'Coffee mug', 'Battery cover for remote', 'Artificial orchid decor', 'Makeup bag', 'Fridge magnet KLCC', 'Knife sharpener', 'Honey colour scarf']) assert.deepEqual(kinds(t), [[], []], t);
+  assert.deepEqual(kinds('Phone case for iPhone 15'), [[], []]); assert.ok(kinds('Nike running shoes')[1].includes('brand'));
+  assert.ok(kinds('Bluetooth earphones TWS')[1].includes('device')); assert.ok(kinds('Kopi 200g')[1].includes('food')); assert.deepEqual(kinds('100% genuine Casio, not a replica')[0], []);
+});
+test('listing bersih lulus; hubungan luar dan pautan dihalang', () => {
+  const ok = checkSafety(item()); assert.deepEqual([ok.level, ok.stop, ok.care, ok.tip], ['ok', [], [], []]);
+  const d = (description) => stops({ description });
+  for (const t of ['Email me at a.b@contoh.my', 'Call 012-345 6789', 'Hubungi +60 12 345 6789', 'WhatsApp me', 'Contact us on Telegram', 'Follow me on Instagram', 'Pay by bank transfer', 'WhatsApp: 6012']) assert.ok(d(t).includes('contact'), t);
+  for (const t of ['See www.kedai.com', 'https://shopee.com.my/x', 'kedai-aku.com.my']) assert.ok(d(t).includes('link'), t);
+  for (const t of ['Send me a message on eBay.', 'See https://www.ebay.com/itm/1', 'Watch shows WhatsApp messages', 'Barcode 9556001234567', 'Weight 1.2kg.Steel body', 'Model 0123456789012', 'Ready by 5 PM US time']) assert.deepEqual(d(t), [], t);
+  assert.ok(stops({ aspects: { Notes: 'a@b.com' } }).includes('contact'), 'item specifics pun disemak');
+  assert.deepEqual(checkSafety({ ...item(), target: 'shopee' }), null);
+});
+test('gambar orang lain, jenama kosong, listing berganda', () => {
+  for (const u of ['https://down-my.img.susercontent.com/file/x', 'https://i.ebayimg.com/images/g/x/s-l1600.jpg', 'https://m.media-amazon.com/x.jpg', 'https://ae01.alicdn.com/x.jpg']) assert.ok(stops({ images: [u] }).includes('photo'), u);
+  assert.ok(!stops({ images: ['https://gambar.contoh.my/x.jpg'] }).includes('photo'));
+  const title = 'Baseus Encok Earphones Wired In Ear Black'; assert.ok(stops({ title }).includes('words')); assert.ok(!stops({ title, aspects: { Brand: 'Baseus' } }).includes('words')); assert.ok(!stops({ title: 'Ear Tips for Baseus Encok' }).includes('words'));
+  assert.ok(!stops({ title: 'Apple Slicer Stainless Steel' }).length, 'perkataan biasa tak menghalang');
+  assert.ok(cares({ title: 'iPhone 15 Case Clear' }).includes('words'));
+  const other = { ...item(), id: 'B', status: 'published' }; assert.ok(stops({}, {}, { items: [other] }).includes('twice')); assert.ok(!stops({}, {}, { items: [{ ...other, status: 'draft' }] }).includes('twice'));
+  assert.ok(cares({ title: 'Stainless Steel Lunch Box 1.2L Leakproof Two Layer Bento Blue' }, {}, { items: [other] }).includes('twice'));
+});
+test('stok, kuantiti, harga dan tajuk disalin', () => {
+  assert.ok(cares({ stock: 4 }, {}, { stock: { moves: 1, onHand: 2 } }).includes('standards')); assert.ok(cares({ stock: 9 }).includes('limits')); assert.ok(!cares({ stock: 5 }).length);
+  assert.ok(cares({ price: 10 }, {}, { market: 40 }).includes('fake')); assert.ok(!cares({ price: 30 }, {}, { market: 40 }).length);
+  assert.ok(cares({}, { ebayResults: [{ title: item().listing.title.toUpperCase() }] }).includes('photo'));
+  assert.ok(cares({ description: 'It relieves back pain. Malaysia' }).includes('drugs')); assert.ok(stops({ title: 'Herbal balm', description: 'Cures diabetes' }).includes('drugs'));
+  assert.ok(cares({ description: 'Ships from USA' }).includes('place')); assert.ok(cares({ title: 'Pre-order lunch box' }).includes('presale'));
+  for (const x of [...GUIDE.never, ...GUIDE.pace]) if (x.policy) assert.ok(POLICY[x.policy], x.policy);
+});
+test('FCC ID yang ditulis menutup amaran wayarles, ayat biasa tidak', () => {
+  const title = 'Wireless Bluetooth Earphones In Ear Black With Charging Case'; assert.ok(cares({ title }).includes('device')); assert.ok(cares({ title, description: 'FCC ID printed on the box' }).includes('device')); assert.ok(!cares({ title, description: 'FCC ID: 2A482-CZ11' }).includes('device'));
+});
+test('sebelum teruskan: jenis barang sahaja, tiada janji diminta', () => {
+  const r = checkSafety({ ...item({ description: 'a@b.com' }), decision: null, name: 'Vape juice' }); assert.equal(r.full, false); assert.deepEqual(r.stop.map((x) => x.policy), ['smoke']);
+});
+
+test('untung: promosi, tambahan bungkusan dan sasaran RM', () => {
+  assert.equal(rateFor(0.3), 39.89); assert.equal(rateFor(0.3, 0, 5), 44.89); assert.equal(rateFor(0.3, 10, 5), 48.88);
+  assert.ok(Math.abs(profitAt(50, 60, 'ebay', S).profitRm - profitAt(50, 60, 'ebay', { ...S, promoPct: 5 }).profitRm - 10) < 0.02);
+  const it = { target: 'ebay', name: 'x', costRm: 20, shippingRm: 40, listing: {}, ebayResults: [{ totalUsd: 40 }] };
+  const a = analyse(it, S); const same = analyse(it, { ...S, promoPct: 0, minProfitRm: 0, shipFlatRm: 0 }); assert.deepEqual(a.recommended, same.recommended);
+  const b = analyse(it, { ...S, minProfitRm: 100 }); assert.ok(b.recommended.profitRm >= 100 && b.recommended.profitRm < 100.1); assert.equal(decide(it, b, { ...S, minProfitRm: 100 }).title, 'Profit is small');
+  const none = { ...it, costRm: null }; const m = analyse(none, { ...S, minProfitRm: 100 }).budget; assert.ok(m.most < analyse(none, S).budget.most);
+});
+
+test('order: tarikh akhir hantar dan pembatalan oleh penjual', () => {
+  const now = Date.parse('2026-12-29T00:00:00Z'); const o = (id, x) => ({ orderId: id, orderPaymentStatus: 'PAID', orderFulfillmentStatus: 'NOT_STARTED', buyer: { username: 'rahsia' }, lineItems: [{ title: id, lineItemFulfillmentInstructions: { shipByDate: x } }] });
+  const h = orderHealth([o('lama', '2026-12-27T00:00:00Z'), o('esok', '2026-12-30T00:00:00Z'), o('jauh', '2027-01-09T00:00:00Z'), { ...o('siap', '2026-12-01T00:00:00Z'), orderFulfillmentStatus: 'FULFILLED' }, { ...o('batal'), orderPaymentStatus: 'FULLY_REFUNDED', cancelStatus: { cancelState: 'CANCELED', cancelRequests: [{ cancelInitiator: 'SELLER' }] } }, { ...o('pembeli'), cancelStatus: { cancelState: 'CANCELED', cancelRequests: [{ cancelInitiator: 'BUYER' }] } }, { ...o('belum'), orderPaymentStatus: 'PENDING' }], now);
+  assert.deepEqual(h.ship.map((x) => [x.orderId, x.late, x.soon]), [['lama', true, false], ['esok', false, true], ['jauh', false, false]]); assert.equal(h.orders, 6); assert.equal(h.cancelled, 1); assert.equal(h.pct, 16.7); assert.ok(!JSON.stringify(h).includes('rahsia'));
+});
+
+test('app: langgar polisi tak boleh dihantar, janji gambar luput bila gambar bertukar, panduan disimpan', async (t) => {
+  let sent = 0; const ebay = { hasKeys: false, canConnect: false, connected: true, publish: async () => { sent++; return { listingId: '1', url: 'https://www.ebay.com/itm/1' }; } };
+  const app = createApp({ env: { PUBLISH_LIVE: 'ya' }, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')), ebay }); await new Promise((r) => app.listen(0, '127.0.0.1', r)); t.after(() => { app.closeAllConnections(); app.close(); });
+  const call = async (m, p, b) => { const r = await fetch(`http://127.0.0.1:${app.address().port}/api${p}`, { method: m, headers: { 'X-App': 'banding-harga' }, body: b && JSON.stringify(b) }); return { status: r.status, body: await r.json() }; };
+  const l = { description: 'WhatsApp me 012-3456789', price: 60, stock: 1, images: ['https://contoh.test/a.jpg'] };
+  const it = (await call('POST', '/items', { name: 'Kotak bekal', target: 'ebay', costRm: 10, packedKg: 0.3, listing: l })).body; const u = `/items/${it.id}`;
+  let r = await call('PATCH', u, { vouch: { stock: true, photos: true, real: true, palsu: true } }); assert.deepEqual(r.body.vouch, { stock: true, photos: true, real: true });
+  r = await call('POST', u + '/submit'); assert.equal(r.status, 400); assert.match(r.body.error, /phone number/);
+  r = await call('PATCH', u, { listing: { description: 'Kotak bekal keluli' } }); assert.deepEqual(r.body.unsaid, []);
+  r = await call('PATCH', u, { listing: { images: ['https://contoh.test/b.jpg'] } }); assert.deepEqual(r.body.unsaid, ['photos']); r = await call('POST', u + '/submit'); assert.match(r.body.error, /promises/);
+  await call('PATCH', u, { vouch: { photos: true } }); r = await call('POST', u + '/submit'); assert.equal(r.body.status, 'pending'); r = await call('POST', u + '/approve', { hash: r.body.hash }); assert.equal(r.body.status, 'published'); assert.equal(sent, 1);
+  assert.equal((await call('POST', '/guide', { step: 'x', done: true })).status, 404); await call('POST', '/guide', { step: STEPS[0], done: true });
+  await call('POST', '/settings', { promoPct: 5, shipFlatRm: 5, minProfitRm: 150 }); const s = (await call('GET', '/state')).body; assert.deepEqual(s.settings.guide, [STEPS[0]]); assert.equal(s.settings.minProfitRm, 150); assert.deepEqual(Object.keys(s.vouch), Object.keys(VOUCH));
+  assert.equal((await call('GET', '/guide')).body.setup.length, STEPS.length); await call('POST', '/guide', { step: STEPS[0], done: false }); assert.deepEqual((await call('GET', '/state')).body.settings.guide, []);
+});

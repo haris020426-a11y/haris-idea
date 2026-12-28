@@ -4,11 +4,13 @@ import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWo
 import { CATEGORIES, DOCS, EARN, makeDoc, nextNo, sameReceipt, suggestDeductions, tidyFound, yearOf } from './books.js';
 import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
 import { demoSearch } from './demo.js';
-import { orderRows } from './orders.js';
+import { orderHealth, orderRows } from './orders.js';
+import { checkKind, checkSafety, POLICY, VOUCH } from './safety.js';
+import { GUIDE, STEPS } from './guide.js';
 import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
 
-const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
+const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', shipFlatRm: 'Extra per parcel', promoPct: 'Promoted Listings fee', minProfitRm: 'Minimum profit', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 export class UserError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
@@ -34,8 +36,8 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   const market = new Map(); // hasil carian eBay, dalam memori sejam sahaja; tak disimpan ke fail
   const maxTitle = (it) => (it.target === 'ebay' ? 80 : 120);
   const view = (it) => {
-    const analysis = analyse(it, db.settings, db.items);
-    return { ...it, analysis, advice: decide(it, analysis, db.settings), hash: hash(it), stock: stockOf(db.ledger, it.id), missing: missing(it),
+    const analysis = analyse(it, db.settings, db.items); const stock = stockOf(db.ledger, it.id); const safety = checkSafety(it, { items: db.items, stock, market: it.ebaySource === 'demo' ? null : analysis.market });
+    return { ...it, analysis, advice: decide(it, analysis, db.settings), hash: hash(it), stock, safety, missing: missing(it, safety), unsaid: unsaid(it),
       words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
   };
   // Satu baris Best sellers: tarikh terjual dari halaman yang kau tampal, harga Shopee, dan untung pada harga eBay tu.
@@ -43,8 +45,9 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   const dress = ({ auto, ...r }) => {
     const shop = shopeeOf({ ...r, auto }); const blank = { target: 'ebay', name: r.title, facts: { features: [], box: [] }, listing: { title: '', price: null, aspects: {} }, ebayResults: [{ totalUsd: r.totalUsd }], shopeePrice: shop?.priceRm ?? null, costRm: null, packedKg: null, shippingRm: null, otherRm: null };
     const a = analyse(blank, db.settings, db.items); const m = a.atMarket;
-    const calc = m ? { profitRm: m.profitRm, marginPct: m.marginPct, level: m.profitRm <= 0 ? 'no' : m.marginPct < db.settings.marginMin ? 'thin' : 'go' } : { most: a.budget?.most ?? null, best: a.budget?.best ?? null };
-    return { ...r, last: db.soldDates?.[r.id] || null, find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null, over: a.ship?.over ? a.ship.kg : null } };
+    const calc = m ? { profitRm: m.profitRm, marginPct: m.marginPct, level: m.profitRm <= 0 ? 'no' : m.marginPct < db.settings.marginMin || m.profitRm < db.settings.minProfitRm ? 'thin' : 'go' } : { most: a.budget?.most ?? null, best: a.budget?.best ?? null };
+    const kind = checkKind(r.title); const risk = kind.stop[0] ? { level: 'stop', text: kind.stop[0].text } : kind.care[0] ? { level: 'care', text: kind.care[0].text } : null;
+    return { ...r, risk, last: db.soldDates?.[r.id] || null, find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null, over: a.ship?.over ? a.ship.kg : null } };
   };
   const dressed = (s) => ({ ...s, rows: s.rows.map(dress), auto: affiliate.hasKeys });
   const inMarket = (id) => { for (const s of [...market.values()].reverse()) { const r = s.rows.find((x) => x.id === id); if (r) return r; } throw new UserError('That result has expired. Search again.', 409); };
@@ -85,6 +88,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
   function applyInput(it, b) {
     if ('name' in b) it.name = str(b.name, 200);
     if (!it.name) throw new UserError('Enter a product name first.');
+    if (b.vouch && typeof b.vouch === 'object') it.vouch = Object.fromEntries(Object.keys(VOUCH).map((k) => [k, k in b.vouch ? b.vouch[k] === true : it.vouch?.[k] === true]));
     if ('target' in b) {
       if (!['ebay', 'shopee'].includes(b.target)) throw new UserError('Invalid platform.');
       if (it.target && it.target !== b.target) { it.listing.price = null; it.listing.categoryId = ''; it.category = null; it.categoryOptions = null; it.aspectDefs = null; } // mata wang & kategori berbeza
@@ -103,13 +107,17 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
       if ('weightKg' in l) t.weightKg = num(l.weightKg, 'Weight', { max: 1000 });
       if (l.aspects && typeof l.aspects === 'object') t.aspects = Object.fromEntries(Object.entries(l.aspects).slice(0, 40).map(([k, v]) => [str(k, 40), str(v, 50)]).filter(([k, v]) => k && v && !['__proto__', 'constructor'].includes(k)));
       if ('categoryId' in l) { t.categoryId = str(l.categoryId, 20); if (t.categoryId && !/^\d+$/.test(t.categoryId)) throw new UserError('Category ID must be a number.'); }
-      if ('images' in l) t.images = (Array.isArray(l.images) ? l.images : []).filter(Boolean).slice(0, 12).map((x) => (isImage(x) ? x : link(x, 'Image link')));
+      if ('images' in l) {
+        const next = (Array.isArray(l.images) ? l.images : []).filter(Boolean).slice(0, 12).map((x) => (isImage(x) ? x : link(x, 'Image link')));
+        if (it.vouch?.photos && next.some((x) => !t.images.includes(x))) it.vouch = { ...it.vouch, photos: false }; // gambar baru, sahkan semula
+        t.images = next;
+      }
     }
     if (it.decision === 'proceed') describe(it);
   }
 
   // Apa yang masih kurang sebelum listing boleh diluluskan.
-  function missing(it) {
+  function missing(it, safety = checkSafety(it, { items: db.items, stock: stockOf(db.ledger, it.id) })) {
     const l = it.listing; const max = maxTitle(it); const out = [];
     if (!l.title) out.push('Enter a listing title.');
     if (l.title.length > max) out.push(`Title is too long (maximum ${max} characters).`);
@@ -121,11 +129,15 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     // Berat tekaan tak boleh jadi asas listing. Kau sahkan dulu, atau isi kos pos sendiri.
     if (it.target === 'ebay' && it.shippingRm == null && !(it.packedKg > 0)) out.push('Confirm the packed weight, or enter the shipping cost.');
     if (it.target === 'ebay') for (const d of it.aspectDefs || []) if (d.required && d.name !== 'Brand' && !l.aspects[d.name]) out.push(`Fill in "${d.name}". eBay requires it for this category.`);
+    // Langgar polisi eBay: tak boleh diluluskan sampai dibetulkan.
+    for (const x of safety?.stop || []) out.push(x.text);
     if (isLive() && !l.images.length) out.push('Add at least one image.');
     if (isLive() && it.ebaySource === 'demo') out.push('This product\'s eBay prices are sample data. Replace them with real prices first.');
     return out;
   }
-  function checkListing(it) { const m = missing(it); if (m.length) throw new UserError(m[0]); }
+  // Pengesahan yang hanya kau boleh beri, diperlukan sebelum listing sebenar.
+  const unsaid = (it) => (isLive() && it.target === 'ebay' ? Object.keys(VOUCH).filter((k) => !it.vouch?.[k]) : []);
+  function checkListing(x) { const it = { ...x, decision: 'proceed' }; const m = missing(it); if (m.length) throw new UserError(m[0]); if (unsaid(it).length) throw new UserError('Tick the three promises in the eBay safety check first.'); }
 
   // Semasa tunggu eBay menjawab, listing mungkin dah mula dipublish. Jangan ubah lagi.
   const settle = (it) => { if (['publishing', 'published'].includes(it.status)) throw new UserError('This product is being published.', 409); };
@@ -216,21 +228,29 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
     categories: CATEGORIES, business: db.business || {},
     report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
-    items: db.items.map(view), settings: db.settings, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
+    items: db.items.map(view), settings: db.settings, policy: POLICY, vouch: VOUCH, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
   });
 
   async function route(m, p, b) {
     if (p === '/api/settings' && m === 'POST') {
       const next = { ...db.settings };
-      for (const k of ['usdMyr', 'ebayFeePct', 'ebayFxPct', 'ebayFixedUsd', 'shopeeFeePct', 'shopeeFixedRm', 'usDutyPct', 'shipExtraPct', 'marginMin', 'marginMax', 'lowStock']) {
+      for (const k of ['usdMyr', 'ebayFeePct', 'ebayFxPct', 'ebayFixedUsd', 'shopeeFeePct', 'shopeeFixedRm', 'usDutyPct', 'shipExtraPct', 'shipFlatRm', 'promoPct', 'minProfitRm', 'marginMin', 'marginMax', 'lowStock']) {
         if (k === 'usDutyPct' && k in b) next[k] = num(b[k], LABELS[k], { max: 100 }); // boleh dibiarkan kosong
-        else if (k in b) { const v = num(b[k], LABELS[k], { max: 100 }); if (v === null) throw new UserError('Fill in every setting.'); next[k] = v; }
+        else if (k in b) { const v = num(b[k], LABELS[k], { max: k === 'minProfitRm' ? 10000 : 100 }); if (v === null) throw new UserError('Fill in every setting.'); next[k] = v; }
       }
       if ('listingNote' in b) next.listingNote = String(b.listingNote ?? '').replace(/\r\n/g, '\n').trim().slice(0, 1500);
       if (!(next.usdMyr > 0)) throw new UserError('The USD rate must be above 0.');
       if (next.marginMin > next.marginMax) throw new UserError('Minimum margin can\'t be higher than the maximum.');
       if (next.usdMyr !== db.settings.usdMyr) next.usdMyrDate = null;
       db.settings = next; save();
+      return { ok: true };
+    }
+    // Langkah persediaan yang kau dah siapkan, ditanda sendiri dalam Seller guide.
+    if (p === '/api/guide' && m === 'GET') return GUIDE;
+    if (p === '/api/guide' && m === 'POST') {
+      if (!STEPS.includes(b.step)) throw new UserError('Step not found.', 404);
+      const done = new Set(db.settings.guide || []); if (b.done === true) done.add(b.step); else done.delete(b.step);
+      db.settings = { ...db.settings, guide: [...done] }; save();
       return { ok: true };
     }
     // Dari Shopee: baca sahaja. Tiada apa disimpan sehingga pengguna sahkan.
@@ -339,7 +359,7 @@ export function createCore({ db, save, ebay, shopee, affiliate, isLive, isImage,
         return { ok: true };
       }
       const orders = await ebay.orders();
-      const now = () => orderRows(orders, { ...db, hidden: db.hidden || [] });
+      const now = () => ({ ...orderRows(orders, { ...db, hidden: db.hidden || [] }), health: orderHealth(orders) });
       if (m === 'GET') return now();
       let added = 0; const failed = [];
       for (const w of (Array.isArray(b.add) ? b.add : []).slice(0, 200)) {

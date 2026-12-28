@@ -110,7 +110,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
       ${rows.map((r) => `<div class="line order"><span><strong>${esc(r.title)}</strong><small>${when(r.at)} · ${count(r.qty, 'unit')} · ${r.amountRm === null ? 'not in US$ or RM, record it yourself' : `${money(r.amountRm)}, fees ${r.estimated ? 'about ' : ''}${money(r.feeRm)}`}${r.partRefund ? ' · partly refunded, check the amount' : ''}</small></span><span class="end-col"><select aria-label="Product for ${esc(r.title)}" data-for="${esc(r.key)}"><option value="">Choose a product</option>${s.items.map((i) => `<option value="${i.id}" ${i.id === r.itemId ? 'selected' : ''}>${esc(i.name)} (${i.stock.onHand} in stock)</option>`).join('')}</select><button data-add="${esc(r.key)}" ${r.amountRm === null ? 'disabled' : ''}>Add</button><button data-hide="${esc(r.key)}">Hide</button></span></div>`).join('')}</section>`;
   }
   async function addOrders(add) {
-    const r = await api('POST', '/ebay/orders', { add }); orders = { rows: r.rows, changed: r.changed };
+    const r = await api('POST', '/ebay/orders', { add }); orders = { rows: r.rows, changed: r.changed, health: r.health };
     await refresh();
     toast([r.added ? `${count(r.added, 'order')} added.` : '', r.failed.length > 1 ? `${r.failed.length} not added. ${r.failed[0].error}` : r.failed[0]?.error].filter(Boolean).join(' ') || 'Nothing to add.');
   }
@@ -122,6 +122,9 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const late = s.report.payouts.waiting.filter((e) => e.overdue);
     if (late.length) out.push([`${count(late.length, 'payout')} waiting more than 7 days`, '<button data-tab="duit">View</button>']);
     const fresh = orders?.rows.length; if (fresh) out.push([`${count(fresh, 'eBay order')} not in your records yet`, '<button data-tab="duit">View</button>']);
+    const due = (orders?.health?.ship || []); const late2 = due.filter((o) => o.late).length; const soon = due.filter((o) => o.soon).length;
+    if (late2 || soon) out.unshift([late2 ? `${count(late2, 'eBay order')} past the shipping date` : `${count(soon, 'eBay order')} to ship within 2 days`, '<button data-tab="panduan">View</button>']);
+    const risky = s.items.filter((i) => i.status === 'published' && i.safety?.level === 'stop').length; if (risky) out.push([`${count(risky, 'live listing')} may break an eBay rule`, '<button data-tab="panduan">View</button>']);
     const old = s.items.filter(stale).length; if (old) out.push([`${count(old, 'Shopee price')} not checked for over 7 days`, '<button data-stale>Check</button>']);
     const aged = (s.sold || []).filter(oldSold).length; if (aged) out.push([`${count(aged, 'best seller list')} not updated for over 7 days`, '<button data-tab="laku">Update</button>']);
     const wait = s.items.filter((i) => i.status === 'pending').length;

@@ -114,6 +114,16 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - **Duti US** dicaj oleh Orange Connex kepada kau, ditambah 4.5% yuran proses. Isi peratusnya dalam **Settings** (salin dari SpeedPAK Seller Portal). Selagi kosong, app beri amaran dan untung yang ditunjuk belum tolak duti.
 - Kadar naik? Isi **Add to SpeedPAK rates (%)** dalam Settings. Jadual kadar ada dalam `lib/shipping.js`.
 
+## Semakan keselamatan eBay dan Seller guide
+
+- **eBay safety check** ada di bawah setiap listing eBay. **✕** mesti dibetulkan dulu, listing tak boleh diluluskan. **!** perlu dibaca. **+** ialah cara nak buat listing lebih baik.
+- Yang dihalang: barang tiruan, barang yang eBay larang (vape, arak, benih, senjata dan sebagainya), nombor telefon, emel, WhatsApp atau website dalam listing, gambar yang dipaut dari Shopee, Amazon atau listing eBay lain, jenama dalam tajuk tapi **Brand** kosong, dan listing berganda.
+- Sebelum publish betul-betul, kau kena tanda tiga perkara sendiri: barang memang ada, gambar milik kau, dan barang tulen. Tukar gambar, tandanya kena buat semula.
+- Dalam **Best sellers**, barang berisiko ditanda awal supaya kau tak beli stok yang tak boleh dijual.
+- **Seller guide** (di phone: Settings, Open guide) tunjuk order yang perlu dihantar dan tarikh akhirnya, peratus order yang kau batalkan, langkah persediaan, langkah setiap order melalui CPaSS, dan apa nak buat bila ada masalah.
+- Semakan ni baca perkataan dan nombor sahaja. Ia mengurangkan risiko, tapi tak boleh jamin akaun takkan disekat, sebab eBay yang buat keputusan.
+- Tetapan baru: **Promoted Listings (%)**, **Extra per parcel (RM)** kalau Quote CPaSS lebih tinggi daripada app, dan **Minimum profit per sale (RM)**. Semuanya 0 sampai kau ubah.
+
 ## Sambung eBay
 Semua dibuat dalam **Settings → Connect eBay**. Jangan hantar key dalam chat atau GitHub.
 1. Daftar di https://developer.ebay.com dan buat keyset **Production**. eBay biarkan ia tak aktif sehingga notis padam akaun ditetapkan: tekan **Notifications** di sebelah App ID, pilih **Marketplace Account Deletion**, isi email kau, kemudian tampal **Notification endpoint** dan **Verification token** dari Settings app (ada pada versi website sahaja, sebab eBay perlukan alamat https).

@@ -13,6 +13,9 @@ export const DEFAULT_SETTINGS = {
   marginMax: 45,
   usDutyPct: null,     // duti import US; kosong = belum diisi, app akan beri amaran
   shipExtraPct: 0,     // pelarasan kalau kadar SpeedPAK naik
+  shipFlatRm: 0,       // tambahan tetap setiap bungkusan, kalau Quote CPaSS lebih tinggi
+  promoPct: 0,         // yuran Promoted Listings, kalau kau guna
+  minProfitRm: 0,      // untung paling kurang setiap jualan; 0 = ikut margin sahaja
   lowStock: 3,
   listingNote: '',
   live: false,
@@ -32,7 +35,7 @@ export function median(nums) {
 
 function channel(target, s) {
   return target === 'ebay'
-    ? { rate: s.usdMyr, feePct: s.ebayFeePct + s.ebayFxPct, fixedRm: s.ebayFixedUsd * s.usdMyr, currency: 'USD', dutyPct: (s.usDutyPct || 0) * DUTY_FEE }
+    ? { rate: s.usdMyr, feePct: s.ebayFeePct + s.ebayFxPct + (s.promoPct || 0), fixedRm: s.ebayFixedUsd * s.usdMyr, currency: 'USD', dutyPct: (s.usDutyPct || 0) * DUTY_FEE }
     : { rate: 1, feePct: s.shopeeFeePct, fixedRm: s.shopeeFixedRm, currency: 'RM', dutyPct: 0 };
 }
 
@@ -52,6 +55,9 @@ export function priceForMargin(marginPct, totalCostRm, target, s) {
   return ceil2((totalCostRm + c.fixedRm) / keep / c.rate);
 }
 
+// Harga paling rendah yang masih beri untung minimum dalam RM.
+function priceForProfit(totalCostRm, target, s) { return s.minProfitRm > 0 ? priceForMargin(0, totalCostRm + s.minProfitRm, target, s) ?? 0 : 0; }
+
 // Bantu buat keputusan: patut teruskan atau tak, dan kenapa.
 export function decide(item, a, s) {
   const other = item.target === 'ebay' ? 'eBay' : 'Shopee';
@@ -67,7 +73,7 @@ export function decide(item, a, s) {
   const out = (level, title, text) => ({ level, title, text, warn });
   if (!a.ready && a.budget) {
     const b = a.budget; const rm = (n) => `RM${n.toFixed(2)}`; const rest = b.shipping ? '' : ' Shipping isn\'t included yet.';
-    if (b.most <= 0) return out('no', 'Too cheap to make a profit', `At the typical eBay price of US$${a.market.toFixed(2)}, fees and shipping leave no room for a ${s.marginMin}% margin.`);
+    if (b.most <= 0) return out('no', 'Too cheap to make a profit', `At the typical eBay price of US$${a.market.toFixed(2)}, fees and shipping leave no room for ${s.minProfitRm > 0 ? `a ${s.marginMin}% margin and RM${s.minProfitRm} profit` : `a ${s.marginMin}% margin`}.`);
     return out('wait', `Buy it for ${rm(b.most)} or less`, `At US$${b.price.toFixed(2)}, that keeps at least a ${s.marginMin}% margin.${b.best > b.most * 0.3 ? ` At ${rm(b.best)} or less you keep ${s.marginMax}%.` : ''}${rest} Add your cost to check it.`);
   }
   if (!a.ready) return out('wait', 'Add your cost to see the profit', item.target === 'ebay' ? 'Pick a Shopee price above, or enter what the product costs you.' : 'Enter what the product costs you, or check eBay prices above.');
@@ -77,6 +83,7 @@ export function decide(item, a, s) {
   const m = a.atMarket;
   if (m.profitRm <= 0) return out('no', 'You would lose money', `At the typical ${other} price you lose RM${Math.abs(m.profitRm).toFixed(2)} per unit.`);
   if (m.marginPct < s.marginMin) return out('thin', 'Profit is thin', `At the typical ${other} price your margin is ${m.marginPct}%, below your ${s.marginMin}% target.`);
+  if (m.profitRm < s.minProfitRm) return out('thin', 'Profit is small', `At the typical ${other} price you make RM${m.profitRm.toFixed(2)} per unit, below your RM${s.minProfitRm} target.`);
   return out('go', 'Worth selling', `At the typical ${other} price you make RM${m.profitRm.toFixed(2)} per unit, a ${m.marginPct}% margin.`);
 }
 
@@ -101,7 +108,7 @@ export function analyse(item, s, others = []) {
     // Belum ada kos: harga ikut apa yang laku, dan berapa paling mahal kau patut beli untuk capai margin.
     if (target !== 'ebay' || !(market > 0)) return { ...base, ready: false };
     const c = channel(target, s); const price = round2(market * 0.98); const spend = (item.shippingRm ?? ship?.rateRm ?? 0) + (item.otherRm || 0) + c.fixedRm;
-    const most = (m) => Math.floor((price * c.rate * (1 - (c.feePct + c.dutyPct + m) / 100) - spend) * 100) / 100;
+    const most = (m) => Math.floor((Math.min(price * c.rate * (1 - (c.feePct + c.dutyPct + m) / 100), price * c.rate * (1 - (c.feePct + c.dutyPct) / 100) - (s.minProfitRm || 0)) - spend) * 100) / 100;
     return { ...base, ready: false, budget: { price, most: most(s.marginMin), best: most(s.marginMax), shipping: Boolean(item.shippingRm ?? ship?.rateRm) } };
   }
 
@@ -116,11 +123,12 @@ export function analyse(item, s, others = []) {
   if (options.some((o) => o === null)) return { ...result, options: [], verdict: 'impossible' };
 
   const [low, middle, high] = options;
-  let recommended = middle.price;
+  const floor = Math.max(low.price, priceForProfit(totalCostRm, target, s));
+  let recommended = Math.max(middle.price, floor);
   let verdict = 'no-market';
   if (market !== null) {
-    if (market < low.price) { recommended = low.price; verdict = 'above-market'; }
-    else { recommended = Math.min(Math.max(round2(market * 0.98), low.price), high.price); verdict = 'ok'; }
+    if (market < floor) { recommended = floor; verdict = 'above-market'; }
+    else { recommended = Math.min(Math.max(round2(market * 0.98), floor), Math.max(high.price, floor)); verdict = 'ok'; }
     result.atMarket = profitAt(market, totalCostRm, target, s);
   }
   result.recommended = { price: recommended, ...profitAt(recommended, totalCostRm, target, s) };

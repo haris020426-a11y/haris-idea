@@ -23,6 +23,17 @@ function amount(l, rate) {
   return cost === null ? null : cost + (toRm(l.deliveryCost?.shippingCost, rate) || 0);
 }
 
+// Order yang belum dihantar ikut tarikh akhir, dan pembatalan oleh kau sendiri. Nama dan alamat pembeli tak dibaca.
+export function orderHealth(orders, now = Date.now()) {
+  const paid = orders.filter((o) => PAID.includes(o.orderPaymentStatus) || cancelled(o));
+  const ship = paid.filter((o) => !cancelled(o) && o.orderFulfillmentStatus && o.orderFulfillmentStatus !== 'FULFILLED').map((o) => {
+    const due = (o.lineItems || []).map((l) => l.lineItemFulfillmentInstructions?.shipByDate).filter((d) => Number.isFinite(Date.parse(d))).sort()[0] || null;
+    return { orderId: o.orderId, title: String(o.lineItems?.[0]?.title || '').slice(0, 200), more: Math.max(0, (o.lineItems?.length || 0) - 1), due, day: due ? nowLocal(new Date(due)) : null, late: Boolean(due) && Date.parse(due) < now, soon: Boolean(due) && Date.parse(due) >= now && Date.parse(due) - now < 2 * 864e5 };
+  }).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
+  const mine = paid.filter((o) => (o.cancelStatus?.cancelRequests || []).some((r) => /seller/i.test(r.cancelInitiator || '')) && cancelled(o)).length;
+  return { orders: paid.length, ship, cancelled: mine, pct: paid.length ? Math.round((mine / paid.length) * 1000) / 10 : 0 };
+}
+
 export function orderRows(orders, { items, ledger, hidden, settings: s }) {
   const have = new Map(ledger.filter((e) => e.ebayLine).map((e) => [e.ebayLine, e]));
   const rows = []; const changed = [];
