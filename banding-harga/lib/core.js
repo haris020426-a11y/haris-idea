@@ -1,5 +1,6 @@
 // Semua logik barang, listing, stok dan duit. Dikongsi oleh server PC dan versi phone.
-import { agentPrice, analyse, costLimit, decide, priceForMargin } from './pricing.js';
+import { agentPrice, analyse, costLimit, decide, priceForMargin, profitCheck } from './pricing.js';
+import { noteSold, pushRank, saleInfo } from './sales.js';
 import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWords, shopeeKey } from './listing.js';
 import { CATEGORIES, DOCS, EARN, makeDoc, nextNo, sameReceipt, suggestDeductions, tidyFound, yearOf } from './books.js';
 import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
@@ -36,10 +37,24 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   const id4 = (p) => p + hex(4);
   const market = new Map(); // hasil carian eBay, dalam memori sejam sahaja; tak disimpan ke fail
   const maxTitle = (it) => (it.target === 'ebay' ? 80 : 120);
-  const view = (it) => {
+  // Butiran kategori eBay disimpan sekali sahaja, bukan dalam setiap barang: 100 draf sehari kongsi kategori yang sama.
+  const defsOf = (it) => db.aspects?.[it.listing.categoryId]?.defs || it.aspectDefs || null;
+  const idIn = (url) => /\/itm\/(\d{9,15})/.exec(url || '')?.[1];
+  const mySales = () => { const by = new Map(); for (const e of db.ledger) if (e.type === 'sale' && e.itemId) { if (!by.has(e.itemId)) by.set(e.itemId, []); by.get(e.itemId).push(e); } for (const a of by.values()) a.sort((x, y) => y.at.localeCompare(x.at)); return by; };
+  // Bila barang ni terakhir dibeli di eBay, dan sama ada ia patut dipush dulu. ROI tanpa kos pos menipu, jadi ia dianggap belum diketahui.
+  function saleOf(it, analysis, stop, sales = mySales()) {
+    const f = it.fromSold; const real = it.ebayResults.filter((r) => !r.demo); const from = f?.live ? real.slice(0, 1) : real;
+    const sale = saleInfo(from.map((r) => idIn(r.url)).filter(Boolean), { dates: db.soldDates, log: db.soldLog, lists: f?.live ? db.sold || [] : [], exact: real.map((r) => r.sold).filter(Boolean), own: sales.get(it.id) || [] }, nowLocal().slice(0, 10));
+    const monthly = f ? (f.live ? f.monthly ?? null : f.n) : null; const p = analysis.chosen || analysis.recommended;
+    return { ...sale, sold: f?.live ? f.n : null, monthly, ended: Boolean(f?.live && db.soldLog?.[idIn(from[0]?.url)]?.ended), push: pushRank({ sale, monthly, sold: f?.live ? f.n : 0, roi: it.target !== 'ebay' || analysis.shipRm > 0 || it.shippingRm != null ? p?.roiPct ?? null : null, stop }) };
+  }
+  // full = semua butiran untuk halaman produk. Dalam senarai, bahagian yang berat ditinggalkan supaya halaman ringan.
+  const view = (it, full = true, sales) => {
     const analysis = analyse(it, db.settings, db.items); const stock = stockOf(db.ledger, it.id); const safety = checkSafety(it, { items: db.items, stock, market: it.ebaySource === 'demo' ? null : analysis.market });
-    return { ...it, analysis, advice: decide(it, analysis, db.settings), hash: hash(it), stock, safety, missing: missing(it, safety), unsaid: unsaid(it),
-      words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
+    const real = it.ebaySource === 'demo' ? { ...analysis, market: null } : analysis; const at = analysis.chosen ? it.listing.price : analysis.recommended?.price;
+    const all = { ...it, analysis, advice: decide(it, analysis, db.settings), check: profitCheck(at, real, it.target, db.settings), sale: saleOf(it, analysis, safety?.level === 'stop', sales), hash: hash(it), stock, safety, missing: missing(it, safety), unsaid: unsaid(it) };
+    if (!full) return { ...all, aspectDefs: undefined, categoryOptions: undefined, ebayResults: it.ebayResults.slice(0, 1), words: [], light: true };
+    return { ...all, aspectDefs: defsOf(it), words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
   };
   // Harga yang app cadangkan. Bila AI harian dihidupkan, ROI minimumnya terpakai untuk semua harga automatik.
   const suggest = (it, a) => (a.recommended && (it.agent || db.agent?.on) ? agentPrice(a, db.agent?.minRoi || it.agent?.minRoi || 50, it.target, db.settings, Boolean(it.agent)).price : a.recommended?.price ?? null);
@@ -49,9 +64,10 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   const dress = ({ auto, ...r }) => {
     const shop = shopeeOf({ ...r, auto });
     const a = analyse(blankOf(r, shop?.priceRm ?? null), db.settings, db.items); const m = a.atMarket;
-    const calc = m ? { profitRm: m.profitRm, marginPct: m.marginPct, level: m.profitRm <= 0 ? 'no' : m.marginPct < db.settings.marginMin || m.profitRm < db.settings.minProfitRm ? 'thin' : 'go' } : { most: a.budget?.most ?? null, best: a.budget?.best ?? null };
+    const calc = m ? { profitRm: m.profitRm, marginPct: m.marginPct, roiPct: m.roiPct, level: m.profitRm <= 0 ? 'no' : m.marginPct < db.settings.marginMin || m.profitRm < db.settings.minProfitRm ? 'thin' : 'go' } : { most: a.budget?.most ?? null, best: a.budget?.best ?? null };
     const kind = checkKind(r.title); const risk = kind.stop[0] ? { level: 'stop', text: kind.stop[0].text } : kind.care[0] ? { level: 'care', text: kind.care[0].text } : null;
-    return { ...r, risk, last: db.soldDates?.[r.id] || null, find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null, over: a.ship?.over ? a.ship.kg : null } };
+    const sale = saleInfo([r.id], { dates: db.soldDates, log: db.soldLog, lists: db.sold || [] }, nowLocal().slice(0, 10));
+    return { ...r, risk, last: db.soldDates?.[r.id] || null, sale, push: pushRank({ sale, monthly: r.monthly, sold: r.sold, roi: a.shipRm > 0 ? m?.roiPct ?? null : null, stop: risk?.level === 'stop' || a.budget?.most <= 0 }), find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null, over: a.ship?.over ? a.ship.kg : null } };
   };
   const dressed = (s) => ({ ...s, rows: s.rows.map(dress), auto: affiliate.hasKeys });
   const inMarket = (id) => { for (const s of [...market.values()].reverse()) { const r = s.rows.find((x) => x.id === id); if (r) return r; } throw new UserError('That result has expired. Search again.', 409); };
@@ -87,10 +103,15 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       save();
     }
   }
+  const track = (rows) => noteSold((db.soldLog ??= {}), rows, new Date().toISOString());
   // Listing aktif dari semua kategori. Satu kategori gagal tak hentikan yang lain, kecuali key ditolak atau had dicapai.
-  async function everyCategory(take) {
+  // done = kategori yang dah siap sebelum kerja terhenti, supaya cubaan semula tak bermula dari awal.
+  async function everyCategory(take, { pages = {}, done = {}, keep } = {}) {
     const parts = []; let bad = null;
-    for (const c of CATS) { try { parts.push(await ebay.fromMalaysia({ category: c.id, words: c.words, take })); } catch (e) { bad = e; if ([401, 403, 429].includes(e.status)) break; } }
+    for (const c of CATS) {
+      if (done[c.id]) { parts.push(done[c.id]); continue; }
+      try { const p = await ebay.fromMalaysia({ category: c.id, words: c.words, take, ...(pages[c.id] ? { page: pages[c.id] } : {}) }); track(p.rows); parts.push(p); keep?.(c.id, p); } catch (e) { bad = e; if ([401, 403, 429].includes(e.status)) break; }
+    }
     if (!parts.length) throw bad;
     return parts;
   }
@@ -100,7 +121,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     const it = newItem({ name: title || near.name, target: 'ebay' }); if (note) it.agent = note;
     it.ebayQuery = q || r.title.split(/\s+/).slice(0, 5).join(' '); it.ebayAt = new Date(at).toISOString();
     it.ebayResults = [r, ...near.rows.filter((x) => x.id !== r.id)].slice(0, 30).map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.img, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }));
-    setSource(it); it.fromSold = { n: r.sold, live: true }; it.facts.features = factsFrom([r.title]);
+    setSource(it); it.fromSold = { n: r.sold, live: true, monthly: r.monthly ?? null }; it.facts.features = factsFrom([r.title]);
     if (shop) { const o = { id: id4('S'), manual: !shop.auto, title: shop.title || 'Price you added', url: shop.url || null, priceRm: shop.priceRm, at: shop.at || new Date().toISOString() }; it.shopeeOffers = [o]; useOffer(it, o.id); }
     if (costRm > 0) it.costRm = costRm; if (kg > 0) it.packedKg = kg;
     const first = analyse(it, db.settings, db.items); it.listing.price = it.autoPrice = suggest(it, first) ?? first.budget?.price ?? null;
@@ -109,8 +130,19 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   }
   // Apa yang AI harian boleh guna. Tiada jalan ke publish di sini.
   const tools = {
-    async gather() { const parts = await everyCategory(25); const rows = rankActive(parts.flatMap((x) => x.rows)); return { checked: parts.reduce((n, x) => n + x.checked, 0), rows: rows.sort((x, y) => (y.monthly ?? 0) - (x.monthly ?? 0) || y.sold - x.sold) }; },
+    async gather(opts) {
+      const parts = await everyCategory(100, opts); const rows = rankActive(parts.flatMap((x) => x.rows)); const rank = new Map(rows.map((r) => [r.id, dress(r).push.score]));
+      return { checked: parts.reduce((n, x) => n + x.checked, 0), rows: rows.sort((x, y) => rank.get(y.id) - rank.get(x.id) || (y.monthly ?? 0) - (x.monthly ?? 0) || y.sold - x.sold) };
+    },
+    // Semak semula barang yang dah ada dalam app, untuk tahu bila ia terjual lagi. Paling banyak 300 sehari.
+    async watch(extra = []) {
+      if (!ebay.soldNow) return 0; const today = nowLocal().slice(0, 10); const log = (db.soldLog ??= {});
+      const ids = [...new Set([...db.items.filter((i) => i.fromSold?.live && i.decision !== 'skipped').map((i) => idIn(i.ebayResults[0]?.url)), ...extra])].filter((id) => id && !log[id]?.ended && !(log[id] && nowLocal(new Date(log[id].at)).slice(0, 10) === today)).slice(0, 300);
+      if (!ids.length) return 0; const { rows, ended } = await ebay.soldNow(ids.map((id) => ({ id, ref: log[id]?.ref }))); const n = track(rows);
+      for (const id of ended) if (log[id]) log[id].ended = true; save(); return n;
+    },
     owned: (r) => Boolean(madeFrom(r)),
+    saleOf: (r) => { const d = dress(r); return { sale: d.sale, push: d.push }; },
     limit: (r, minRoi) => costLimit(analyse(blankOf(r), db.settings, db.items), minRoi, db.settings),
     priceFor(r, costRm, minRoi, kg = null) { const x = analyse({ ...blankOf(r, costRm), packedKg: kg }, db.settings, db.items); return x.ship?.rateRm ? agentPrice(x, minRoi, 'ebay', db.settings) : null; },
     // Harga pasaran draf ialah listing yang laku tu sendiri, sama dengan yang dikira semasa memilih.
@@ -163,7 +195,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     if (it.target === 'shopee' && !(l.weightKg > 0)) out.push('Enter the product weight for Shopee.');
     // Berat tekaan tak boleh jadi asas listing. Kau sahkan dulu, atau isi kos pos sendiri.
     if (it.target === 'ebay' && it.shippingRm == null && !(it.packedKg > 0)) out.push('Confirm the packed weight, or enter the shipping cost.');
-    if (it.target === 'ebay') for (const d of it.aspectDefs || []) if (d.required && d.name !== 'Brand' && !l.aspects[d.name]) out.push(`Fill in "${d.name}". eBay requires it for this category.`);
+    if (it.target === 'ebay') for (const d of defsOf(it) || []) if (d.required && d.name !== 'Brand' && !l.aspects[d.name]) out.push(`Fill in "${d.name}". eBay requires it for this category.`);
     // Langgar polisi eBay: tak boleh diluluskan sampai dibetulkan.
     for (const x of safety?.stop || []) out.push(x.text);
     if (isLive() && !l.images.length) out.push('Add at least one image.');
@@ -181,9 +213,10 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     const options = q ? await ebay.categories(q) : it.categoryOptions || [];
     const pick = id ? options.find((c) => c.id === id) || { id, name: `Category ${id}`, path: '' } : options[0];
     if (!pick) throw new UserError('eBay found no category for that. Try simpler words.');
-    const defs = await ebay.aspects(pick.id);
+    const kept = db.aspects?.[pick.id]; const defs = kept && Date.now() - kept.at < 30 * 864e5 ? kept.defs : await ebay.aspects(pick.id);
     settle(it);
-    it.categoryOptions = options; it.aspectDefs = defs; it.category = pick; it.status = 'draft'; it.listing.categoryId = pick.id;
+    if (defs !== kept?.defs) db.aspects = Object.fromEntries([...Object.entries(db.aspects || {}).filter(([k]) => k !== pick.id).slice(-200), [pick.id, { at: Date.now(), defs }]]);
+    it.categoryOptions = options; it.aspectDefs = null; it.category = pick; it.status = 'draft'; it.listing.categoryId = pick.id;
   }
 
   function newItem(b) {
@@ -259,12 +292,12 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   const paidBy = (d) => { const ids = new Set(docs().filter((x) => x === d || x.fromId === d.id || x.id === d.fromId || (d.fromId && x.fromId === d.fromId)).filter((x) => x === d || (DOCS[x.type].money && DOCS[x.type].money === DOCS[d.type].money)).map((x) => x.entryId).filter(Boolean)); return db.ledger.find((e) => ids.has(e.id)) || null; };
   const viewDoc = (d) => { const e = DOCS[d.type].money ? paidBy(d) : null; return { ...d, paid: e ? { at: e.at, own: e.id === d.entryId } : null }; };
 
-  const state = (period) => ({
+  const state = (period, open = null) => { const sales = mySales(); return {
     categories: CATEGORIES, business: db.business || {},
     report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
-    items: db.items.map(view), settings: db.settings, policy: POLICY, vouch: VOUCH, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
-  });
+    items: db.items.map((it) => view(it, open === null || it.id === open, sales)), settings: db.settings, policy: POLICY, vouch: VOUCH, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
+  }; };
 
   async function route(m, p, b) {
     if (p === '/api/settings' && m === 'POST') {
@@ -296,6 +329,15 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       save();
       return { ok: true, changed };
     }
+    // Kalkulator untung rugi: kira sahaja, tiada apa disimpan. Yuran, kadar dan sasaran ikut Settings.
+    if (p === '/api/calc' && m === 'POST') {
+      const v = Object.fromEntries([['price', 'Selling price'], ['costRm', 'Product cost'], ['shippingRm', 'Shipping cost'], ['otherRm', 'Other costs'], ['market', 'eBay price']].map(([k, label]) => [k, num(b[k], label)]));
+      if (!(v.costRm > 0)) return { need: 'cost' };
+      const a = analyse({ target: 'ebay', name: '', facts: { features: [], box: [] }, listing: { title: '', price: v.price, aspects: {} }, ebayResults: v.market > 0 ? [{ totalUsd: v.market }] : [], shopeePrice: null, costRm: v.costRm, packedKg: null, shippingRm: v.shippingRm ?? 0, otherRm: v.otherRm }, db.settings);
+      const own = v.price > 0; const price = own ? v.price : a.recommended?.price; const check = profitCheck(price, a, 'ebay', db.settings);
+      if (!check) throw new UserError('Check the fees and margin in Settings.');
+      return { ...check, own };
+    }
     // Langkah persediaan yang kau dah siapkan, ditanda sendiri dalam Seller guide.
     if (p === '/api/guide' && m === 'GET') return GUIDE;
     if (p === '/api/guide' && m === 'POST') {
@@ -319,7 +361,8 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       if (old && Date.now() - old.at < 36e5 && b.fresh !== true) return dressed(old);
       const parts = [];
       if (every) parts.push(...await everyCategory(15));
-      else parts.push(await ebay.fromMalaysia({ q, category: cat?.id, words: cat?.words }));
+      else { parts.push(await ebay.fromMalaysia({ q, category: cat?.id, words: cat?.words })); track(parts[0].rows); }
+      save();
       const sum = (k) => parts.reduce((a, x) => a + x[k], 0);
       const r = { name: every ? 'All categories' : [q, cat?.name].filter(Boolean).join(', '), at: Date.now(), checked: sum('checked'), missed: sum('missed'), rows: rankActive(parts.flatMap((x) => x.rows)).slice(0, 60) };
       market.delete(key); market.set(key, r); if (market.size > 30) market.delete(market.keys().next().value);
@@ -484,6 +527,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     if (!r) throw new UserError('Not found.', 404);
     const it = find(r[1]);
     const action = r[2]; const rowId = r[3];
+    if (!action && m === 'GET') return view(it);
     if (it.status === 'publishing') throw new UserError('This product is being published.', 409);
 
     if (!action && m === 'DELETE') {

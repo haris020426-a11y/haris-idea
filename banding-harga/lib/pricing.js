@@ -67,8 +67,35 @@ function priceForProfit(totalCostRm, target, s) { return s.minProfitRm > 0 ? pri
 export function agentPrice(a, minRoi, target, s, cap = true) {
   if (!a.recommended) return null;
   const floor = Math.max(priceForRoi(minRoi, a.totalCostRm, target, s), priceForProfit(a.totalCostRm, target, s)); const top = a.market === null ? null : round2(a.market * 0.98);
-  const price = Math.max(floor, cap && top !== null ? Math.min(a.recommended.price, top) : a.recommended.price);
-  return { price, fits: top !== null && floor <= top, atTop: top === null ? null : profitAt(top, a.totalCostRm, target, s).roiPct, ...profitAt(price, a.totalCostRm, target, s) };
+  // Lebih 30% di bawah harga pasaran: duit terlepas, dan pembeli syak barang tiruan. Naikkan ke had tu, kecuali kau tetapkan General sendiri.
+  const least = cap && top !== null && !s.goalKind ? ceil2(a.market * (1 - CHEAP / 100)) : 0;
+  const price = Math.max(floor, least, cap && top !== null ? Math.min(a.recommended.price, top) : a.recommended.price);
+  return { price, fits: top !== null && floor <= top, atTop: top === null ? null : profitAt(top, a.totalCostRm, target, s).roiPct, check: profitCheck(price, a, target, s), ...profitAt(price, a.totalCostRm, target, s) };
+}
+// Kiraan untung rugi dari "Buku Tambah Tolak Perniagaan": duit yang sampai selepas yuran, titik pulang modal,
+// harga untuk untung yang dikehendaki, dan banding dengan harga pasaran. Yuran dan kadar tukaran ikut Settings.
+const CHEAP = 30; const THIN = 10; const DEAR = 10; const TOO_DEAR = 25;
+export function profitCheck(price, a, target, s) {
+  if (!a?.ready || !(price > 0) || !(a.breakEven > 0)) return null;
+  const p = profitAt(price, a.totalCostRm, target, s); const c = channel(target, s); const cash = (n) => `${c.currency === 'USD' ? 'US$' : 'RM'}${n.toFixed(2)}`;
+  const receivedRm = round2(p.revenueRm - p.feesRm - p.dutyRm); const keepPct = receivedRm > 0 ? round2((p.profitRm / receivedRm) * 100) : 0;
+  const goalPct = s.marginMin; const goalPrice = goalPct < 100 ? priceForMargin(0, a.totalCostRm / (1 - goalPct / 100), target, s) : null;
+  const market = a.market > 0 ? a.market : null; const marketPct = market === null ? null : round2((price / market - 1) * 100); const atMarketRm = market === null ? null : profitAt(market, a.totalCostRm, target, s).profitRm;
+  const notes = []; const say = (level, text) => notes.push({ level, text }); const other = target === 'ebay' ? 'eBay' : 'Shopee';
+  if (p.profitRm <= 0) say('stop', `You lose RM${Math.abs(p.profitRm).toFixed(2)} on every sale. Break-even is ${cash(a.breakEven)}.`);
+  else if (keepPct < THIN) say('stop', 'The profit is too thin. One refund or a higher shipping bill turns it into a loss.');
+  else if (keepPct < goalPct && goalPrice) say('care', `You keep ${keepPct}% of what you receive, below your ${goalPct}% target. ${cash(goalPrice)} reaches it.`);
+  if (market !== null) {
+    if (a.breakEven > market) say('stop', `Break-even is above the ${other} price, so selling at the usual price loses money.`);
+    else if (marketPct > TOO_DEAR) say('stop', `This is ${Math.round(marketPct)}% above the ${other} price. It is very unlikely to sell.`);
+    else if (marketPct > DEAR) say('care', `This is ${Math.round(marketPct)}% above the ${other} price, so it's hard to compete.`);
+    else if (marketPct < -CHEAP) say('care', `This is ${Math.round(-marketPct)}% below the ${other} price. You could earn more, and buyers may take it for a fake.`);
+    if (keepPct < goalPct && goalPrice > market * 1.1) say('care', `A ${goalPct}% target isn't realistic at this ${other} price. Find a cheaper supplier or skip it.`);
+  }
+  const level = notes.some((n) => n.level === 'stop') ? 'stop' : notes.length ? 'care' : 'ok';
+  if (level === 'ok') say('ok', market === null ? 'The profit is healthy. Add market prices to check that buyers will pay this.' : `Healthy profit, and the price is in line with ${other}.`);
+  // AI harian hanya buat listing yang lulus: tak rugi, tak nipis, dan tak lebih 10% daripada harga pasaran.
+  return { price, receivedRm, spentRm: a.totalCostRm, profitRm: p.profitRm, keepPct, roiPct: p.roiPct, breakEven: a.breakEven, goalPct, goalPrice, market, marketPct, atMarketRm, notes, level, pass: level !== 'stop' && !(marketPct > DEAR) };
 }
 // Kos barang paling tinggi yang masih beri ROI tu pada harga eBay sekarang. null = berat tak diketahui, false = terlalu berat.
 export function costLimit(a, minRoi, s) {

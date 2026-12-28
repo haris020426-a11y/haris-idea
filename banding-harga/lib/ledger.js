@@ -67,6 +67,22 @@ function totals(ledger, from, to) {
   return { ...t, net: round2(t.moneyIn - t.moneyOut), avgOrder: t.orders ? round2(t.sales / t.orders) : null };
 }
 
+// Untung rugi sebenar, seperti dalam buku kau: jualan tolak yuran, tolak kos barang yang terjual, tolak belanja.
+// Barang yang dibeli tapi belum terjual ialah stok, bukan kerugian.
+function profitOf(ledger, from, to) {
+  const t = { salesRm: 0, feesRm: 0, goodsRm: 0, otherRm: 0, costsRm: 0, noCost: 0 }; const avg = new Map();
+  for (const e of ledger) {
+    const ms = toMs(e.at); if (ms < from || ms > to) continue;
+    if (e.type === 'sale') {
+      if (!avg.has(e.itemId)) avg.set(e.itemId, stockOf(ledger, e.itemId).avgCostRm);
+      const each = avg.get(e.itemId); t.salesRm += e.amountRm; t.feesRm += e.feeRm || 0; if (each === null) t.noCost++; else t.goodsRm += each * e.qty;
+    } else if (e.type === 'expense') t.costsRm += e.amountRm; else if (e.type === 'income') t.otherRm += e.amountRm;
+  }
+  for (const k of ['salesRm', 'feesRm', 'goodsRm', 'otherRm', 'costsRm']) t[k] = round2(t[k]);
+  const grossRm = round2(t.salesRm - t.feesRm - t.goodsRm); const netRm = round2(grossRm + t.otherRm - t.costsRm);
+  return { ...t, grossRm, netRm, marginPct: t.salesRm > 0 ? round2((grossRm / t.salesRm) * 100) : null, roiPct: t.goodsRm > 0 ? round2((grossRm / t.goodsRm) * 100) : null };
+}
+
 export function report(ledger, period, now) {
   const r = range(period, now);
   const end = toMs(now);
@@ -87,6 +103,7 @@ export function report(ledger, period, now) {
   const waiting = ledger.filter((e) => e.type === 'sale' && !e.receivedAt).sort((a, b) => a.at.localeCompare(b.at));
   return {
     period, now, current: totals(ledger, r.start, end), previous: totals(ledger, r.prev, prevEnd), buckets,
+    profit: { now: profitOf(ledger, r.start, end), before: profitOf(ledger, r.prev, prevEnd) },
     payouts: {
       totalRm: round2(waiting.reduce((n, e) => n + net(e), 0)),
       waiting: waiting.map((e) => ({ ...e, netRm: net(e), overdue: end - toMs(e.at) > OVERDUE_DAYS * DAY })),

@@ -46,6 +46,7 @@ How to write it:
 
 A reply with "ok": true means the report arrived. If you get an error, read its message, fix that and send again.`;
 
+import { bones } from './ui.js';
 export function createReports({ $, head, api, run, refresh, toast, confirmBox, getState }) {
   const main = $('#main'); const dialog = $('#dialog');
   let rows = null; let open = null; let topic = ''; let fresh = null; // kunci baru, ditunjuk sekali
@@ -68,7 +69,7 @@ export function createReports({ $, head, api, run, refresh, toast, confirmBox, g
   const tally = () => { const n = rows.filter((r) => !r.read).length; return `${n ? `${n} new · ` : ''}${rows.length} in total`; };
   function draw() {
     const t = getState().reports; head('Team report research', '<button class="primary" data-r-add>Add report</button>');
-    if (!rows) { main.innerHTML = '<p class="mute">Loading…</p>'; return; }
+    if (!rows) { main.innerHTML = bones(4); return; }
     const used = Object.keys(t.topics).filter((k) => rows.some((r) => r.topic === k)); if (topic && !used.includes(topic)) topic = '';
     const show = rows.filter((r) => !topic || r.topic === topic);
     main.innerHTML = `<p class="mute">Research from your AI staff. It's advice only: check the facts before you buy stock or change a price.</p>

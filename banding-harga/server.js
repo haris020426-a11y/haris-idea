@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './lib/store.js';
 import { UserError, createCore, str } from './lib/core.js';
@@ -30,6 +32,13 @@ const KEYS = {
 const LOCKED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price Compare is locked</title><h1>Price Compare is locked</h1><p>The owner still needs to create a password with a setup link.</p></html>';
 const NOTICE = '/ebay/account-deletion';
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
+const pack = promisify(gzip);
+// Jawapan dimampatkan supaya halaman cepat sampai, terutama dengan ratusan draf.
+async function send(req, res, code, headers, body) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  if (buf.length < 1400 || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(code, headers); return res.end(buf); }
+  const small = await pack(buf, { level: 5 }); res.writeHead(code, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); res.end(small);
+}
 
 export const listingHash = (item, live) => crypto.createHash('sha256').update(JSON.stringify([item.id, item.target, live, item.listing])).digest('hex');
 
@@ -127,7 +136,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     }
     if (p === '/api/state' && m === 'GET') {
       return {
-        ...core.state(url.searchParams.get('period')), reports: reports.state(), agent: agent.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
+        ...core.state(url.searchParams.get('period'), url.searchParams.get('open')), reports: reports.state(), agent: agent.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys }, reader: { hasKey: reader.hasKey }, photos: photos.state(),
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
@@ -218,7 +227,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-    const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+    const json = (code, body) => { return send(req, res, code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, JSON.stringify(body)); };
     try {
       const url = new URL(req.url, 'http://x');
       if (hosted && req.headers['x-forwarded-proto'] === 'http') { res.writeHead(308, { Location: `https://${req.headers.host}${req.url}` }); return res.end(); }
@@ -253,8 +262,11 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       if (url.pathname.startsWith('/api/')) return json(200, await api(req, res, url));
       const file = path.join(PUBLIC, url.pathname === '/' ? 'index.html' : path.normalize(decodeURIComponent(url.pathname)));
       if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Not found'); }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      fs.createReadStream(file).pipe(res);
+      // Browser simpan salinan dan tanya dulu. Kalau fail tak berubah, tiada apa yang dihantar semula.
+      const body = fs.readFileSync(file); const headers = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: `W/"${crypto.createHash('sha1').update(body).digest('hex')}"` };
+      if (req.headers['if-none-match'] === headers.ETag) { res.writeHead(304, headers); return res.end(); }
+      if (/^image\//.test(headers['Content-Type'])) { res.writeHead(200, headers); return res.end(body); }
+      await send(req, res, 200, headers, body);
     } catch (e) {
       json(e.status && e instanceof UserError ? e.status : 502, { error: e.message });
     }

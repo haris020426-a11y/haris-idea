@@ -5,6 +5,7 @@ const LEVEL = { go: '✓', thin: '!', no: '✕', wait: '?' };
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const BASIC = ['Brand', 'Type', 'Color', 'Material', 'Size'];
 import { preparePhoto } from './photo.js';
+import { bones, checkTag, ofItem, pushTag, recall, remember, saleDates, saleLine, sortBox, sortBy, why } from './ui.js';
 import { createBulk, fromBox, newYork, toBox, waiting, when } from './bulk.js';
 
 const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No photo yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#5d676f"/></svg>';
@@ -15,7 +16,7 @@ const checkedAt = (it) => usedOffer(it)?.at || it.createdAt;
 export const stale = (it) => it.decision === 'proceed' && Boolean(usedOffer(it)) && Date.now() - Date.parse(checkedAt(it)) > 7 * 864e5;
 const ago = (iso) => { const d = Math.floor((Date.now() - Date.parse(iso)) / 864e5); return d < 1 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
 
-export function createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go }) {
+export function createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go, visit }) {
   const main = $('#main'); const dialog = $('#dialog');
   let openId = null; let filter = 'all'; let saving = Promise.resolve(); let down = false; let photos = []; let mode = null; const work = new Map(); // kerja gambar AI, ikut alamat gambar
   for (const [t, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(t, () => { down = v; }, true);
@@ -39,7 +40,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   function card(it) {
     const p = price(it); const a = it.analysis;
     return `<button class="card" data-open="${it.id}"><span class="thumb">${pic(it)}</span><span class="card-body"><span class="tag ${it.status === 'failed' ? 'late' : it.status === 'published' ? 'ok' : ''}">${stage(it)}</span><strong>${esc(it.name)}</strong>
-      <span class="card-foot">${p ? `<b>${money(p.v, a.currency)}</b><small class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} profit · ${p.marginPct}% margin${roi(p)}</small>` : '<small>Add a cost to see the profit</small>'}</span></span></button>`;
+      <span class="card-foot">${p ? `<b>${money(p.v, a.currency)}</b><small class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} profit · ${p.marginPct}% margin${roi(p)}</small>${it.sale?.last || it.sale?.own ? saleLine(it.sale) : ''}` : '<small>Add a cost to see the profit</small>'}</span></span></button>`;
   }
   // Barang dari Shopee ditunjuk dulu. Disimpan hanya bila kau tekan.
   async function incoming(text) {
@@ -65,6 +66,13 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     await refresh(); scrollTo(0, 0);
     if (bad) toast(bad.reason.message);
   }
+  let order = recall('barang', 'newest'); let shown = 24;
+  function cards() {
+    const all = sortBy(items().filter(GROUP[filter][1]), order, ofItem); if (!all.length) return '<p class="mute">Nothing here right now.</p>';
+    return `<div class="cards">${all.slice(0, shown).map(card).join('')}</div>${all.length > shown ? `<button data-cards>Show ${Math.min(24, all.length - shown)} more of ${all.length - shown}</button>` : ''}`;
+  }
+  main.addEventListener('change', (e) => { if (e.target.dataset?.sort !== 'barang') return; order = e.target.value; remember('barang', order); shown = 24; $('#cards').innerHTML = cards(); });
+  let sums = {}; // nombor dalam kalkulator, diingat semasa app terbuka
   function home() {
     const all = items(); const s = getState();
     head('Price check');
@@ -72,8 +80,15 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       <form id="check"><label for="q">What do you want to sell?</label><div class="search"><input id="q" name="name" required maxlength="2000" autocomplete="off" placeholder="Name or Shopee link"><button class="primary">Check price</button></div></form>
       <div class="actions"><button data-paste>Paste from Shopee</button>${ext('https://shopee.com.my', 'Open Shopee ↗', 'btn')}</div><p class="mute">In Shopee, press Share and copy the link${s.phone ? '' : ', or choose Price Compare if you installed this app on Android'}. You confirm the details before anything is saved.</p></div>
       <figure class="stage">${pic(all.find((i) => i.listing.images[0]))}</figure></div>
-      ${all.length ? `<div class="bar"><h2>Your products</h2><div class="seg">${Object.entries(GROUP).filter(([k, [, f]]) => k !== 'check' || k === filter || all.some(f)).map(([k, [l, f]]) => `<button data-group="${k}" aria-pressed="${k === filter}">${l} ${all.filter(f).length}</button>`).join('')}</div></div><div class="cards">${all.filter(GROUP[filter][1]).map(card).join('') || '<p class="mute">Nothing here right now.</p>'}</div>`
+      <section id="calc"><h3>Profit calculator</h3><p class="mute">Type the numbers and see the profit straight away. Nothing is saved. Fees and exchange rate come from Settings.</p><form class="grid" id="sums">${[['costRm', 'Product cost (RM)'], ['shippingRm', 'Shipping cost (RM)'], ['otherRm', 'Packaging and other (RM)'], ['price', 'Your price (US$)'], ['market', 'eBay price now (US$)']].map(([k, l]) => `<label>${l}<input name="${k}" type="number" step="any" min="0" inputmode="decimal" value="${esc(sums[k] ?? '')}"></label>`).join('')}</form><div id="answer" aria-live="polite"></div></section>
+      ${all.length ? `<div class="bar"><h2>Your products</h2><div class="seg">${Object.entries(GROUP).filter(([k, [, f]]) => k !== 'check' || k === filter || all.some(f)).map(([k, [l, f]]) => `<button data-group="${k}" aria-pressed="${k === filter}">${l} ${all.filter(f).length}</button>`).join('')}</div>${all.length > 1 ? sortBox('barang', ['newest', 'push', 'last', 'roi', 'profit', 'low', 'high'], order) : ''}</div><div id="cards">${cards()}</div>`
     : `<ol class="how"><li><strong>Compare</strong>See eBay and Shopee prices next to each other.</li><li><strong>Decide</strong>The app works out fees, profit and a price for your ${s.settings.marginMin}–${s.settings.marginMax}% margin. Proceed or skip.</li><li><strong>${s.phone ? 'Copy' : 'Publish'}</strong>${s.phone ? 'It writes the listing and you add photos. Copy it into the eBay app when it looks right.' : 'It writes the listing, you add photos, and it goes to eBay only after you approve.'}</li></ol>`}`;
+    const form = $('#sums'); let wait = 0; let turn = 0;
+    const count = async () => {
+      sums = Object.fromEntries(new FormData(form)); const mine = ++turn;
+      try { const c = await api('POST', '/calc', sums); if (mine === turn && form.isConnected) $('#answer').innerHTML = c.need ? '<p class="mute">Enter the product cost to start. Leave your price empty and the app suggests one.</p>' : `${c.own ? '' : `<p class="hint">Suggested price: <strong>${money(c.price, 'USD')}</strong>, about ${money(c.price * s.settings.usdMyr)}.</p>`}${book(c)}`; } catch (e) { if (mine === turn && form.isConnected) $('#answer').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+    };
+    form.oninput = () => { clearTimeout(wait); wait = setTimeout(count, 250); }; form.onsubmit = (e) => { e.preventDefault(); count(); }; count();
     $('#check').onsubmit = (e) => { e.preventDefault(); run(async () => {
       const q = e.target.q.value;
       if (/https?:\/\/|\bRM\s*\d/i.test(q)) await incoming(q); else await create({ name: q, target: 'ebay' });
@@ -141,6 +156,19 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       ${p ? `<dl class="sum"><div><dt>${p.label}</dt><dd>${money(p.v, a.currency)}</dd></div><div><dt>In ringgit</dt><dd>${money(p.revenueRm)}</dd></div><div><dt>Platform fees (estimate)</dt><dd>−${money(p.feesRm)}</dd></div>${p.dutyRm ? `<div><dt>US import duty (estimate)</dt><dd>−${money(p.dutyRm)}</dd></div>` : ''}<div><dt>Product and other costs</dt><dd>−${money(a.totalCostRm - a.shipRm)}</dd></div><div><dt>Shipping${a.ship && !a.ship.manual && a.shipRm ? `, SpeedPAK${a.ship.confirmed ? '' : ' (estimate)'}` : ''}</dt><dd>${a.shipRm ? `−${money(a.shipRm)}` : '–'}</dd></div><div class="total"><dt>You keep</dt><dd class="${p.profitRm > 0 ? 'good' : 'bad'}">${money(p.profitRm)} <small>${p.marginPct}% margin</small></dd></div>${p.roiPct == null ? '' : `<div><dt>ROI, profit for every RM100 you spend</dt><dd class="${p.roiPct > 0 ? 'good' : 'bad'}">${p.roiPct}%</dd></div>`}</dl>${range(it)}` : ''}
       ${v.warn.map((w) => `<p class="hint">${w}</p>`).join('')}
       ${it.decision === 'proceed' || locked(it) ? '' : `<div class="actions choose"><button class="primary go" data-proceed>${it.decision === 'skipped' ? 'Proceed after all' : `Proceed: build ${PLATFORM[it.target]} listing`}</button>${it.decision === 'skipped' ? '<span class="mute">You skipped this product.</span>' : '<button data-skip>Skip it</button>'}</div>`}`;
+  }
+  // Pengiraan untung rugi kau: apa yang sampai, apa yang keluar, titik pulang modal, dan banding dengan pasaran.
+  function book(c) {
+    if (!c) return '';
+    const line = (name, value, tone = '') => `<div><dt>${name}</dt><dd class="${tone}">${value}</dd></div>`; const tone = c.profitRm > 0 ? 'good' : 'bad';
+    return `<div class="bar"><h3>Profit and loss</h3>${checkTag(c)}</div><dl class="sum">${line('You receive, after fees', money(c.receivedRm))}${line('You spend, item and shipping', `−${money(c.spentRm)}`)}<div class="total"><dt>Profit</dt><dd class="${tone}">${money(c.profitRm)}</dd></div>${line('Kept from what you receive', `${c.keepPct}%`, tone)}${line('Return on what you spend (ROI)', `${c.roiPct}%`, tone)}${line('Break-even price', money(c.breakEven, 'USD'))}${c.goalPrice ? line(`Price to keep ${c.goalPct}%`, money(c.goalPrice, 'USD')) : ''}${c.market === null ? '' : `${line('Compared with the eBay price', `${Math.round(c.marketPct) > 0 ? '+' : Math.round(c.marketPct) < 0 ? '−' : ''}${Math.abs(Math.round(c.marketPct))}%`)}${line('Profit at the eBay price', money(c.atMarketRm), c.atMarketRm > 0 ? 'good' : 'bad')}`}</dl>
+      <ul class="risks notes">${c.notes.map((n) => `<li class="state ${n.level}"><b aria-hidden="true">${{ ok: '✓', care: '!', stop: '✕' }[n.level]}</b><span>${esc(n.text)}</span></li>`).join('')}</ul>`;
+  }
+  function lastSold(it) {
+    const s = it.sale; if (!s) return '';
+    const known = s.last || s.own || s.watch;
+    return `<div class="bar"><h3>When it last sold</h3>${pushTag(s.push)}</div><p>${saleLine(s)}</p>${s.monthly !== null || s.sold ? `<p class="mute">${[s.sold ? `About ${s.sold.toLocaleString('en-MY')} sold on eBay so far` : '', s.monthly !== null ? `about ${s.monthly.toLocaleString('en-MY')} a month` : ''].filter(Boolean).join(', ')}.</p>` : ''}
+      <p class="mute">Priority ${s.push.score} of 100: ${why(s.push)}.</p>${saleDates(s)}${known ? '' : `<p class="mute">eBay doesn't give sale dates to apps. Open ${ext(`https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(it.ebayQuery || it.name)}&LH_Sold=1&LH_Complete=1`, 'sold items on eBay ↗')} to see them, or add the page in Best sellers.</p>`}`;
   }
   const weightHint = (it) => (it.analysis.ship?.guess ? `${it.analysis.ship.guess.kg} estimated` : '');
   const shipHint = (it) => (it.analysis.ship?.rateRm ? `${it.analysis.ship.rateRm.toFixed(2)} SpeedPAK` : '');
@@ -241,7 +269,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     main.innerHTML = `<div class="hero" id="hero">${hero(it)}</div><ol class="steps" id="steps" aria-label="Progress">${steps(it)}</ol>
       ${it.error ? `<p class="note">${esc(it.error)}</p>` : ''}
       <h2>Compare prices</h2><div class="cols" id="compare">${compare(it)}</div>
-      <h2>Decide</h2><div class="decide"><section>${costs(it)}</section><section id="verdict">${verdict(it)}</section></div>
+      <h2>Decide</h2><div class="decide"><section>${costs(it)}</section><section id="verdict">${verdict(it)}</section></div><div class="cols"><section id="book" ${it.check ? '' : 'hidden'}>${book(it.check)}</section><section id="sale">${lastSold(it)}</section></div>
       ${it.decision === 'proceed' ? `<h2 id="listing">Your ${PLATFORM[it.target]} listing</h2>${editor(it)}` : ''}
       ${it.safety ? `<h2 id="safe">eBay safety check</h2><section id="safety">${safety(it)}</section>` : ''}
       <p><button class="danger" data-del="${it.id}">Delete product</button></p><div class="dock" id="dock" ${it.decision === 'proceed' ? '' : 'hidden'}>${dock(it)}</div>`;
@@ -256,7 +284,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   async function paint(it) {
     await idle();
     if (openId !== it.id || !$('#hero')) return;
-    $('#hero').innerHTML = hero(it); $('#steps').innerHTML = steps(it); $('#verdict').innerHTML = verdict(it); $('#ship').innerHTML = shipping(it); $('#costs [name=shippingRm]').placeholder = shipHint(it); const wf = $('#costs [name=packedKg]'); if (wf) wf.placeholder = weightHint(it); $('#dock').innerHTML = dock(it);
+    $('#hero').innerHTML = hero(it); $('#steps').innerHTML = steps(it); $('#verdict').innerHTML = verdict(it); $('#book').hidden = !it.check; $('#book').innerHTML = book(it.check); $('#sale').innerHTML = lastSold(it); $('#ship').innerHTML = shipping(it); $('#costs [name=shippingRm]').placeholder = shipHint(it); const wf = $('#costs [name=packedKg]'); if (wf) wf.placeholder = weightHint(it); $('#dock').innerHTML = dock(it);
     if ($('#safety')) { const on = document.activeElement?.closest?.('#safety') && document.activeElement.name; $('#safety').innerHTML = safety(it); if (on) $(`#safety [name="${on}"]`)?.focus(); }
     const again = $('.again'); if (again && usedOffer(it) && !again.contains(document.activeElement) && !$('[data-recheck]').price.value) again.outerHTML = recheck(it, usedOffer(it));
     if (!$('#edit')) return;
@@ -303,10 +331,21 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     await patch(); if (bad) toast(bad);
     if (ai()?.styles[m]) await Promise.all(fresh.map((u) => editPhoto(id, u, m)));
   }
+  // Dari tetingkap Finish: muat naik terus ke dalam draf, kemudian AI (kalau ada kunci) kemaskan di belakang.
+  async function quickPhotos(it, files) {
+    const m = modeNow(); const urls = []; let bad = null;
+    for (const f of files) {
+      if (it.listing.images.length + urls.length >= 12) { bad = 'You can add up to 12 photos.'; break; }
+      try { urls.push((await api('POST', '/images', await preparePhoto(f, m === 'basic'))).url); } catch (e) { bad = e.message; }
+    }
+    const next = put(await api('PATCH', `/items/${it.id}`, { listing: { images: [...it.listing.images, ...urls] } })); if (bad) toast(bad);
+    if (ai()?.styles[m]) for (const u of urls) editPhoto(it.id, u, m);
+    return next;
+  }
   // Tukar satu gambar dalam draf, walaupun kau dah buka halaman lain sementara menunggu.
   async function swap(id, from, to) {
     if (openId === id && $('#edit')) { photos = photos.map((u) => (u === from ? to : u)); await patch(); return; }
-    const it = (await api('GET', '/state')).items.find((i) => i.id === id); if (!it || locked(it) || !it.listing.images.includes(from)) return;
+    const it = await api('GET', `/items/${id}`); if (locked(it) || !it.listing.images.includes(from)) return;
     put(await api('PATCH', `/items/${id}`, { listing: { images: it.listing.images.map((u) => (u === from ? to : u)) } }));
   }
   async function editPhoto(id, url, style, own = false) {
@@ -396,20 +435,21 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       else await patch();
     }, e.submitter);
   });
-  const bulk = createBulk({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, pic, price, byHand });
+  const bulk = createBulk({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, pic, price, byHand, addPhotos: quickPhotos, show: (id) => { openId = id; go('barang'); visit(); } });
   function click(b) {
     if (bulk.click(b)) return true;
+    if ('cards' in b.dataset) { shown += 24; $('#cards').innerHTML = cards(); return true; }
     const d = b.dataset; const it = current();
     if ('paste' in d) run(async () => {
       let t = ''; try { t = await navigator.clipboard.readText(); } catch { $('#q').focus(); throw new Error('Paste the Shopee link into the box above, then press Check price.'); }
       if (!t.trim()) throw new Error('Nothing copied yet. In Shopee, press Share, then copy the link.');
       await incoming(t);
     }, b);
-    else if ('stale' in d) { filter = 'check'; openId = null; go('barang'); run(refresh); scrollTo(0, 0); }
+    else if ('stale' in d) { filter = 'check'; openId = null; go('barang'); visit(); }
     else if (d.group) { filter = d.group; home(); }
-    else if (d.open) { openId = d.open; go('barang'); run(refresh); scrollTo(0, 0); }
-    else if ('home' in d) { openId = null; run(refresh); scrollTo(0, 0); }
-    else if (d.step) { const a = items(); openId = a[(a.indexOf(it) + Number(d.step) + a.length) % a.length].id; detail(current()); scrollTo(0, 0); }
+    else if (d.open) { openId = d.open; go('barang'); visit(); }
+    else if ('home' in d) { openId = null; visit(); }
+    else if (d.step) { const a = items(); openId = a[(a.indexOf(it) + Number(d.step) + a.length) % a.length].id; visit(); }
     else if (d.price) run(async () => { const f = $('[name="l.price"]'); if (f) f.value = d.price; await patch(f ? undefined : { listing: { price: d.price } }); }, b);
     else if (d.weight) run(async () => { $('#costs [name=packedKg]').value = d.weight; await patch(); toast(`Packed weight set to ${d.weight} kg.`); }, b);
     else if (d.use) run(() => act('POST', `use/${d.use}`), b);
@@ -433,6 +473,9 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     else return false;
     return true;
   }
-  return { views: { barang: () => (current() ? detail(current()) : home()), lulus: bulk.view }, click, incoming, close: () => { openId = null; }, show: (id) => { openId = id || null; }, opened: () => openId };
+  // Senarai hanya bawa versi ringkas. Bahagian atas ditunjuk dulu, dan yang lain menyusul sebaik butiran sampai.
+  const soon = (it) => { photos = [...it.listing.images]; head('Price check'); main.innerHTML = `<div class="hero" id="hero">${hero(it)}</div>${bones(6)}`; };
+  const page = () => { const it = getState() && current(); if (!it) home(); else if (it.light) soon(it); else detail(it); };
+  return { views: { barang: page, lulus: bulk.view }, click, incoming, close: () => { openId = null; }, show: (id) => { openId = id || null; }, wanted: () => openId, opened: () => (getState() && !current() ? null : openId) };
 }
 export { BOX };

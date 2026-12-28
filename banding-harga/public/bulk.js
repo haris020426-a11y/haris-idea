@@ -1,3 +1,5 @@
+import { createFinish } from './finish.js';
+import { checkTag, ofItem, pushTag, recall, remember, saleLine, sortBox, sortBy } from './ui.js';
 // Lulus dan publish banyak listing sekali gus, atau ikut jadual. Setiap listing masih melalui kelulusan yang sama.
 const ZONE = { timeZone: 'Asia/Kuala_Lumpur' };
 export const when = (iso) => new Date(iso).toLocaleString('en-GB', { ...ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -18,24 +20,54 @@ export function plan(n, { at, every = 0, unit = 'hours' }, now = Date.now()) {
   return { times: Array.from({ length: n }, (_, i) => (!at && !i || !at && !gap ? null : new Date(start + gap * i).toISOString())) };
 }
 
-export function createBulk({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, pic, price, byHand }) {
+export function createBulk({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, pic, price, byHand, addPhotos, show }) {
   const main = $('#main'); const dialog = $('#dialog'); const picked = new Set();
   const items = () => getState().items;
   const finished = (it) => it.decision === 'proceed' && !it.missing.length && !it.unsaid?.length && !byHand(it);
   const ready = () => items().filter((it) => it.status === 'pending' || (finished(it) && (it.status === 'draft' || (it.status === 'simulated' && getState().live))));
   const keep = (it) => { const p = price(it); return p ? `You keep ${money(p.profitRm)} · ${p.marginPct}% margin${p.roiPct == null ? '' : ` · ROI ${p.roiPct}%`}` : ''; };
   const can = (it) => it.target === 'ebay';
+  const finish = createFinish({ $, esc, money, api, run, refresh, toast, getState, pic, keep, addPhotos });
 
+  // Dua senarai: yang dah siap untuk diluluskan, dan yang masih perlukan sesuatu daripada kau.
+  const KEYS = ['push', 'last', 'speed', 'roi', 'profit', 'low', 'high', 'newest'];
+  const noWeight = (i) => i.target === 'ebay' && i.shippingRm == null && !(i.packedKg > 0);
+  const NEED = { all: ['All', () => true], first: ['Push first', (i) => i.sale?.push.level === 'first'], ai: ['From Daily AI', (i) => Boolean(i.agent)], photo: ['Needs photos', (i) => !i.listing.images.length], weight: ['Needs weight', noWeight], promise: ['Needs your promises', (i) => i.unsaid?.length > 0], rule: ['eBay rule problem', (i) => i.safety?.level === 'stop'], poor: ['Not worth it', (i) => i.check?.level === 'stop'] };
+  let side = null; let sort = recall('lulus', 'push'); let need = 'all'; let words = ''; let shown = 24;
+  const sides = () => {
+    const done = ready(); const has = new Set(done);
+    return { ready: done, todo: items().filter((i) => i.decision === 'proceed' && !['published', 'publishing'].includes(i.status) && !has.has(i)), late: items().filter(waiting).sort((a, b) => a.startsAt.localeCompare(b.startsAt)) };
+  };
+  const match = (i) => { const t = `${i.name} ${i.listing.title}`.toLowerCase(); return words.toLowerCase().split(/\s+/).every((w) => t.includes(w)); };
+  const found = (list) => sortBy(list.filter((i) => NEED[need][1](i) && match(i)), sort, ofItem);
+  const lacks = (it) => [[!it.listing.images.length, 'Photos'], [noWeight(it), 'Weight'], [it.missing.some((m) => /^Fill in "/.test(m)), 'Details'], [it.unsaid?.length, 'Promises'], [it.safety?.level === 'stop', 'eBay rule']].filter(([x]) => x).map(([, t]) => `<span class="tag">${t}</span>`).join('');
+  const face = (it) => (it.listing.images[0] || !it.ebayResults?.[0]?.image ? pic(it) : `<img src="${esc(it.ebayResults[0].image)}" alt="" loading="lazy" class="ref">`);
+  function card(it, open) {
+    return `<div class="card"><span class="thumb">${face(it)}</span><span class="card-body"><span class="tags">${pushTag(it.sale?.push)}${it.check?.level === 'ok' ? '' : checkTag(it.check)}</span>${!open && can(it) ? `<label class="check"><input type="checkbox" data-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''}><strong>${esc(it.listing.title)}</strong></label>` : `<strong>${esc(it.listing.title)}</strong>`}
+      ${saleLine(it.sale)}${open ? `<span class="tags">${lacks(it) || `<small>${esc(it.missing[0] || '')}</small>`}</span>` : ''}
+      <span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${keep(it)}</small>${open ? '' : `<small>${it.target === 'ebay' ? 'eBay' : 'Shopee'} · quantity ${it.listing.stock}</small>`}</span>
+      <span class="actions">${open ? `<button class="primary" data-finish="${it.id}">Finish</button><button data-open="${it.id}">Open</button>` : `<button data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button>`}</span></span></div>`;
+  }
+  function list() {
+    const all = sides(); const box = $('#lulus'); if (!box) return;
+    if (side === 'late') {
+      box.innerHTML = `<section><ul class="queue">${all.late.map((it) => `<li><span class="mini">${pic(it)}</span><span><strong>${esc(it.listing.title)}</strong><small>${when(it.startsAt)} Malaysia time · ${newYork(it.startsAt)} in New York</small></span><button data-unschedule="${it.id}">Unschedule</button></li>`).join('')}</ul><p class="mute">eBay starts these by itself, even when this app is closed. The real start can be a few minutes off.</p></section>`; return;
+    }
+    const open = side === 'todo'; const rows = found(all[side]); const able = open ? [] : rows.filter(can); const on = able.filter((i) => picked.has(i.id)).length;
+    box.innerHTML = `${able.length ? `<div class="bar pick"><label class="check"><input type="checkbox" id="pick-all" ${on === able.length ? 'checked' : ''}><span>Select all ${able.length}</span></label><button class="primary" data-bulk ${picked.size ? '' : 'disabled'}>${picked.size ? `Publish or schedule ${picked.size}` : 'Select listings to publish'}</button></div>` : ''}
+      ${open && rows.length ? '<p class="mute">Press Finish to add what\'s missing, then go straight to the next one. When a listing is complete it moves to Ready.</p>' : ''}
+      <div class="cards">${rows.slice(0, shown).map((it) => card(it, open)).join('')}</div>${rows.length > shown ? `<button data-lagi>Show ${Math.min(24, rows.length - shown)} more of ${rows.length - shown}</button>` : ''}
+      ${rows.length ? '' : `<section><p class="empty">${all[side].length ? 'No listing matches. Clear the search or choose All.' : open ? 'Nothing to finish.' : all.todo.length ? 'Nothing is ready yet. Open To finish and complete a listing.' : 'Nothing is waiting. Finish a listing and it shows up here.'}</p></section>`}`;
+  }
   function view() {
-    const list = ready(); for (const id of picked) if (!list.some((i) => i.id === id)) picked.delete(id);
-    const late = items().filter(waiting).sort((a, b) => a.startsAt.localeCompare(b.startsAt)); const open = items().filter((i) => i.decision === 'proceed' && !['published', 'publishing'].includes(i.status) && !list.includes(i)).length;
-    const many = list.filter(can).length;
+    const all = sides(); for (const id of picked) if (!all.ready.some((i) => i.id === id)) picked.delete(id);
+    if (!side || (side !== 'ready' && !all[side].length)) side = all.ready.length || !all.todo.length ? 'ready' : 'todo';
+    const kinds = Object.entries(NEED).map(([k, [name, f]]) => [k, name, side === 'late' ? 0 : all[side].filter(f).length]).filter(([k, , n]) => k === 'all' || (n && (side === 'todo' || !['photo', 'weight', 'promise', 'rule'].includes(k)))); if (!kinds.some(([k]) => k === need)) need = 'all';
     head('Approvals', '<button data-tab="ai">Daily AI</button>');
-    main.innerHTML = `<p class="mute">Nothing goes on eBay or Shopee until you approve it here.</p>
-      ${many ? `<div class="bar pick"><label class="check"><input type="checkbox" id="pick-all" ${many === picked.size ? 'checked' : ''}><span>Select all ${many}</span></label><button class="primary" data-bulk ${picked.size ? '' : 'disabled'}>${picked.size ? `Publish or schedule ${picked.size}` : 'Select listings to publish'}</button></div>` : ''}
-      <div class="cards">${list.map((it) => `<div class="card"><span class="thumb">${pic(it)}</span><span class="card-body">${can(it) ? `<label class="check"><input type="checkbox" data-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''}><strong>${esc(it.listing.title)}</strong></label>` : `<strong>${esc(it.listing.title)}</strong>`}<span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${keep(it)}</small><small>${it.target === 'ebay' ? 'eBay' : 'Shopee'} · quantity ${it.listing.stock}</small></span><span class="actions"><button data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button></span></span></div>`).join('')}</div>
-      ${list.length ? '' : '<p>Nothing is waiting. Finish a listing and it shows up here.</p>'}${open ? `<p class="mute">${open} more listing${open > 1 ? 's' : ''} still need${open > 1 ? '' : 's'} something before you can approve.</p>` : ''}
-      ${late.length ? `<h2>Scheduled on eBay</h2><section><ul class="queue">${late.map((it) => `<li><span class="mini">${pic(it)}</span><span><strong>${esc(it.listing.title)}</strong><small>${when(it.startsAt)} Malaysia time · ${newYork(it.startsAt)} in New York</small></span><button data-unschedule="${it.id}">Unschedule</button></li>`).join('')}</ul><p class="mute">eBay starts these by itself, even when this app is closed. The real start can be a few minutes off.</p></section>` : ''}`;
+    main.innerHTML = `<div class="sift"><div class="seg" role="group" aria-label="List">${[['ready', 'Ready'], ['todo', 'To finish'], ...(all.late.length ? [['late', 'Scheduled']] : [])].map(([k, l]) => `<button data-side="${k}" aria-pressed="${k === side}">${l} ${all[k].length}</button>`).join('')}</div>
+      ${side === 'late' ? '' : `<input type="search" id="seek" value="${esc(words)}" placeholder="Search listings" aria-label="Search listings" autocomplete="off">${sortBox('lulus', KEYS, sort)}`}</div>
+      ${side === 'late' || kinds.length < 2 ? '' : `<div class="chips">${kinds.map(([k, name, n]) => `<button class="pill" data-need="${k}" aria-pressed="${k === need}">${name} ${n}</button>`).join('')}</div>`}<div id="lulus"></div>`;
+    list();
   }
 
   function box() {
@@ -81,12 +113,18 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
   }
 
   main.addEventListener('change', (e) => {
-    if (e.target.id === 'pick-all') { picked.clear(); if (e.target.checked) for (const it of ready().filter(can)) picked.add(it.id); view(); $('#pick-all')?.focus(); }
-    else if (e.target.dataset?.pick) { const id = e.target.dataset.pick; if (e.target.checked) picked.add(id); else picked.delete(id); view(); main.querySelector(`[data-pick="${id}"]`)?.focus(); }
+    if (e.target.id === 'pick-all') { picked.clear(); if (e.target.checked) for (const it of found(ready()).filter(can)) picked.add(it.id); list(); $('#pick-all')?.focus(); }
+    else if (e.target.dataset?.pick) { const id = e.target.dataset.pick; if (e.target.checked) picked.add(id); else picked.delete(id); list(); main.querySelector(`[data-pick="${id}"]`)?.focus(); }
+    else if (e.target.dataset?.sort === 'lulus') { sort = e.target.value; remember('lulus', sort); shown = 24; list(); }
   });
+  main.addEventListener('input', (e) => { if (e.target.id === 'seek') { words = e.target.value.trim(); shown = 24; list(); } });
   function click(b) {
     const d = b.dataset;
     if ('bulk' in d) box();
+    else if (d.side) { side = d.side; need = 'all'; shown = 24; view(); }
+    else if (d.need) { need = d.need; shown = 24; view(); }
+    else if ('lagi' in d) { shown += 24; list(); }
+    else if (d.finish) finish.open(d.finish, found(sides().todo).map((i) => i.id), show);
     else if (d.unschedule) { const it = items().find((i) => i.id === d.unschedule); confirmBox('Unschedule this listing?', `"${it.listing.title}" won't go live on ${when(it.startsAt)}. It goes back to being a draft here.`, 'Unschedule', () => api('POST', `/items/${it.id}/unschedule`)); }
     else return false;
     return true;

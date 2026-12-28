@@ -41,11 +41,15 @@ const MENU = [
 ];
 
 async function api(method, path, body) {
+  flying(1);
   try { return await backend.call(method, path, body); } catch (e) {
     if (e.status === 401 && path !== '/login') { login(e.message); throw new Error(e.message); }
     throw e;
-  }
+  } finally { flying(-1); }
 }
+// Garis nipis di atas skrin, hanya bila sesuatu ambil masa lebih 0.3 saat.
+let inFlight = 0; let slow = 0;
+function flying(n) { inFlight += n; if (inFlight && !slow) slow = setTimeout(() => document.body.classList.add('busy'), 300); if (!inFlight) { clearTimeout(slow); slow = 0; document.body.classList.remove('busy'); } }
 // Bar atas: tajuk halaman, jam Malaysia dan butang halaman tu.
 function head(title, tools = '') { $('#title').textContent = title; $('#tools').innerHTML = tools; }
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -55,12 +59,36 @@ tick(); setInterval(tick, 1000);
 let timer;
 function toast(m) { const t = $('#toast'); if (t.matches(':popover-open')) t.hidePopover(); t.textContent = m; t.showPopover(); clearTimeout(timer); timer = setTimeout(() => t.hidePopover(), 6000); }
 async function run(fn, btn) {
-  if (btn) btn.disabled = true;
-  try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; }
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+  try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } }
 }
-async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
+// Jawapan lama yang lambat sampai tak boleh timpa yang baru.
+let asked = 0; let applied = 0; let print = ''; let loadedAt = 0;
+async function load() {
+  const mine = ++asked; const next = await api('GET', `/state?period=${period}&open=${encodeURIComponent(products.wanted() || '')}`); if (mine < applied) return false;
+  applied = mine; loadedAt = Date.now(); const now = JSON.stringify(next); const same = now === print; print = now; state = next; return !same;
+}
+async function refresh() { await load(); render(); }
+const typing = () => dialog.open || Boolean(document.activeElement?.matches('input, textarea, select'));
+// Tukar halaman terus dari data yang dah ada, kemudian semak server di belakang. Lukis semula hanya kalau ada yang berubah.
+async function quiet() { const was = tab + products.wanted(); if (await load() && (was !== tab + products.wanted() || !typing() || main.querySelector('.bones'))) render(); }
+function visit() { if (!state) return run(refresh); render(); scrollTo(0, 0); run(quiet); }
 
-const BRAND = '<div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>';
+// Setiap halaman ada alamat sendiri, supaya butang Back dan bookmark berfungsi.
+const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', lulus: 'approvals', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tetapan: 'settings' };
+let shownAt = null;
+const route = () => { const id = tab === 'barang' && products.opened(); return SLUG[tab] + (id ? `/${id}` : ''); };
+function read() { const [slug, id] = location.hash.slice(1).split('/'); const t = Object.keys(SLUG).find((k) => SLUG[k] === slug) || 'papan'; tab = t; products.show(t === 'barang' && /^[\w-]{1,40}$/.test(id || '') ? id : null); }
+function sync() {
+  const now = route(); if (now === shownAt) return; const first = shownAt === null; shownAt = now;
+  main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); setTimeout(() => main.classList.remove('enter'), 480);
+  if (backend.phone || location.hash.slice(1) === now) return;
+  history[first ? 'replaceState' : 'pushState'](null, '', now ? `#${now}` : location.pathname);
+}
+addEventListener('popstate', () => { if (backend.phone || !state || setupCode() || document.body.classList.contains('locked')) return; if (dialog.open) dialog.close(); read(); shownAt = route(); render(); run(quiet); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state && Date.now() - loadedAt > 6e4 && !typing() && !document.body.classList.contains('locked')) run(quiet); });
+
+const BRAND = '<div class="brand"><svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5"/><circle cx="24" cy="24" r="19.5" class="fine"/><path d="M24 11.5v22M17.5 35.5h13M20 33.5h8M12.5 16.5h23M24 11.5a1.6 1.6 0 1 0 0-.01M13.5 16.5l-3.6 9.5h7.2zM34.5 16.5l-3.6 9.5h7.2zM9.9 26a3.6 3 0 0 0 7.2 0M30.9 26a3.6 3 0 0 0 7.2 0"/></svg><div><strong>Price Compare</strong><small>Buy well. Sell well.</small></div></div>';
 const HIDE = ['panduan', 'laporan', 'ai']; // di phone, halaman ni dibuka dari Dashboard atau Settings
 const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
@@ -87,14 +115,17 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? (backend.phone && m === 'Team' ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'lulus', 'laku', 'resit', 'dokumen', 'laporan'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
+  const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && m === 'Team' ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'lulus', 'laku', 'resit', 'dokumen', 'laporan'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
+  if (menu !== drawn) { const at = document.activeElement?.closest('#nav button')?.dataset.tab; $('#nav').innerHTML = drawn = menu; if (at) $(`#nav [data-tab="${at}"]`)?.focus(); }
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
   (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || agent.views[tab] || settings)();
+  sync();
 }
+let drawn = '';
 
 const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
@@ -173,9 +204,9 @@ function confirmBox(title, text, yes, fn) {
   dialog.showModal();
 }
 
-const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
+const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, visit });
 const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books });
-const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
+const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, visit });
 const agent = createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState: () => state, BOX });
 const reports = createReports({ $, head, api, run, refresh, toast, confirmBox, getState: () => state });
 const guide = createGuide({ $, head, esc, api, run, refresh, getState: () => state });
@@ -185,8 +216,8 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
-  if (d.period) { period = d.period; run(refresh); }
-  else if (d.tab) { tab = d.tab; reports.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); run(refresh); scrollTo(0, 0); }
+  if (d.period) { period = d.period; for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); run(refresh); }
+  else if (d.tab) { tab = d.tab; reports.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); visit(); }
   else if ('export' in d) run(backend.exportCsv, b);
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Rate updated.'); }, b);
   else if ('setup' in d) run(async () => { setup = await api('GET', '/ebay/setup'); render(); }, b);
@@ -206,7 +237,7 @@ document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.ta
 if (!backend.phone && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 // Peranti lain ubah data: lukis semula, kecuali kau tengah menaip atau ada tetingkap terbuka.
-const changed = (msg) => { if (msg) toast(msg); else if (!dialog.open && !document.activeElement?.matches('input, textarea, select')) run(refresh); };
+const changed = (msg) => { if (msg) toast(msg); else if (!typing()) run(refresh); };
 const boot = (was) => run(async () => {
   if (setupCode()) return createPassword(setupCode());
   const back = new URLSearchParams(backend.phone ? '' : location.search);
@@ -214,6 +245,7 @@ const boot = (was) => run(async () => {
   shared = [...new Set(['share_title', 'share_text', 'share_url'].map((k) => back.get(k)).filter(Boolean))].join(' ');
   if (shared) history.replaceState(null, '', '/');
   if (was?.tab) { tab = was.tab; period = was.period; products.show(was.open); }
+  if (!was?.tab && !backend.phone && !landed && !shared) read();
   try { await backend.start(changed); } catch (e) { main.textContent = e.message; return; }
   await refresh(); await land();
   if (was?.q && $('#q')) $('#q').value = was.q;

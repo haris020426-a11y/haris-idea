@@ -106,22 +106,35 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     },
 
     // Listing aktif yang barangnya berada di Malaysia, dengan anggaran eBay berapa dah terjual. Satu panggilan carian, kemudian satu bagi setiap barang.
-    async fromMalaysia({ q, category, words, take = 40 }) {
+    async fromMalaysia({ q, category, words, take = 40, page = 0 }) {
       const token = await getAppToken();
       const get = (path, place = market) => requestJson('eBay search', `${api}/buy/browse/v1/${path}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': place } });
-      const qs = new URLSearchParams({ ...(q || words ? { q: q || words } : {}), ...(category ? { category_ids: String(category) } : {}), limit: String(take), filter: 'itemLocationCountry:MY,conditions:{NEW},buyingOptions:{FIXED_PRICE}' });
+      const qs = new URLSearchParams({ ...(q || words ? { q: q || words } : {}), ...(category ? { category_ids: String(category) } : {}), limit: String(take), ...(page ? { offset: String(page * take) } : {}), filter: 'itemLocationCountry:MY,conditions:{NEW},buyingOptions:{FIXED_PRICE}' });
       const list = (await get(`item_summary/search?${qs}`)).itemSummaries || [];
       const rows = []; let missed = 0; let stop = null; const queue = list.filter((x) => x.price?.currency === 'USD' && x.itemLocation?.country !== undefined && x.itemLocation.country === 'MY');
       const worker = async () => { for (let x; !stop && (x = queue.shift());) {
         try {
           const d = await get(`item/${encodeURIComponent(x.itemId)}`); const price = Number(x.price.value); const ship = Number(x.shippingOptions?.[0]?.shippingCost?.value ?? 0);
           const id = String(x.legacyItemId || d.legacyItemId || x.itemId.split('|')[1]); if (!/^\d{9,15}$/.test(id)) continue;
-          rows.push({ id, title: String(x.title).slice(0, 200), url: `https://www.ebay.com/itm/${id}`, img: x.image?.imageUrl || x.thumbnailImages?.[0]?.imageUrl || null, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100, sold: Number(d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity) || 0, listed: d.itemCreationDate || x.itemCreationDate || null });
+          rows.push({ id, ref: x.itemId, title: String(x.title).slice(0, 200), url: `https://www.ebay.com/itm/${id}`, img: x.image?.imageUrl || x.thumbnailImages?.[0]?.imageUrl || null, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100, sold: Number(d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity) || 0, listed: d.itemCreationDate || x.itemCreationDate || null });
         } catch (e) { missed++; if ([401, 403, 429].includes(e.status)) stop = e; }
       } };
       await Promise.all(Array.from({ length: 6 }, worker));
       if (stop && !rows.length) throw stop;
-      return { rows, checked: rows.length, missed: missed + queue.length };
+      return { rows, checked: rows.length, missed: missed + queue.length, more: list.length >= take };
+    },
+    // Kiraan terjual sekarang untuk barang yang kau pantau, supaya app tahu bila ada jualan baru.
+    async soldNow(list) {
+      const token = await getAppToken(); const rows = []; const ended = []; let stop = null; const queue = [...list];
+      const worker = async () => { for (let x; !stop && (x = queue.shift());) {
+        try {
+          const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(x.ref || `v1|${x.id}|0`)}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
+          const n = d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity; if (n !== undefined) rows.push({ id: x.id, ref: x.ref, sold: Number(n) || 0 });
+        } catch (e) { if (e.status === 404) ended.push(x.id); else if ([401, 403, 429].includes(e.status)) stop = e; }
+      } };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      if (stop && !rows.length) throw stop;
+      return { rows, ended };
     },
 
     // Uji key: log masuk app dulu, kemudian satu carian. Carian perlukan kebenaran Browse API.

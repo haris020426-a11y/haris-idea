@@ -1,6 +1,7 @@
 // Dashboard, stok dan duit.
 import { stale } from './product.js';
 import { oldSold } from './sold.js';
+import { ofItem, pushTag, saleLine, sortBy } from './ui.js';
 const TYPE = { sale: 'Sale', purchase: 'Stock bought', expense: 'Expense', income: 'Other income', adjust: 'Stock adjustment' };
 const CHANNEL = { shopee: 'Shopee', ebay: 'eBay', other: 'Other' };
 const PERIOD = { today: 'Today', week: 'This week', month: 'This month', year: 'This year' };
@@ -115,6 +116,20 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     toast([r.added ? `${count(r.added, 'order')} added.` : '', r.failed.length > 1 ? `${r.failed.length} not added. ${r.failed[0].error}` : r.failed[0]?.error].filter(Boolean).join(' ') || 'Nothing to add.');
   }
 
+  // Untung rugi sebenar, seperti buku kau: jualan, tolak yuran, tolak kos barang yang terjual, tolak belanja.
+  const spans = () => `<div class="seg" role="group" aria-label="Period">${Object.entries(PERIOD).map(([k, l]) => `<button data-period="${k}" aria-pressed="${k === getState().report.period}">${l}</button>`).join('')}</div>`;
+  function pnl(pick) {
+    const { profit, period } = getState().report; if (!profit) return ''; const n = profit.now; const b = profit.before;
+    const line = (name, v, cls = '') => `<div class="${cls}"><dt>${name}</dt><dd>${v}</dd></div>`; const less = (v) => (v ? '−' + money(v) : money(0));
+    return `<section id="pnl"><div class="bar"><h3>Profit and loss</h3>${pick ? spans() : `<small>${PERIOD[period]}</small>`}</div><dl class="sum">${line('Sales', money(n.salesRm))}${line('Platform fees', less(n.feesRm))}${line('Cost of items sold', less(n.goodsRm))}${line('Gross profit', signed(n.grossRm), 'sub')}${n.otherRm ? line('Other income', money(n.otherRm)) : ''}${line('Expenses', less(n.costsRm))}<div class="total"><dt>Net profit</dt><dd class="${n.netRm < 0 ? 'bad' : n.netRm > 0 ? 'good' : ''}">${signed(n.netRm)}</dd></div></dl>
+      <p class="mute">${n.marginPct === null ? 'No sales in this period.' : `Gross margin ${n.marginPct}%${n.roiPct === null ? '' : `, ROI ${n.roiPct}% on the items sold`}.`} Net profit ${BEFORE[period]}: ${signed(b.netRm)}. Stock you bought but haven't sold isn't counted as a loss.</p>${n.noCost ? `<p class="hint">${count(n.noCost, 'sale')} ${n.noCost === 1 ? 'has' : 'have'} no purchase cost recorded, so the real profit is lower. Record what you paid under Stock in.</p>` : ''}</section>`;
+  }
+  // Lima barang yang patut disiapkan dulu: baru terjual, laku, dan untungnya sihat.
+  function pushFirst() {
+    const all = getState().items.filter((i) => i.sale && i.decision !== 'skipped' && !['published', 'publishing'].includes(i.status) && ['first', 'next'].includes(i.sale.push.level)); if (!all.length) return '';
+    return `<section id="push"><div class="bar"><h3>Push these first</h3><button class="link" data-tab="lulus">View all</button></div>${sortBy(all, 'push', ofItem).slice(0, 5).map((i) => `<div class="line"><span><strong>${esc(i.listing.title || i.name)}</strong>${saleLine(i.sale)}</span><span class="end-col">${pushTag(i.sale.push)}<button data-open="${i.id}">Open</button></span></div>`).join('')}</section>`;
+  }
+
   function attention() {
     const s = getState(); const out = [];
     const tracked = s.items.filter((i) => i.stock.moves);
@@ -142,14 +157,14 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const stock = s.items.filter((i) => i.stock.moves);
     const channels = Object.keys(CHANNEL).map((k) => [k, c.channels[k] || { orders: 0, sales: 0 }]);
     charts = [];
-    head('Dashboard', `<div class="seg" role="group" aria-label="Period">${Object.entries(PERIOD).map(([k, l]) => `<button data-period="${k}" aria-pressed="${k === r.period}">${l}</button>`).join('')}</div>${s.phone ? '' : '<button data-scan>Scan receipt</button>'}${recordBtn}`);
+    head('Dashboard', `${spans()}${s.phone ? '' : '<button data-scan>Scan receipt</button>'}${recordBtn}`);
     main.innerHTML = `${s.ledgerCount ? '' : '<section class="start"><div><strong>Start here</strong><p class="mute">Your numbers fill in as you record what you buy and sell.</p></div><div class="actions"><button class="primary" data-record="purchase">Add stock you have</button><button data-record="sale">Record a sale</button><button data-tab="barang">Check a price</button></div></section>'}
     <section class="tiles">${tile('Money in', money(c.moneyIn), vs(p.moneyIn))}${tile('Money out', money(c.moneyOut), vs(p.moneyOut))}${tile('Net cash', signed(c.net), c.net < 0 ? 'More out than in' : 'Money in minus money out', c.net < 0 ? 'bad' : '')}${tile('Upcoming payouts', money(r.payouts.totalRm), wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting')}</section>
     ${chartCard('c-money', 'Money in and out (RM)', ['moneyIn', 'moneyOut'], money, 'No money moved in this period.', 200, true)}
     <section class="tiles small">${tile('Orders', c.orders, vs(p.orders, String))}${tile('Average order', c.avgOrder === null ? '–' : money(c.avgOrder), c.orders ? 'Before fees' : 'No orders yet')}${tile('Stock in', count(c.unitsIn, 'unit'), vs(p.unitsIn, String))}${tile('Stock out', count(c.unitsOut, 'unit'), vs(p.unitsOut, String))}</section>
-    <div class="board"><div>${attention()}${chartCard('c-stock', 'Stock in and out (units)', ['unitsIn', 'unitsOut'], (v) => v.toLocaleString('en-MY'), 'No stock moved in this period.', 4)}
+    <div class="board"><div>${attention()}${pushFirst()}${chartCard('c-stock', 'Stock in and out (units)', ['unitsIn', 'unitsOut'], (v) => v.toLocaleString('en-MY'), 'No stock moved in this period.', 4)}
     <section><div class="bar"><h3>Sales by channel</h3><small>Share of sales, ${PERIOD[r.period].toLowerCase()}</small></div>${channels.map(([k, v]) => `<div class="line channel"><span class="logo ${k}">${CHANNEL[k]}</span><span>${count(v.orders, 'order')}</span><span class="amount">${money(v.sales)}</span><span class="share">${c.sales ? ((v.sales / c.sales) * 100).toFixed(1) : '0.0'}%</span></div>`).join('')}</section></div>
-    <div><section><div class="bar"><h3>Payouts</h3><button class="link" data-tab="duit">View all</button></div><div class="bank"><span>Waiting to reach your bank</span><strong>${money(r.payouts.totalRm)}</strong><small>${wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting'}</small></div>${payoutRows(wait.slice(0, 3)) + payoutRows(r.payouts.recent.slice(0, wait.length ? 2 : 4)) || '<p class="mute empty">Sales you record show up here until the money reaches your bank.</p>'}</section>
+    <div>${pnl()}<section><div class="bar"><h3>Payouts</h3><button class="link" data-tab="duit">View all</button></div><div class="bank"><span>Waiting to reach your bank</span><strong>${money(r.payouts.totalRm)}</strong><small>${wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting'}</small></div>${payoutRows(wait.slice(0, 3)) + payoutRows(r.payouts.recent.slice(0, wait.length ? 2 : 4)) || '<p class="mute empty">Sales you record show up here until the money reaches your bank.</p>'}</section>
     <section><div class="bar"><h3>Stock on hand</h3><button class="link" data-tab="stok">View all</button></div>${stock.length ? `<table><thead><tr><th>Product</th><th>Units</th></tr></thead><tbody>${stock.toSorted((a, b) => a.stock.onHand - b.stock.onHand).slice(0, 6).map((i) => `<tr><td>${esc(i.name)}</td><td>${i.stock.onHand}</td></tr>`).join('')}</tbody></table>` : '<p class="mute empty">No stock recorded yet.</p>'}</section></div></div>`;
     charts.forEach(draw); loadOrders().catch(() => {});
   }
@@ -178,7 +193,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const s = getState(); const p = s.report.payouts;
     const list = s.ledger.filter((e) => e.type !== 'adjust' && (filter === 'all' || (filter === 'in' ? ['sale', 'income'] : ['purchase', 'expense']).includes(e.type)));
     head('Money', s.phone ? '<button class="primary" data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button><button data-export>Export for Excel</button>' : '<button class="primary" data-scan>Scan receipt</button><button data-documents>Create document</button><button data-record="sale">+ Money in</button><button data-record="expense">+ Money out</button><a class="btn" href="/api/export.csv" download>Export for Excel</a>');
-    main.innerHTML = `${s.phone ? '' : books.nav('duit')}${orderSection()}<section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
+    main.innerHTML = `${s.phone ? '' : books.nav('duit')}${orderSection()}${pnl(true)}<section><div class="bar"><h3>Upcoming payouts</h3><strong>${money(p.totalRm)}</strong></div>${payoutRows(p.waiting) || '<p class="mute empty">Nothing waiting. All recorded sales have been paid out.</p>'}</section>
     <section><div class="bar"><h3>Transactions</h3><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['in', 'In'], ['out', 'Out']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${l}</button>`).join('')}</div></div>${entryRows(list)}${older(s)}</section>`;
     loadOrders().catch(() => {});
   }

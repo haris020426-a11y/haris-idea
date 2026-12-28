@@ -26,7 +26,7 @@ export function openStore(dir) {
   const db = { items: [], ledger: [], tokens: {}, keys: {}, ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
   const save = () => {
     const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(db));
     // Tulis penuh dulu, baru ganti, supaya data tak rosak separuh jalan.
     // Di Windows, antivirus boleh kunci fail sekejap, jadi cuba lagi sampai kira-kira setengah saat.
     for (let n = 0; ; n++) {

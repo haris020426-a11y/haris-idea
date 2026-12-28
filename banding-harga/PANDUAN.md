@@ -133,6 +133,48 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - Kau pun boleh tulis sendiri dengan **Add report**. Had: 500 laporan, 60 laporan sejam.
 - Laporan AI ialah nasihat sahaja dan boleh silap. Semak dulu sebelum beli stok atau tukar harga.
 
+## Daily AI: draf listing setiap hari
+
+Buka **Daily AI**. Bila dihidupkan, setiap hari selepas jam yang kau pilih, app akan:
+
+1. Cari barang yang laku di eBay daripada penjual di Malaysia, dalam 10 kategori. Hari berikutnya ia sambung ke halaman carian seterusnya, supaya barang yang keluar tak sama.
+2. Cari harga Shopee, dan simpan yang **bawah RM30** sahaja.
+3. Tetapkan harga dengan **ROI sekurang-kurangnya 50%** selepas yuran dan pos, kemudian semak dengan pengiraan untung rugi kau. Yang rugi, untungnya nipis, atau harganya lebih 10% atas harga eBay sekarang ditolak.
+4. Buat draf listing, sampai **100 sehari**. Bila 500 draf masih menunggu, ia berhenti menambah.
+
+AI **tak pernah publish**. Setiap listing tunggu kau di **Approvals**. Had harga, ROI, bilangan dan jam boleh ditukar di bahagian **Rules**.
+
+- **Tanpa key Shopee Affiliate**, app tak boleh cari harga Shopee sendiri. Ia senaraikan barang yang patut disemak di **Needs a Shopee price** (sampai 100). Kau taip harga, dan draf terus dibuat kalau lulus.
+- **Dengan key Claude**, padanan barang disemak lebih teliti (saiz, bilangan, versi). Tanpanya, padanan ikut nama sahaja.
+- Beli barang dulu dan semak sebelum kau luluskan. eBay tak benarkan hantar terus dari penjual Shopee kepada pembeli.
+
+## Approvals: siapkan dan luluskan dengan cepat
+
+- **Ready** ialah listing yang dah lengkap. Tanda satu, beberapa atau semua, kemudian publish atau jadualkan.
+- **To finish** ialah listing yang masih kurang sesuatu. Tekan **Finish**: satu tetingkap tunjuk hanya apa yang kurang (gambar, berat, butiran wajib, tiga pengesahan), kemudian terus ke listing seterusnya.
+- **Sort by**: Push first, Last sold, Sells fastest, Highest ROI, Highest profit, harga atau terbaru. App ingat pilihan kau. Ada juga carian dan tapisan, contohnya **Needs photos**.
+
+## Bila barang terakhir terjual, dan yang mana patut dipush dulu
+
+eBay tak beri tarikh jualan kepada app. Jadi app guna tiga sumber:
+
+- **Tarikh tepat**, bila kau salin halaman Sold items eBay di Best sellers.
+- **Antara dua masa**, bila bilangan terjual eBay naik di antara dua semakan. App menyemak barang dalam draf sekali sehari, jadi maklumat ni bertambah selepas beberapa hari.
+- **Jualan kau sendiri** dalam rekod.
+
+Tanda **Push first** beri skor 0 hingga 100: jualan terbaru (40), kelajuan jualan (30) dan ROI (30). Barang yang tarikhnya belum diketahui tak akan dapat Push first. Barang yang rugi atau melanggar peraturan eBay dapat 0. Senarai **Push these first** ada di Dashboard.
+
+## Pengiraan untung rugi
+
+Pengiraan ni datang daripada buku kau, dan digunakan di halaman barang, Approvals, Daily AI dan **Profit calculator** di Price check:
+
+- **You receive** = harga jual tolak yuran eBay, tukaran wang dan duti. **You spend** = barang, pos dan kos lain.
+- **Kept from what you receive** = untung dibahagi duit yang sampai. **ROI** = untung dibahagi duit yang kau keluarkan.
+- **Break-even price** = harga yang tak untung, tak rugi. **Price to keep 30%** ikut Minimum margin dalam Settings.
+- Amaran keluar bila rugi, untung bawah 10%, atau harga lari jauh daripada harga eBay sekarang.
+
+**Profit and loss** di Dashboard dan Money tunjuk untung sebenar: jualan, tolak yuran, tolak kos barang yang terjual, tolak belanja. Stok yang belum terjual tak dikira sebagai rugi.
+
 ## ROI dan General
 
 - **ROI** = untung dibanding duit yang kau keluarkan (barang, pos, kos lain). ROI 60% bermaksud belanja RM100, untung RM60 selepas yuran. **Margin** = untung dibanding harga jual.

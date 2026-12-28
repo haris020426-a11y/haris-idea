@@ -1,5 +1,6 @@
 // Resit perbelanjaan (scan, semak, simpan) dan dokumen bisnes (invois, slip gaji dan lain-lain).
 import { preparePhoto } from './photo.js';
+import { bones } from './ui.js';
 
 const DOC = {
   invoice: { name: 'Invoice', about: 'Ask a customer to pay', to: 'Bill to', pay: 'Record money received' },
@@ -18,7 +19,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const NUM = 'type="number" step="0.01" min="0" inputmode="decimal"';
 const PHOTO = 'image/jpeg,image/png,image/webp';
 
-export function createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go }) {
+export function createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go, visit }) {
   const main = $('#main'); const dialog = $('#dialog');
   let queue = []; let photo = null; let found = null; // resit yang sedang dibuka
   let year = null; let book = null; let docs = null; let draft = null;
@@ -87,7 +88,7 @@ export function createBooks({ $, head, esc, money, api, run, refresh, toast, con
   function receipts() {
     head('Receipts', '<button class="primary" data-scan>Scan receipt</button><button data-print="book">Print for LHDN</button><a class="btn" href="/api/export.csv" download>Export for Excel</a>');
     const s = getState();
-    if (!book) { main.innerHTML = `${nav('resit')}<p class="mute empty">Loading…</p>`; run(async () => { await loadBook(); if ($('.books-nav [data-tab=resit][aria-pressed=true]')) receipts(); }); return; }
+    if (!book) { main.innerHTML = `${nav('resit')}${bones(4)}`; run(async () => { await loadBook(); if ($('.books-nav [data-tab=resit][aria-pressed=true]')) receipts(); }); return; }
     const kept = book.rows.filter((r) => r.receipt).length;
     main.innerHTML = `${nav('resit')}${s.reader.hasKey ? '' : '<section class="start"><div><strong>Let the app fill in receipts</strong><p class="mute">Add your Claude API key once. Until then you can still upload the photo and type the details.</p></div><div class="actions"><button data-tab="tetapan">Open Settings</button></div></section>'}
       <section class="tiles small"><div><span class="mute">Spent in ${book.year}</span><strong>${money(book.totalRm)}</strong><small>Expenses and stock bought</small></div><div><span class="mute">Receipts kept</span><strong>${kept}</strong><small>of ${book.rows.length} records</small></div><div><span class="mute">Without a receipt</span><strong class="${book.missing.count ? 'bad' : ''}">${money(book.missing.totalRm)}</strong><small>${book.missing.count} record${book.missing.count === 1 ? '' : 's'}</small></div><div><label for="year">Year</label><select id="year">${book.years.map((y) => `<option ${y === book.year ? 'selected' : ''}>${y}</option>`).join('')}</select></div></section>
@@ -138,7 +139,7 @@ export function createBooks({ $, head, esc, money, api, run, refresh, toast, con
     const ready = Boolean(getState().business.name);
     main.innerHTML = `${nav('dokumen')}${ready ? '' : '<section class="start"><div><strong>Add your business details first</strong><p class="mute">Your name, address and logo appear at the top of every document.</p></div><div class="actions"><button class="primary" data-business>Add business details</button></div></section>'}
       <section><div class="bar"><h3>Create a document</h3>${ready ? '<button data-business>Business details</button>' : ''}</div><div class="kinds">${Object.entries(DOC).map(([k, t]) => `<button data-doc="${k}" ${ready ? '' : 'disabled'}><strong>${t.name}</strong><small>${t.about}</small></button>`).join('')}</div></section>
-      <section><h3>Saved documents</h3><div id="docs">${docs ? docRows() : '<p class="mute empty">Loading…</p>'}</div></section>`;
+      <section><h3>Saved documents</h3><div id="docs">${docs ? docRows() : bones(4)}</div></section>`;
     run(async () => { docs = (await api('GET', '/docs')).docs; if ($('#docs')) $('#docs').innerHTML = docRows(); });
   }
   const docRows = () => docs.map((d) => `<div class="line"><span><button class="link" data-doc-open="${d.id}">${esc(d.no)}</button> ${status(d)}<small>${DOC[d.type].name} · ${esc(d.party.name)} · ${d.type === 'payslip' ? month(d.month) : date(d.date)}</small></span><span class="amount">${d.type === 'delivery' ? '' : `<strong>${money(d.totalRm)}</strong>`}</span></div>`).join('') || '<p class="mute empty">Nothing yet. Choose a document above.</p>';
@@ -191,7 +192,7 @@ export function createBooks({ $, head, esc, money, api, run, refresh, toast, con
     else if (d.print === 'book') run(async () => { if (!book) await loadBook(); if (!book.rows.length) throw new Error('There is nothing to print for this year.'); await printBook(); }, b);
     else if (d.print) run(async () => { docs ||= (await api('GET', '/docs')).docs; const x = doc(d.print); await print(paper(x), `${x.no} ${x.party.name}`); }, b);
     else if ('business' in d) business();
-    else if ('documents' in d) { go('dokumen'); run(refresh); scrollTo(0, 0); }
+    else if ('documents' in d) { go('dokumen'); visit(); }
     else if (d.doc) run(async () => { docs ||= (await api('GET', '/docs')).docs; editor(d.doc, doc(d.from)); });
     else if (d.docOpen) show(doc(d.docOpen));
     else if ('addLine' in d) { $('#doc-lines').insertAdjacentHTML('beforeend', lineRow({}, draft.type !== 'delivery')); $('#doc-lines').lastElementChild.querySelector('input').focus(); }

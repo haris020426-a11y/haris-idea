@@ -1,4 +1,5 @@
 // Seller guide: kesihatan akaun sekarang, persediaan, langkah setiap order, dan apa nak buat bila ada masalah.
+import { bones } from './ui.js';
 export function createGuide({ $, head, esc, api, run, refresh, getState }) {
   const main = $('#main'); let guide = null; let health = null; let trouble = ''; let tried = 0;
   const rule = (k) => { const p = k && getState().policy[k]; return p ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>` : ''; };
@@ -19,7 +20,7 @@ export function createGuide({ $, head, esc, api, run, refresh, getState }) {
       <p class="mute">Your official score is on eBay's <a href="https://www.ebay.com/sh/performance" target="_blank" rel="noopener noreferrer">Seller Hub performance page ↗</a>. eBay updates it on the 20th of each month.</p></section>`;
   }
   function draw() {
-    head('Seller guide'); if (!guide) { main.innerHTML = '<p class="mute">Loading…</p>'; return; }
+    head('Seller guide'); if (!guide) { main.innerHTML = bones(4); return; }
     const done = guide.setup.filter(isDone).length;
     main.innerHTML = `<p class="lead">Stay within eBay's rules and ship on time. That is what keeps an account open. No app can promise you will never be restricted, because eBay makes that decision.</p>${now()}
       <section><div class="bar"><h3>Set up once</h3><span class="mute">${done} of ${guide.setup.length} done</span></div><ul class="ticks">${guide.setup.map((x) => `<li><label class="check"><input type="checkbox" data-guide="${x.id}" ${isDone(x) ? 'checked' : ''} ${x.auto ? 'disabled' : ''}><span><strong>${esc(x.title)}</strong><small>${esc(x.text)}${x.link ? ` <a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : ''}${x.auto && !isDone(x) ? ' This ticks itself when it\'s done in Settings.' : ''}</small></span></label></li>`).join('')}</ul></section>
