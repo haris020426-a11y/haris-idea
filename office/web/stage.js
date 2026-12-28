@@ -42,8 +42,8 @@ void main(){vec3 v=normalize(d);float sd=clamp(dot(v,sun),0.,1.),y=clamp(v.y,0.,
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromCubemap(cube.texture).texture; pm.dispose();
   scene.fog = new THREE.FogExp2(0xc07a78, .00125);
 
-  const sun = new THREE.DirectionalLight(new THREE.Color(1, .58, .32), 5.2); sun.position.copy(SUN).multiplyScalar(70).add(V(20, 0, 14)); sun.target.position.set(20, 0, 14);
-  sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 19, bottom: -16, near: 20, far: 125 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .025; sun.shadow.radius = 3;
+  const sun = new THREE.DirectionalLight(new THREE.Color(1, .58, .32), 5.2); sun.position.copy(SUN).multiplyScalar(70).add(V(29, 0, 13)); sun.target.position.set(29, 0, 13);
+  sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 22, bottom: -20, near: 15, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .025; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
 
   // ---------- water
@@ -80,7 +80,7 @@ void main(){vec3 v=normalize(d);float sd=clamp(dot(v,sun),0.,1.),y=clamp(v.y,0.,
     }
     im.count = c; im.frustumCulled = false; scene.add(im);
     // our own tower under the office
-    const tower = new THREE.InstancedMesh(box, cityMat(), 9); [[15, 13, 29.6, 25.6, -GROUND - 1.45], [36, 10, 11.8, 19.8, -GROUND - .62], [35.9, .35, 12.2, .3, .9, 1], [3.5, 27, 6.8, 1.8, -GROUND - .62], [23, 27, 13.8, 1.8, -GROUND - .62], [15, .35, 29.6, .3, .9, 1], [.35, 13, .3, 25.6, .9, 1], [29.65, 23, .3, 5.6, .9, 1], [9, 25.65, 17, .3, .9, 1]].forEach(([x, z, w, d, h, rim], i) => { M.compose(V(x, rim ? -1.5 : GROUND, z), new THREE.Quaternion(), V(w, h, d)); tower.setMatrixAt(i, M); tower.setColorAt(i, new THREE.Color(.82, .72, .66)); }); tower.frustumCulled = false; scene.add(tower);
+    const tower = new THREE.InstancedMesh(box, cityMat(), 9); [[15, 13, 29.6, 25.6, -GROUND - 1.45], [44, 10, 27.8, 19.8, -GROUND - .62], [43.9, .35, 28.2, .3, .9, 1], [3.5, 27, 6.8, 1.8, -GROUND - .62], [23, 27, 13.8, 1.8, -GROUND - .62], [15, .35, 29.6, .3, .9, 1], [.35, 13, .3, 25.6, .9, 1], [29.65, 23, .3, 5.6, .9, 1], [9, 25.65, 17, .3, .9, 1]].forEach(([x, z, w, d, h, rim], i) => { M.compose(V(x, rim ? -1.5 : GROUND, z), new THREE.Quaternion(), V(w, h, d)); tower.setMatrixAt(i, M); tower.setColorAt(i, new THREE.Color(.82, .72, .66)); }); tower.frustumCulled = false; scene.add(tower);
     // cars: pairs of lights running along the road
     const n = 46, geo = new THREE.BoxGeometry(4.2, 1.2, 1.9), cars = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: .25, metalness: .4 }), n), glow = new THREE.InstancedMesh(new THREE.BoxGeometry(.3, .35, 1.7), new THREE.MeshBasicMaterial({ fog: false }), n * 2), cs = [];
     for (let i = 0; i < n; i++) { const dir = i % 2 ? 1 : -1; cs.push({ x: -700 + r() * 1100, v: dir * (9 + r() * 7), o: dir > 0 ? -43 : -35 }); cars.setColorAt(i, new THREE.Color().setHSL(r(), .5 * r(), .25 + r() * .4)); glow.setColorAt(i * 2, new THREE.Color(14, 11, 7)); glow.setColorAt(i * 2 + 1, new THREE.Color(9, .5, .4)); }
@@ -161,7 +161,14 @@ float ca(vec2 p){float c=0.;vec2 q=p;for(int i=0;i<3;i++){float t=uT*(.55-.12*fl
   function neon(text, w, h, color, x, y, z, k = 3.2) {
     const t = canvasTex(1024, Math.round(1024 * h / w), (g, W, H) => { let f = H * .74; const parts = text.split(' '), two = text.length > 14 && parts.length > 1 && h / w > .33, half = Math.ceil(parts.length / 2), lines = two ? [parts.slice(0, half).join(' '), parts.slice(half).join(' ')] : [text]; if (two) f = H * .46; const wide = () => Math.max(...lines.map(l => g.measureText(l).width)), stroke = () => lines.forEach((l, i) => g.strokeText(l, W / 2, H * (two ? .27 + i * .46 : .5))); const font = () => g.font = `italic 700 ${f}px "Barlow Condensed","Arial Narrow",sans-serif`; font(); while (wide() > W * .9) { f *= .94; font(); } g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.shadowColor = color; g.strokeStyle = color; g.shadowBlur = 46; g.lineWidth = 9; stroke(); g.shadowBlur = 18; stroke(); g.shadowBlur = 0; g.strokeStyle = '#fff6fb'; g.lineWidth = 3.4; stroke(); });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(k, k, k), side: THREE.DoubleSide, fog: false })); m.position.set(x, y, z); m.renderOrder = 4; signs.add(m); }
-  function setSigns(title, depts, zones, colors) { for (const o of [...signs.children]) { o.material.map.dispose(); o.material.dispose(); o.geometry.dispose(); o.removeFromParent(); } depts.forEach((d, i) => neon(d, 3.5, .8, colors[i], zones[i][0] + 3, 2.05, zones[i][1] - .08)); neon(title, 2.95, 1.16, '#ff4d95', 21.95, 2.22, .07); neon('Stor sampel', 2.6, .75, '#19d3c5', 39.4, 2.75, .1, 2.6); neon('Pantri', 2.2, .75, '#ffb35c', 27.5, 2.45, .06, 2.6); }
+  function setSigns(title, depts, zones, colors) { for (const o of [...signs.children]) { o.material.map.dispose(); o.material.dispose(); o.geometry.dispose(); o.removeFromParent(); } depts.forEach((d, i) => neon(d, 3.5, .8, colors[i], zones[i][0] + 3, 2.36, zones[i][1] - .02)); neon(title, 2.95, 1.16, '#ff4d95', 21.95, 2.22, .07); neon('Stor sampel', 2.6, .75, '#19d3c5', 39.4, 2.75, .1, 2.6); neon('Pantri', 2.2, .75, '#ffb35c', 27.5, 2.45, .06, 2.6); }
+
+  // name plates standing on the back wall of each room
+  const plates = new THREE.Group(); scene.add(plates); let plated = '';
+  function setRooms(list) { const k = JSON.stringify(list); if (k === plated) return; plated = k; for (const o of [...plates.children]) { o.material.map.dispose(); o.material.dispose(); o.removeFromParent(); }
+    for (const r of list) { const t = canvasTex(512, 104, (g, w, h) => { g.fillStyle = '#1b0f26'; g.fillRect(0, 0, w, h); g.fillStyle = r.color; g.fillRect(0, 0, 12, h); g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = '700 62px "Barlow Condensed",sans-serif'; g.fillText(r.name, 30, h / 2 + 3, 210); const n = Math.min(210, g.measureText(r.name).width); g.fillStyle = '#ffc9a8'; g.font = '600 40px "Barlow Condensed",sans-serif'; g.fillText(r.app, 48 + n, h / 2 + 5, w - 62 - n); });
+      const m = new THREE.Mesh(plateGeo, new THREE.MeshBasicMaterial({ map: t })); m.position.set(r.x, 1.7, r.z + .02); plates.add(m); } }
+  const plateGeo = new THREE.PlaneGeometry(1.7, .345);
 
   // ---------- staff bodies
   const models = {}; for (const m of people.scene.children) models[m.name] = m;
@@ -247,7 +254,7 @@ c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c));c+=(fract
   function render(dt) { time.value += dt; world.traffic(dt); renderer.info.reset(); if (frame++ % TIERS[tier].every === 0) renderer.shadowMap.needsUpdate = true; composer.render(dt); pace(dt); }
   const ready = () => renderer.compileAsync ? Promise.race([renderer.compileAsync(scene, camera), new Promise(ok => setTimeout(ok, 6000))]).catch(() => { }) : null; // build the shaders behind the splash, not during the first turn
   renderer.info.autoReset = false; const pv = V(0, 0, 0); const project = (x, y, z) => { pv.set(x, y, z); const near = pv.distanceTo(camera.position); pv.project(camera); return [(pv.x + 1) / 2 * W0, (1 - pv.y) / 2 * H0, near, pv.z < 1]; };
-  return { THREE, renderer, scene, camera, size, render, project, setSigns, setBoard, setResearch, setDesk, ready, tiers: TIERS.length, makePerson, removePerson, paint, animate, place, models: Object.keys(models), info: () => ({ tier, ...renderer.info.render }), setTier };
+  return { THREE, renderer, scene, camera, size, render, project, setSigns, setBoard, setResearch, setRooms, setDesk, ready, tiers: TIERS.length, makePerson, removePerson, paint, animate, place, models: Object.keys(models), info: () => ({ tier, ...renderer.info.render }), setTier };
 }
 const world = {};
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

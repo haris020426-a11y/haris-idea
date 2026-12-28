@@ -1,3 +1,4 @@
+import { createStage } from './stage.js';
 import { createFlat } from './flat.js';
 import { parseSold, groupSold, soldUrl } from './sold.js';
 import { flatten } from './salin.js';
@@ -7,7 +8,7 @@ const STATUS = { kerja: ['Kerja', 'var(--k)', '#3fd79a'], mesyuarat: ['Mesyuarat
 const STYLES = { biasa: 'Rambut pendek', panjang: 'Rambut panjang', tudung: 'Tudung', topi: 'Topi', cermin: 'Cermin mata', kemas: 'Kot dan tali leher' };
 const VARIANTS = { biasa: 3, panjang: 2, tudung: 2, topi: 2, cermin: 2, kemas: 2 };
 const SHIRT = ['#e2674a', '#1f8a83', '#d9a441', '#3a6fc4', '#8a4fae', '#4f9b57', '#e9edf0', '#c74572'];
-const ZONES = [[8, 8], [15, 8], [8, 14], [15, 14], [33, 8]], SIGN = ['#ff5a3c', '#ffb02e', '#19d3c5', '#b45cff', '#8dff5a'], MAPW = 42, MAPH = 28;
+const ZONES = [[47.25, .4], [11.75, 8.3], [42, 10.3], [47.25, 5.3], [33.5, 7.3]], SIGN = ['#ff5a3c', '#ffb02e', '#19d3c5', '#b45cff', '#8dff5a'], MAPW = 58, MAPH = 28;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let depts = ['iPainter', 'Jualan online', 'Jernih Solar', 'Digital', 'Research'], title = 'THREESIXTYS HEADQUARTERS';
 let staff = [], logs = [], db = null, ready = false, filter = null, open = null, stage = null, walking = false, W = 0, H = 0;
@@ -15,10 +16,13 @@ let staff = [], logs = [], db = null, ready = false, filter = null, open = null,
 // ---------- where people can walk (half-metre cells)
 const GW = MAPW * 2, GH = MAPH * 2, blocked = new Uint8Array(GW * GH);
 const block = (x0, y0, x1, y1) => { for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const x = i / 2 + .25, y = j / 2 + .25; if (x > x0 && x < x1 && y > y0 && y < y1) blocked[j * GW + i] = 1; } };
-const desks = [];
-ZONES.forEach(([zx, zy], z) => { for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) { const x = zx + .2 + c * 1.95, y = zy + .3 + r * 2.2; block(x - .1, y - .1, x + 1.8, y + .9); desks.push({ z, k: desks.length, x: x + .85, y: y + 1.24 }); } });
+// One room each: back wall at y, door in the front wall. The same plan builds the 3D model.
+const ROOMS = [["phytopro",7.75,8.25,1],["ebook",11.25,8.25,1],["ebay",14.75,8.25,1],["price",18.25,8.25,1],["buku",7.75,13.25,1],["saurus",11.25,13.25,1],["ads",14.75,13.25,1],["affiliate",18.25,13.25,1],["terjual",31.25,7.25,4],["trend",34.75,7.25,4],["luqman",38.25,7.25,4],["sofea",31.25,12.25,4],["johan",34.75,12.25,4],["firdaus",38.25,12.25,4],["quotation",43.25,0.25,0],["layout",46.75,0.25,0],["texture",50.25,0.25,0],["whatsapp",53.75,0.25,0],["jarvis",43.25,5.25,3],["mini",46.75,5.25,3],["senja",50.25,5.25,3],["smesy",53.75,5.25,3],["solar",43.25,10.25,2],["",46.75,10.25,2],["",50.25,10.25,2],["",53.75,10.25,2]], RW = 3.5;
+const desks = ROOMS.map(([id, x, y, z], k) => {
+  block(x - .26, y - .26, x + RW + .26, y + .26); block(x - .26, y - .26, x + .26, y + RW + .26); block(x + RW - .26, y - .26, x + RW + .26, y + RW + .26); block(x - .26, y + RW - .26, x + 1.24, y + RW + .26); block(x + 2.26, y + RW - .26, x + RW + .26, y + RW + .26);
+  block(x + .2, y + .2, x + 2.1, y + 1.2); block(x + 2.2, y, x + RW, y + 1.1); block(x + 2.45, y + 1.2, x + RW, y + 3.3); block(x, y + 2.3, x + 1.1, y + RW); return { id, z, k, rx: x, ry: y, x: x + 1.15, y: y + 1.54 }; });
 [[7, 26, 16, 28], [17.6, 20.6, 28.4, 26.4], [0, 5.5, 4, 6], [5, 5.5, 7, 6], [7, 5.5, 11, 6], [12, 5.5, 15, 6], [6.5, 0, 7, 6], [14.5, 0, 15, 6], [0, 7.5, 6, 8], [0, 14.5, 6, 15], [5.5, 8, 6, 11], [5.5, 12, 6, 15], [6.5, 17, 7, 20], [6.5, 23, 7, 28], [1.6, 2, 5, 3.7], [9.6, 1.9, 12.4, 3.2], [10, 0, 12.5, .5], [21, 1.5, 24.1, 2.6], [25, 0, 28, 1.3], [25.6, 1.9, 27.4, 3], [0, 21, 1, 24], [0, 17, 3.7, 18.2], [2.5, 24.9, 5.5, 26.6], [23.5, 7, 28.4, 7.8], [23.9, 8.9, 29.1, 9.9], [24.2, 12, 25.2, 13], [27.4, 12, 28.4, 13], [23.3, 15.2, 27.8, 18.7], [28.3, 15.2, 29.3, 15.9], [9.5, 21.5, 12.9, 22.6], [8.5, 22.9, 9.6, 25.7], [10.7, 23.4, 12.6, 24.6], [8, 19.4, 11, 19.9], [16, 19.4, 19, 19.9], [18.9, 26.4, 19.8, 28], [20.9, 26.4, 21.8, 28], [28.7, .3, 29.6, 1.2], [28.8, 17.8, 29.7, 18.7], [16.2, 20.2, 17, 21], [28.9, 20.2, 29.7, 21], [16.3, 26.8, 17.1, 27.6], [0, 0, .9, .9], [6, 0, 7, .9], [7, 0, 8, .9], [14, 0, 15, .9], [15.3, 0, 16, .9], [20.2, 0, 21, .9], [29, 7.2, 29.8, 8],
-  [30, 19.2, 42, 28], [31.5, 2.2, 34.6, 3.2], [37.1, 0, 39.3, .9], [39.4, 0, 41.6, .9], [41, 1.4, 42, 5.9], [37.3, 3.3, 39.9, 4.5], [36.5, 5.4, 37.9, 6.4], [35.1, 15.3, 38.5, 16.3], [35.9, 17.1, 37.8, 18.2], [31.3, 16.1, 32.3, 17.1], [30, 0, 31, 1], [35.5, 0, 36.5, 1], [32.1, 7.2, 32.9, 8], [39.1, 7.2, 39.9, 8], [40.8, 6.8, 41.6, 7.6], [40.8, 18.5, 41.6, 19.3], [30.2, 18.9, 31, 19.7]].forEach(a => block(...a));
+  [30, 19.2, 58, 28], [31.5, 2.2, 34.6, 3.2], [37.1, 0, 39.3, .9], [39.4, 0, 41.6, .9], [41, 1.4, 42, 5.9], [37.3, 3.3, 39.9, 4.5], [36.5, 5.4, 37.9, 6.4], [35.1, 16.9, 38.5, 17.9], [31.3, 17, 32.3, 18], [48.5, 15.2, 51.9, 16.2], [49.3, 17, 51.2, 18.1], [44.9, 16.3, 45.9, 17.3], [54.7, 16.3, 55.7, 17.3], [43, 18.3, 43.8, 19.2], [56.8, 18.3, 57.6, 19.2], [57.2, 14.2, 58, 15], [30, 0, 31, 1], [35.5, 0, 36.5, 1], [40.8, 18.5, 41.6, 19.3], [30.2, 18.9, 31, 19.7]].forEach(a => block(...a));
 
 // yaw: the way a body faces. 0 = toward the pool side, PI = toward the back wall
 const S = (x, y, pose, yaw = 0, seat = 0) => ({ x, y, pose, yaw, seat }), PI = Math.PI, E = PI / 2;
@@ -30,9 +34,9 @@ const freeSpots = [S(10.9, 22.14, 'sit', 0, .44), S(11.8, 22.14, 'sit', 0, .44),
   S(.83, 18.5, 'play', PI), S(3.03, 18.5, 'play', PI), S(4, 27, 'stand', PI), S(5.9, 25.8, 'fold', -E), S(4.15, 21.9, 'sit', -E, .4), S(4.45, 23, 'sit', -E, .4),
   S(20.2, 23, 'swim', .6), S(24, 22.6, 'swim', -.4), S(25.8, 24.4, 'swim', -1.6), S(22, 24.6, 'swim', 1.2),
   S(2.5, 10.5, 'floor', -E), S(2.5, 12.5, 'floor', -E), S(26, .86, 'sit', 0, .44), S(27, .86, 'sit', 0, .44), S(18.6, 3.5, 'stand', .5), S(28.9, 24, 'fold', -E), S(22.4, 16.9, 'fold', E),
-  S(36.3, 15.94, 'sit', 0, .44), S(37.4, 15.94, 'sit', 0, .44), S(35.05, 17.8, 'sit', E, .4), S(38.65, 17.8, 'sit', -E, .4), S(30.92, 16.7, 'sit', E, .5), S(32.68, 16.7, 'sit', -E, .5), S(38.3, 1.5, 'fold', PI), S(38.6, 5, 'stand', PI)];
+  S(36.3, 17.54, 'sit', 0, .44), S(37.4, 17.54, 'sit', 0, .44), S(34.55, 18, 'sit', E, .4), S(39.15, 18, 'sit', -E, .4), S(30.92, 17.6, 'sit', E, .5), S(32.68, 17.6, 'sit', -E, .5), S(49.7, 15.84, 'sit', 0, .44), S(50.8, 15.84, 'sit', 0, .44), S(44.52, 16.9, 'sit', E, .5), S(46.28, 16.9, 'sit', -E, .5), S(54.32, 16.9, 'sit', E, .5), S(56.08, 16.9, 'sit', -E, .5), S(52.8, 18.5, 'stand', PI), S(38.3, 1.5, 'fold', PI), S(38.6, 5, 'stand', PI)];
 const reportSpots = [33, 32.1, 33.9, 31.2, 34.8].flatMap(x => [[x, 3.8]]).concat([32.5, 33.5, 31.6, 34.4], [33, 32.1, 33.9, 31.2, 34.8]).map((p, i) => Array.isArray(p) ? S(p[0], p[1], 'stand', PI) : i < 9 ? S(p, 4.5, 'stand', PI) : S(p, 5.2, 'fold', PI));
-const chat = [[8, 15, 21, 26, ['Rehat mata kejap', 'Sofa ni bahaya, boleh tertidur', 'Tunggu tugas baru']], [23, 30, 7, 14, ['Teh ais satu, kurang manis', 'Kopi dulu', 'Ada karipap tak?']], [0, 7, 17, 28, ['Satu game lagi', 'Bola hitam masuk!', 'Kalah lagi...']], [16, 30, 20, 28, ['Sejuknya air!', 'Cantik sunset hari ni', 'Siapa nak lumba?']], [22, 30, 15, 20, ['Panel dah bersih', 'Panas elok hari ni']], [15, 30, 0, 6, ['Ada tetamu ke?', 'Jalan-jalan kejap']], [30, 42, 14, 20, ['Apa laku bulan ni?', 'Rehat dulu, nanti cari lagi']], [36, 42, 0, 7, ['Sampel ni cantik', 'Kotak ni berat']]];
+const chat = [[8, 15, 21, 26, ['Rehat mata kejap', 'Sofa ni bahaya, boleh tertidur', 'Tunggu tugas baru']], [23, 30, 7, 14, ['Teh ais satu, kurang manis', 'Kopi dulu', 'Ada karipap tak?']], [0, 7, 17, 28, ['Satu game lagi', 'Bola hitam masuk!', 'Kalah lagi...']], [16, 30, 20, 28, ['Sejuknya air!', 'Cantik sunset hari ni', 'Siapa nak lumba?']], [22, 30, 15, 20, ['Panel dah bersih', 'Panas elok hari ni']], [15, 30, 0, 6, ['Ada tetamu ke?', 'Jalan-jalan kejap']], [30, 58, 14.3, 20, ['Apa laku bulan ni?', 'Rehat dulu, nanti cari lagi']], [36, 42, 0, 7, ['Sampel ni cantik', 'Kotak ni berat']]];
 
 // ---------- finding a way
 const cell = (x, y) => Math.max(0, Math.min(GH - 1, Math.floor(y * 2))) * GW + Math.max(0, Math.min(GW - 1, Math.floor(x * 2)));
@@ -54,7 +58,7 @@ const of = s => (s.app ? s.app + ', ' : '') + (depts[s.dept | 0] || ''); // whic
 let meeting = null; // { ids:Set, lines, busy }: while it runs, those staff sit in the meeting room and their saved status stays as it was
 const stat = s => meeting?.ids.has(s.id) ? 'mesyuarat' : !STATUS[s.status] ? 'lapang' : s.until && Date.now() > s.until ? 'lapang' : s.status;
 const boss = { x: 11, y: 1.55, yaw: 0, spot: S(11, 1.55, 'sit', 0, .49), at: 1, path: [], speed: 0 };
-function seatStaff() { const used = new Set(), n = {}; for (const s of staff) { let i = desks.findIndex((d, k) => d.z === (s.dept | 0) && !used.has(k)); if (i < 0) i = desks.findIndex((d, k) => !used.has(k)); s.desk = i; if (i >= 0) used.add(i); const st = lookOf(s).style; n[st] = (n[st] || 0) + 1; s.model = st + ((n[st] - 1) % VARIANTS[st] + 1); } }
+function seatStaff() { const used = new Set(), n = {}; for (const s of staff) { const k = desks.findIndex(d => d.id === s.id); s.desk = k; if (k >= 0) used.add(k); } for (const s of staff) { if (s.desk < 0) { s.desk = desks.findIndex((d, k) => !d.id && !used.has(k)); if (s.desk >= 0) used.add(s.desk); } const st = lookOf(s).style; n[st] = (n[st] || 0) + 1; s.model = st + ((n[st] - 1) % VARIANTS[st] + 1); } }
 function pickSpot(s, m) {
   if (reporting?.has(s.id)) { const t = new Set([...men.values()].filter(o => o !== m).map(o => o.spot)), p = reportSpots.find(p => !t.has(p)); if (p) return p; }
   const st = stat(s), taken = new Set([...men.values()].filter(o => o !== m).map(o => o.spot)), first = l => l.find(p => !taken.has(p));
@@ -75,13 +79,14 @@ function sync() {
     if (m.model !== s.model) { if (m.P) stage.removePerson(m.P); m.P = stage.makePerson(s.model, look.shirt); m.model = s.model; m.snap = 1; } else if (m.color !== look.shirt) stage.paint(m.P, look.shirt); m.color = look.shirt;
     if (fresh) send(s, m, !ready); else if (m.st !== stat(s) || (m.st === 'kerja' && m.desk !== s.desk)) send(s, m); m.desk = s.desk;
   }
+  stage.setRooms?.(desks.map(d => { const s = staff.find(s => s.desk === d.k); return s ? { x: d.rx + RW / 2, z: d.ry, name: s.name, app: s.app || s.job || '', color: SIGN[d.z] } : null; }).filter(Boolean));
   chips();
 }
 
 // ---------- camera: a drone over the office, or walking behind the boss
-const HOME = () => ({ tx: 20, ty: 0, tz: W < H ? 11.6 : 12.6, yaw: .8, pitch: W < H ? .46 : .38, dist: W < H ? 70 : 52, up: W < H ? .09 : .105, ox: 0, oy: 0 });
+const HOME = () => ({ tx: W < H ? 25 : 31, ty: 0, tz: W < H ? 12 : 12.5, yaw: W < H ? 1.1 : .66, pitch: W < H ? .62 : .54, dist: W < H ? 92 : 66, up: W < H ? .03 : .012, ox: 0, oy: 0 });
 let goal = HOME(), cam = { ...goal }, saved = null, moved = false;
-function lookAtStaff(m) { saved ||= { ...goal }; goal = { ...goal, tx: m.x, ty: 1, tz: m.y, dist: 7.5, pitch: .3, up: 0, ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0, follow: m }; }
+function lookAtStaff(m) { saved ||= { ...goal }; goal = { ...goal, tx: m.x, ty: 1, tz: m.y, dist: 8.5, pitch: .52, up: 0, ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0, follow: m }; }
 function lookAtRoom() { saved ||= { ...goal }; goal = { ...goal, tx: 3.4, ty: .8, tz: 3, yaw: .8, dist: W < 760 ? 15 : 12.5, pitch: .5, up: 0, ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0, follow: null }; }
 function lookAtReport() { saved ||= { ...goal }; goal = { ...goal, tx: 33, ty: .9, tz: 3.6, yaw: .5, dist: W < 760 ? 16 : 13.5, pitch: .68, up: 0, ox: W >= 760 ? 196 : 0, oy: W < 760 ? H * .27 : 0, follow: null }; }
 function lookAway() { if (saved) { goal = saved; saved = null; } }
@@ -95,8 +100,8 @@ function moveCamera(dt) {
   c.position.set(x, cam.ty + Math.sin(cam.pitch) * d + (walking ? .25 : 0), z); c.lookAt(cam.tx, cam.ty + cam.dist * cam.up, cam.tz); c.setViewOffset(W, H, cam.ox, cam.oy, W, H);
 }
 const drone = () => { if (saved) saved = null; goal.follow = null; goal.ox = goal.oy = 0; };
-const zoom = f => { if (!walking) drone(); goal.dist = Math.max(walking ? 2 : 5, Math.min(walking ? 7 : 90, goal.dist * f)); };
-function pan(dx, dy) { drone(); const s = goal.dist / H * .95, a = cam.yaw; goal.tx -= (Math.cos(a) * dx + Math.sin(a) * dy * 1.5) * s; goal.tz -= (-Math.sin(a) * dx + Math.cos(a) * dy * 1.5) * s; goal.tx = Math.max(-2, Math.min(44, goal.tx)); goal.tz = Math.max(-2, Math.min(30, goal.tz)); }
+const zoom = f => { if (!walking) drone(); goal.dist = Math.max(walking ? 2 : 5, Math.min(walking ? 7 : 110, goal.dist * f)); };
+function pan(dx, dy) { drone(); const s = goal.dist / H * .95, a = cam.yaw; goal.tx -= (Math.cos(a) * dx + Math.sin(a) * dy * 1.5) * s; goal.tz -= (-Math.sin(a) * dx + Math.cos(a) * dy * 1.5) * s; goal.tx = Math.max(-2, Math.min(60, goal.tx)); goal.tz = Math.max(-2, Math.min(30, goal.tz)); }
 function spin(dx, dy) { goal.yaw -= dx * .0052; if (!walking) goal.yaw = Math.max(-.5, Math.min(2.1, goal.yaw)); goal.pitch = Math.max(walking ? -.12 : .1, Math.min(1.45, goal.pitch + dy * .0042)); }
 const view3 = $('view'), pts = new Map(); let drag = 0, pinch = null;
 view3.addEventListener('pointerdown', e => { view3.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY, e.button === 2 || e.shiftKey]); drag = pts.size === 1 ? 0 : 99; pinch = null; });
@@ -126,7 +131,7 @@ addEventListener('keydown', e => { if (typing() || !walking) return; const k = k
 function stepBoss(dt) {
   if (!walking) return advance(boss, dt, 1.6);
   let x = stick.x + (keys.has('r') - keys.has('l')), y = -stick.y + (keys.has('u') - keys.has('d')); const l = Math.hypot(x, y); boss.speed = 0;
-  if (l > .15) { const v = (keys.has('run') || Math.hypot(stick.x, stick.y) > .93 ? 4 : 1.9) * Math.min(1, l), a = cam.yaw, dx = (Math.cos(a) * x - Math.sin(a) * y) / l * v * dt, dy = (-Math.sin(a) * x - Math.cos(a) * y) / l * v * dt, ok = (px, py) => px > .3 && py > .3 && px < 41.7 && py < 27.7 && !blocked[cell(px, py)]; boss.yaw = Math.atan2(dx, dy); if (ok(boss.x + dx, boss.y)) boss.x += dx; if (ok(boss.x, boss.y + dy)) boss.y += dy; boss.speed = v; if (x && !pts.size) goal.yaw -= x / l * dt * .55; }
+  if (l > .15) { const v = (keys.has('run') || Math.hypot(stick.x, stick.y) > .93 ? 4 : 1.9) * Math.min(1, l), a = cam.yaw, dx = (Math.cos(a) * x - Math.sin(a) * y) / l * v * dt, dy = (-Math.sin(a) * x - Math.cos(a) * y) / l * v * dt, ok = (px, py) => px > .3 && py > .3 && px < 57.7 && py < 27.7 && !blocked[cell(px, py)]; boss.yaw = Math.atan2(dx, dy); if (ok(boss.x + dx, boss.y)) boss.x += dx; if (ok(boss.x, boss.y + dy)) boss.y += dy; boss.speed = v; if (x && !pts.size) goal.yaw -= x / l * dt * .55; }
   let best = null, bd = 1.9; for (const m of men.values()) { const d = Math.hypot(m.x - boss.x, m.y - boss.y); if (d < bd) { bd = d; best = m; } }
   if (best !== near || (near && $('talk').hidden === (open !== near.s.id))) { near = best; $('talk').hidden = !near || open === near.s.id; if (near) $('talk').textContent = 'Cakap dengan ' + near.s.name; }
 }
@@ -142,7 +147,7 @@ function pose(m, dt) {
   stage.place(m.P, m.x, m.y, sp ? sp.yaw : m.yaw, dt); const wet = m.x > 18 && m.x < 28 && m.y > 21 && m.y < 26; // crossing the pool means swimming, not walking on it
   stage.animate(m.P, sp ? sp.pose : wet ? 'swim' : m.speed ? 'walk' : 'stand', dt, m.speed, sp?.seat || 0);
 }
-const lit = new Array(30).fill(false); let last = 0;
+const lit = new Array(26).fill(false); let last = 0;
 function tick(now) {
   requestAnimationFrame(tick); if (stage?.flat && now - last < 30) return; const dt = Math.min(.08, (now - last) / 1000 || .016), real = (now - last) / 1000; last = now; if (!stage || document.hidden) return;
   for (const m of men.values()) { if (m.st !== stat(m.s)) { send(m.s, m); chips(); if (open === m.s.id) refresh(); } if (m.at && m.st === 'lapang' && now > m.next && !calm && !m.lapor) send(m.s, m); advance(m, dt, m.speed0 ||= m.speed || 1.6); pose(m, calm ? .0001 : dt); }
@@ -210,7 +215,7 @@ function showList() {
 }
 function showLog() { open = null; const t = logs.filter(today); paint('log', el('div', { className: 'hd' }, el('div', {}, el('h2', { textContent: 'Aktiviti' }), el('p', { textContent: t.length + ' hari ini' })), xBtn()), logs.length ? logList(logs.map(l => ({ ...l, name: staff.find(s => s.id === l.staff)?.name || l.name }))) : el('p', { textContent: 'Belum ada aktiviti. Buka satu app atau bagi tugas, rekodnya masuk sini.' })); }
 // ---------- research: what really sold this month, by sellers in Malaysia
-let research = [], rmeta = {}, sold = [], pasted = null;
+let research = [], rmeta = {}, byWho = null, sold = [], pasted = null;
 const monthKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 const dayKey = () => monthKey() + '-' + String(new Date().getDate()).padStart(2, '0');
 const monthName = k => new Date(k + '-15T00:00:00').toLocaleDateString('ms-MY', { month: 'long', year: 'numeric' });
@@ -246,7 +251,12 @@ function showResearch() {
       el('label', { htmlFor: 'rq', textContent: 'Atau cari barang tertentu' }), q, el('div', { className: 'row' }, el('button', { className: 'sec', textContent: 'Buka di eBay', onclick: () => q.value.trim() ? go(q.value.trim()) : say('Taip nama barang dulu.') })),
       el('label', { htmlFor: 'rp', textContent: 'Halaman yang disalin' }), drop, out),
     el('h3', { textContent: 'Petunjuk dari web' }), rmeta.summary ? el('p', { className: 'sum', textContent: rmeta.summary }) : null,
-    research.length ? el('ul', { className: 'list log' }, ...research.map(r => el('li', {}, el('strong', { textContent: r.name }), document.createTextNode([r.sold, r.price].filter(Boolean).join(', ')), el('small', { textContent: [r.source, r.period].filter(Boolean).join(', ') }), r.note ? el('small', { textContent: r.note }) : null, safe(r.link) ? linkOut(safe(r.link), 'Buka sumber', 'src') : null))) : el('p', { textContent: 'Belum ada.' }),
+    ...(() => { // one group for each researcher, with a button to see one person's finds
+      const who = staff.filter(x => research.some(r => r.by === x.id)); if (byWho && !who.some(x => x.id === byWho)) byWho = null; if (!research.length) return [el('p', { textContent: 'Belum ada.' })];
+      const item = r => el('li', {}, el('strong', { textContent: r.name }), document.createTextNode([r.sold, r.price].filter(Boolean).join(', ')), el('small', { textContent: [r.source, r.period].filter(Boolean).join(', ') }), r.note ? el('small', { textContent: r.note }) : null, safe(r.link) ? linkOut(safe(r.link), 'Buka sumber', 'src') : null);
+      const chip = (id, t) => el('button', { textContent: t, ariaPressed: byWho === id, onclick: () => { const y = sheet.scrollTop; byWho = id; showResearch(); sheet.scrollTop = y; } }), rest = research.filter(r => !who.some(x => x.id === r.by));
+      return [el('div', { className: 'quick' }, chip(null, 'Semua (' + research.length + ')'), ...who.map(x => chip(x.id, x.name + ' (' + research.filter(r => r.by === x.id).length + ')'))),
+        ...who.filter(x => !byWho || x.id === byWho).flatMap(x => [el('h3', { textContent: x.name + ', ' + (x.app || x.job || '') }), el('ul', { className: 'list log' }, ...research.filter(r => r.by === x.id).map(item))]), ...(!byWho && rest.length ? [el('ul', { className: 'list log' }, ...rest.map(item))] : [])]; })(),
     rmeta.synced ? el('p', { className: 'fine', textContent: 'Disemak ' + clock(rmeta.synced) + '. Ini anggaran pihak ketiga, bukan rekod jualan yang disahkan.' }) : null);
 }
 $('bres').onclick = showResearch;
@@ -258,7 +268,7 @@ function reportOf(s, since) {
   for (const c of codes.filter(c => c.staff === s.id)) { const n = (c.last || []).filter(x => x.at > since); if (n.length) out.push(n.length + ' perubahan code. Terbaru: ' + n[0].text, ...n.slice(1, 3).map(x => x.text)); }
   for (const l of logs.filter(l => l.staff === s.id && l.at > since && /^(Selesai|Tugas dari meeting|\d+ jualan)/.test(l.text || '')).slice(0, 3)) out.push(l.text);
   if (s.id === 'terjual' && topSold().length) { const g = topSold()[0]; out.push(soldNow().rows.length + ' jualan direkod bulan ini. Paling laku: ' + g.name + ' (' + g.n + ')'); }
-  if (s.id === 'trend' && rmeta.synced > since) out.push(research.length + ' petunjuk web disemak. ' + (rmeta.summary || ''));
+  const found = research.filter(r => r.by === s.id && r.at > since); if (found.length) out.push(found.length + ' input baru. Antaranya: ' + found.slice(0, 3).map(r => r.name + (r.sold ? ' (' + r.sold + ')' : '')).join('; '));
   const st = stat(s); if (s.task) out.push((st === 'tunggu' ? 'Tunggu kau: ' : st === 'kerja' ? 'Sedang buat: ' : 'Tugas belum ditutup: ') + s.task);
   return out;
 }
@@ -356,7 +366,7 @@ Peraturan:
 Format: satu baris untuk setiap giliran, tepat begini, tanpa teks lain:
 Nama staf: ayat`;
 const roster = () => staff.filter(s => meeting.ids.has(s.id));
-const facts = () => JSON.stringify(roster().map(s => ({ ...((s.dept | 0) === 4 ? { terjual_bulan_ini: topSold().slice(0, 10).map(g => g.name + ': ' + g.n + ' terjual'), petunjuk_web: research.slice(0, 12).map(r => [r.name, r.sold, r.source, r.period, r.note].filter(Boolean).join(' | ')) } : {}), nama: s.name, app: s.app || '', jabatan: depts[s.dept | 0], kerja: s.job || '', tahu: s.notes || '', tugas_sekarang: s.task || '', ada_link_app: !!safe(s.url), code: codes.filter(c => c.staff === s.id).map(c => ({ ringkasan: c.brief || '', disemak: clock(c.synced || 0), perubahan: (c.last || []).slice(0, 6).map(x => clock(x.at) + ' ' + x.text) }))[0], aktiviti: logs.filter(l => l.staff === s.id).slice(0, 4).map(l => clock(l.at) + ' ' + l.text) })));
+const facts = () => JSON.stringify(roster().map(s => ({ ...((s.dept | 0) === 4 ? { terjual_bulan_ini: topSold().slice(0, 10).map(g => g.name + ': ' + g.n + ' terjual'), petunjuk_web: research.filter(r => r.by === s.id).slice(0, 15).map(r => [r.name, r.sold, r.source, r.period, r.note].filter(Boolean).join(' | ')) } : {}), nama: s.name, app: s.app || '', jabatan: depts[s.dept | 0], kerja: s.job || '', tahu: s.notes || '', tugas_sekarang: s.task || '', ada_link_app: !!safe(s.url), code: codes.filter(c => c.staff === s.id).map(c => ({ ringkasan: c.brief || '', disemak: clock(c.synced || 0), perubahan: (c.last || []).slice(0, 6).map(x => clock(x.at) + ' ' + x.text) }))[0], aktiviti: logs.filter(l => l.staff === s.id).slice(0, 4).map(l => clock(l.at) + ' ' + l.text) })));
 const WHY = { not_granted: 'Kau belum benarkan page ini guna Claude. Buka semula page untuk benarkan.', sampling_disabled: 'Claude tak dapat digunakan dari akaun ini.', rate_limited: 'Had penggunaan Claude dah sampai buat masa ini. Cuba lagi kemudian.', session_expired: 'Sesi tamat. Log masuk semula.', refused: 'Claude tak dapat jawab soalan tu. Cuba ayat lain.' };
 const lineOut = l => el('li', { className: l.who ? '' : 'me' }, el('b', { textContent: l.who ? l.name : 'Kau' }), document.createTextNode(l.text));
 function parseTalk(text) {

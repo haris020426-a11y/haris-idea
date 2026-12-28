@@ -132,7 +132,6 @@ rects=[('carpet',0,0,7,6),('walnut',7,0,15,6),('game',0,17,7,28),('cafe',23,7,30
 floor('marble',7,6,30,7);floor('marble',0,6,7,8);floor('marble',15,0,30,6);floor('marble',7,7,23,19.0);floor('marble',7,19,23,20);floor('marble',23,14,30,15);floor('marble',6,8,7,17);floor('marble',0,15,6,17);floor('marble',7,20,16,21);floor('marble',7,21,8,26);floor('marble',15,21,16,26);floor('walnut',8,21,15,26);floor('marble',23,19,30,20)
 floor('carpet',0,0,7,6);floor('walnut',7,0,15,6);floor('walnut',0,17,7,28);floor('oak',23,7,30,14);floor('sejadah',0,8,6,15);floor('grass',23,15,30,19,.012)
 floor('deck',16,20,30,20.7);floor('deck',16,20.7,17.7,28);floor('deck',28.3,20.7,30,28);floor('deck',17.7,26.3,28.3,28)
-for a,b in((8,8),(15,8),(8,14),(15,14)): box('oak',a-.05,b-.05,0,6.1,5.1,.012,.005)
 box('rugred',8.7,21.7,0,5.6,4.0,.014,.006);box('rugred',8.7,1,0,5.2,3.7,.014,.006);box('rugnavy',1.6,20.9,0,3.8,3.5,.014,.006);box('black',17.5,.35,0,2.1,1,.012,.004)
 # pool
 px0,py0,px1,py1=18,21,28,26
@@ -142,9 +141,9 @@ D=-1.3;quad('pooltile',[(px0,py0,D),(px0,py1,D),(px1,py1,D),(px1,py0,D)]);quad('
 for i in range(5): box('poollight',19+i*2,21.0,-.75,.35,.03,.2,.01);box('poollight',19+i*2,25.97,-.75,.35,.03,.2,.01)
 # building edge
 def edge(x0,y0,x1,y1): box('concrete',min(x0,x1)-(.12 if x0==x1 else 0),min(y0,y1)-(.12 if y0==y1 else 0),-.62,abs(x1-x0)+(.24 if x0==x1 else 0),abs(y1-y0)+(.24 if y0==y1 else 0),.62,.03,2)
-edge(0,28.1,7,28.1);edge(7.1,26,7.1,28.2);edge(7,26.1,16,26.1);edge(15.9,26,15.9,28.2);edge(15.8,28.1,30.2,28.1);edge(30.1,20.2,30.1,28);edge(30.2,20.1,42.2,20.1);edge(42.1,0,42.1,20)
-for a,b,c,d in((0,28.24,7.2,28.24),(7.2,26.24,15.8,26.24),(15.8,28.24,30.24,28.24),(30.24,20.24,42.24,20.24)): box('neonpink',a,b,-.34,c-a,.025,.03,0)
-box('neonpink',30.24,20.24,-.34,.025,8,.03,0);box('neonpink',42.24,0,-.34,.025,20.24,.03,0)
+edge(0,28.1,7,28.1);edge(7.1,26,7.1,28.2);edge(7,26.1,16,26.1);edge(15.9,26,15.9,28.2);edge(15.8,28.1,30.2,28.1);edge(30.1,20.2,30.1,28);edge(30.2,20.1,58.2,20.1);edge(58.1,0,58.1,20)
+for a,b,c,d in((0,28.24,7.2,28.24),(7.2,26.24,15.8,26.24),(15.8,28.24,30.24,28.24),(30.24,20.24,58.24,20.24)): box('neonpink',a,b,-.34,c-a,.025,.03,0)
+box('neonpink',30.24,20.24,-.34,.025,8,.03,0);box('neonpink',58.24,0,-.34,.025,20.24,.03,0)
 # walls: y=0 (along x) and x=0 (along y)
 H=3.3
 def wallseg(ax,a,b,m,z0=0,z1=H,t=.22):
@@ -165,10 +164,10 @@ wallseg('x',-.22,.6,'stucco');window('x',.6,6.4,'stucco');wallseg('x',6.4,7,'stu
 wallseg('x',17,20,'stucco',2.7,H);
 for c in(17,18.47,19.95): box('black',c,-.14,0,.06,.09,2.7,.004)
 box('black',17,-.14,2.64,3,.09,.06,.004);quad('glass',[(17,-.1,0),(20,-.1,0),(20,-.1,2.7),(17,-.1,2.7)]);box('brass',18.36,-.03,.9,.03,.04,.7,.012,3);box('brass',18.62,-.03,.9,.03,.04,.7,.012,3)
-wallseg('x',20,23.4,'stucco');wallseg('x',23.4,30.2,'coral');wallseg('x',30.2,36.3,'plum');window('x',36.3,42.2,'plum')
+wallseg('x',20,23.4,'stucco');wallseg('x',23.4,30.2,'coral');wallseg('x',30.2,36.3,'plum');window('x',36.3,42.2,'plum');wallseg('x',42.2,43,'coral');window('x',43,57.6,'coral');wallseg('x',57.6,58.2,'coral')
 wallseg('y',0,.6,'stucco');window('y',.6,5.5,'stucco');wallseg('y',5.5,8,'stucco');wallseg('y',8,15,'stucco');wallseg('y',15,17.6,'stucco');window('y',17.6,27.4,'plum');wallseg('y',27.4,28.2,'plum')
-box('concrete',-.3,-.3,H,42.6,.36,.1,.02,2);box('concrete',-.3,-.3,H,.36,28.6,.1,.02,2)
-box('brass',0,.0,0,42,.02,.09,.003);box('brass',0,0,0,.02,28,.09,.003)
+box('concrete',-.3,-.3,H,58.6,.36,.1,.02,2);box('concrete',-.3,-.3,H,.36,28.6,.1,.02,2)
+box('brass',0,.0,0,58,.02,.09,.003);box('brass',0,0,0,.02,28,.09,.003)
 box('neoncyan',.02,17,3.12,.02,11,.03,0);box('neonpink',7.1,.02,3.14,7.8,.02,.03,0);box('lampglow',23.6,.02,3.14,6.3,.02,.025,0)
 # glass partitions
 def glassx(y,a,b,h=2.5):
@@ -183,7 +182,7 @@ glassy(7,0,6);glassx(6,0,4);glassx(6,5,7);glassx(6,7,11);glassx(6,12,15);glassy(
 def rail(ax,k,a,b):
     if ax=='x': quad('glass',[(a,k,.05),(b,k,.05),(b,k,.98),(a,k,.98)]);box('brass',a,k-.025,.98,b-a,.05,.03,.01,2)
     else: quad('glass',[(k,b,.05),(k,a,.05),(k,a,.98),(k,b,.98)]);box('brass',k-.025,a,.98,.05,b-a,.03,.01,2)
-rail('x',27.95,0,7);rail('y',7,17,20);rail('y',7,23,28);rail('x',25.95,7,16);rail('x',27.95,16,30);rail('y',29.95,20,28);rail('x',19.95,30,42);rail('y',41.95,0,20);rail('y',16,26,28)
+rail('x',27.95,0,7);rail('y',7,17,20);rail('y',7,23,28);rail('x',25.95,7,16);rail('x',27.95,16,30);rail('y',29.95,20,28);rail('x',19.95,30,58);rail('y',57.95,0,20);rail('y',16,26,28)
 # surau: timber lattice and arches on the wall
 def lattice(ax,k,a,b,h=1.5):
     n=round((b-a)/.12)
@@ -199,11 +198,6 @@ for c in(9.2,11.5,13.8):
     for k in range(5): pass
     with at(.06,c,0,1.75): ball('lampglow',.05,0,0,.07,u=14,v=10);cyl('brass',.05,0,.06,.012,.4,None,8)
 # ---------- place everything (same plan the page uses for walking)
-k=0
-for a,b in((8,8),(15,8),(8,14),(15,14)):
-    for r in range(2):
-        for c in range(3):
-            x=a+.2+c*1.95;y=b+.3+r*2.2;desk(x,y,k);chair(x+.85,y+1.3);k+=1
 box('walnut',1.7,2.1,.7,3.2,1.5,.06,.05,4);box('black',2.3,2.55,0,.5,.6,.7,.01);box('black',3.8,2.55,0,.5,.6,.7,.01);
 for x in(2.25,3.3,4.35):
     chair(x,1.5,pi);chair(x,4.15);box('black',x-.16,2.25,.76,.32,.22,.012,.004);box('paper',x-.1,3.2,.76,.21,.29,.004,0)
@@ -305,14 +299,11 @@ add('orange',bm,T(20.4,27.3,2.15));add('orange',u,T(20.4,27.3,2.145))
 for x,y in((16.6,20.6),(29.3,20.6),(16.7,27.2)): palm(x,y,2.8)
 floorlamp(29.4,27.4,1.2);floorlamp(16.4,24,1.2)
 # neon sign frames over the four teams
-for a,b in((8,8),(15,8),(8,14),(15,14)):
-    for x in(a+1.2,a+4.8): box('black',x-.025,b-.12,0,.05,.05,2.5,.004);cyl('black',x,b-.095,0,.12,.015,None,20)
-    box('black',a+1.2,b-.12,2.46,3.6,.05,.05,.004)
 box('black',20.42,.02,1.6,3.06,.03,1.24,.01)
 # gold lines set into the marble
-GM=[(7,6,30,7),(0,6,7,8),(15,0,30,6),(7,7,23,19),(7,19,23,20),(23,14,30,15),(6,8,7,17),(0,15,6,17),(23,19,30,20),(30,0,42,20)]
+GM=[(7,6,30,7),(0,6,7,8),(15,0,30,6),(7,7,23,19),(7,19,23,20),(23,14,30,15),(6,8,7,17),(0,15,6,17),(23,19,30,20),(30,0,58,20)]
 for x0,y0,x1,y1 in GM:
-    for x in range(0,43,3):
+    for x in range(0,59,3):
         if x0<x<x1: box('brass',x-.012,y0,.0,.024,y1-y0,.004,0)
     for y in range(0,29,3):
         if y0<y<y1: box('brass',x0,y-.012,.0,x1-x0,.024,.004,0)
@@ -352,14 +343,8 @@ for i in range(22):
 for x,y in((24.55,12.35),(27.75,12.35)): cyl('white',x,y,.755,.13,.014,.14,28);cyl('mustard',x,y,.768,.075,.03,.05,16)
 # ---------- east wing: research team, sample store, report counter
 mat('carton',(.8,.6,.4),.85,tex='concrete',scale=1)
-floor('marble',30,0,42,20)
-box('oak',32.95,7.95,0,6.1,5.1,.012,.005);box('rugnavy',30.7,1.2,0,4.6,4.2,.014,.006);box('rugred',34.4,15.3,0,5.2,3.6,.014,.006)
-k=24
-for r in range(2):
-    for c in range(3):
-        x=33.2+c*1.95;y=8.3+r*2.2;desk(x,y,k);chair(x+.85,y+1.3,0,'teal');k+=1
-for x in(34.2,37.8): box('black',x-.025,7.88,0,.05,.05,2.5,.004);cyl('black',x,7.905,0,.12,.015,None,20)
-box('black',34.2,7.88,2.46,3.6,.05,.05,.004)
+floor('marble',30,0,58,20)
+box('rugnavy',30.7,1.2,0,4.6,4.2,.014,.006);box('rugred',34,16.7,0,5.8,2.3,.014,.006);box('rugnavy',47.6,15.1,0,5.3,4.1,.014,.006)
 box('neoncyan',30.3,.02,3.14,5.9,.02,.03,0)
 # big list of what sells, on the wall
 box('black',30.9,0,1.05,4.6,.05,1.75,.01);screen(30.96,.055,1.1,4.48,1.64,'board2')
@@ -392,16 +377,210 @@ with at(37.4,3.4):
     box('carton',.2,.15,.29,.6,.5,.35,.01);box('carton',1,.15,.29,.5,.5,.42,.01)
 for x,y,z,w in((36.6,5.6,0,.6),(37.25,5.7,0,.5),(36.7,5.7,.45,.42)): box('carton',x,y,z,w,.5,.45,.012);box('books3',x+w/2-.03,y-.002,z,.06,.504,.452,0)
 # place to sit and talk about finds
-with at(35.2,15.4): sofa(3.2,'teal')
-cushion('mustard',35.8,15.82,.46,.3);cushion('orange',37.9,15.82,.46,-.3);coffee(36.0,17.2,1.7,.95)
-for x,m in((35.0,'orange'),(38.7,'mustard')): ball(m,x,17.8,.2,.46,1,1,.62,28,16);ball(m,x+(.24 if x>36 else -.24),17.8,.44,.28,.8,1,1,20,12)
-bookcase(30.4,.02,.4) if 0 else None
-roundtable(31.8,16.6)
-for x in(30.9,32.7): stool(x,16.7,.5,'mustard')
-plant(30.5,.5,1.2);plant(36.0,.5,1.2);plant(32.5,7.6,1.1);plant(39.5,7.6,1.1);palm(41.2,18.9,2.6);palm(41.2,7.2,2.5);plant(30.6,19.3,1.2);floorlamp(39.4,15.5,1.7);floorlamp(34.6,15.5,1.7)
+with at(35.2,17.0): sofa(3.2,'teal')
+cushion('mustard',35.8,17.42,.46,.3);cushion('orange',37.9,17.42,.46,-.3)
+for x,m in((34.5,'orange'),(39.2,'mustard')): ball(m,x,18,.2,.46,1,1,.62,28,16);ball(m,x+(.24 if x>36 else -.24),18,.44,.28,.8,1,1,20,12)
+roundtable(31.8,17.5)
+for x in(30.9,32.7): stool(x,17.6,.5,'mustard')
+plant(30.5,.5,1.2);plant(36.0,.5,1.2);palm(41.2,18.6,2.6);plant(30.6,19.3,1.2)
+with at(48.6,15.3): sofa(3.2,'orange')
+cushion('teal',49.2,15.72,.46,.3);cushion('mustard',51.3,15.72,.46,-.3);coffee(49.4,17.1,1.7,.95)
+for x in(45.4,55.2):
+    roundtable(x,16.8);stool(x-.9,16.9,.5,'teal');stool(x+.9,16.9,.5,'teal')
+palm(43.4,18.7,2.7);palm(57.2,18.7,2.7);plant(42.6,.6,1.1);plant(57.6,14.6,1.2);floorlamp(47.4,18.9,1.6);floorlamp(53.2,18.9,1.6);planter(45,19.3,3);planter(52,19.3,3)
 planter(33,19.3,3);planter(37,19.3,3)
-chand(32.9,4.6,[(32.9,5.6)]);chand(36.9,17.3,[(34.3,17.3),(39.5,17.3)])
+chand(32.9,4.6,[(32.9,5.6)]);chand(50.2,17.4,[(47.2,17.4),(53.2,17.4)])
 wains('x',30.25,36.25,.9)
+
+# ---------- one room for each person, fitted out for the work they do. u to the right, v toward the door.
+import json
+mat('blue',(.13,.32,.72),.4);mat('pink',(.92,.35,.55),.5);mat('purple',(.45,.24,.68),.5);mat('lime',(.45,.78,.25),.5);mat('yellow',(.95,.78,.2),.45);mat('rubber',(.05,.05,.055),.85)
+PLAN=json.load(open('/home/claude/build/rooms.json'));RW=3.5
+def onwall(m,u,z,w,h,d=.02,v=.07): box(m,u,v,z,w,d,h,.002)
+def poster(kind,u=2.25,z=.72,w=1.1,h=.68):
+    onwall('black',u-.03,z-.03,w+.06,h+.06,.015);onwall('paper',u,z,w,h,.02)
+    if kind=='bars':
+        for i,q in enumerate((.3,.45,.38,.6,.75,.9)): onwall(['pink','orange','mustard','lime','teal','blue'][i],u+.08+i*.165,z+.07,.11,(h-.14)*q,.028)
+    if kind=='line':
+        a=(.2,.35,.28,.5,.45,.7,.88);P=[(u+.08+i*(w-.16)/6,.1,z+.07+(h-.16)*q) for i,q in enumerate(a)];tube('pink',P,.014,6)
+        for q in P: ball('blue',*q,.025,u=8,v=6)
+        onwall('black',u+.06,z+.05,w-.12,.012,.026)
+    if kind=='swatch':
+        c=['teal','orange','mustard','pink','blue','purple','lime','coral','plum','sofa','yellow','red']
+        for i in range(12): onwall(c[i],u+.05+(i%4)*.257,z+.04+(i//4)*.205,.23,.18,.032)
+    if kind=='plan':
+        for a,b,c,d in((.1,.1,.9,.02),(.1,.56,.9,.02),(.1,.1,.02,.48),(.98,.1,.02,.48),(.5,.1,.02,.3),(.1,.38,.42,.02),(.7,.38,.3,.02)): onwall('blue',u+a,z+b,c,d,.026)
+    if kind=='notes':
+        for i in range(10): onwall(['yellow','pink','lime','mustard','orange'][i%5],u+.07+(i%5)*.2,z+.1+(i//5)*.28,.15,.16,.028)
+    if kind=='map':
+        for a,b,c,d in((.1,.3,.25,.25),(.2,.12,.12,.2),(.45,.34,.2,.22),(.5,.1,.14,.25),(.7,.3,.28,.26),(.85,.12,.14,.1)): onwall('lime',u+a,z+b,c,d,.026)
+        for a,b in((.3,.42),(.8,.4),(.9,.3)): ball('red',u+a,.1,z+b,.02,u=8,v=6)
+def shelf(u,v,w=1.0,h=1.3,n=3,d=.32,m='walnut'):
+    box(m,u,v,0,.03,d,h,.003);box(m,u+w-.03,v,0,.03,d,h,.003);L=[]
+    for i in range(n+1): z=.05+i*(h-.08)/n;box(m,u,v,z,w,d,.025,.003);L.append(z+.025)
+    return L
+def carton(u,v,z,w=.42,d=.34,h=.3): box('carton',u,v,z,w,d,h,.008);box('books3',u+w/2-.025,v-.002,z,.05,d+.004,h+.002,0)
+def table(u,v,w,d,h=.72,m='oak'):
+    box(m,u,v,h,w,d,.035,.006)
+    for a in(.03,w-.07):
+        for b in(.03,d-.07): box('black',u+a,v+b,0,.04,.04,h,.003)
+def printer(u,v,z): box('white',u,v,z,.46,.36,.22,.02,2);box('black',u+.05,v+.33,z+.08,.36,.04,.05,.004);box('paper',u+.1,v+.3,z+.05,.26,.18,.008,0);box('neoncyan',u+.36,v+.361,z+.17,.05,.004,.02,0)
+def calc(u,v,z): box('black',u,v,z,.13,.2,.02,.004);box('lime',u+.015,v+.015,z+.02,.1,.04,.003,0);[box('white',u+.018+i*.034,v+.075+j*.038,z+.02,.024,.026,.005,0) for i in range(3) for j in range(3)]
+def books(u,v,z,n=5):
+    for i in range(n): box('books%d'%(1+i%4),u+.01*(i%3),v,z+i*.035,.24,.18,.033,.003)
+def ring(m,u,v,z,R,r=.02,rx=pi/2,n=24):
+    P=[(u+R*math.cos(a),v+(R*math.sin(a) if rx==0 else 0),z+(R*math.sin(a) if rx else 0)) for a in np.linspace(0,2*pi,n+1)];tube(m,P,r,6)
+def tripod(u,v,h=1.35):
+    for a in(0,2.1,4.2): tube('black',[(u,v,h*.55),(u+.28*math.cos(a),v+.28*math.sin(a),0)],.012,6)
+    cyl('black',u,v,h*.5,.014,h*.5,None,8)
+def ringlight(u,v,h=1.35): tripod(u,v,h);ring('lampglow',u,v,h+.2,.19,.022);box('black',u-.045,v-.01,h+.1,.09,.015,.19,.006)
+def tyre(u,v,z,R=.3,w=.2,stand=False):
+    if stand: cyl('rubber',u,v,z+R-w/2,R,w,None,28,rx=pi/2);cyl('chrome',u,v,z+R-w/2-.005,R*.6,w+.01,None,16,rx=pi/2)
+    else: cyl('rubber',u,v,z,R,w,None,28);cyl('chrome',u,v,z-.003,R*.58,w+.006,None,16)
+def speaker(u,v,h=1.0):
+    box('black',u,v,0,.3,.3,h,.015,2)
+    for z,q in((h*.3,.11),(h*.72,.07)): cyl('steel',u+.15,v+.3,z-.01,q,.02,None,18,rx=pi/2);cyl('orange',u+.15,v+.31,z-.01,q*.45,.02,None,12,rx=pi/2)
+def bag(m,u,v,z=0,w=.3,h=.36): box(m,u,v,z,w,.16,h,.006);tube(m,[(u+w*.3,v+.08,z+h),(u+w*.35,v+.08,z+h+.12),(u+w*.65,v+.08,z+h+.12),(u+w*.7,v+.08,z+h)],.009,6)
+def phone(u,v,z,s=1): box('black',u,v,z,.36*s,.03*s,.72*s,.02*s,2);box('lime',u+.02*s,v+.028*s,z+.05*s,.32*s,.006,.62*s,0)
+def trophy(u,v,z): cyl('black',u,v,z,.06,.05,None,16);cyl('brass',u,v,z+.05,.015,.08,None,10);cyl('brass',u,v,z+.12,.03,.12,.075,18)
+def racket(u,v,z): ring('red',u,v,z+.5,.13,.01);tube('white',[(u,v,z+.37),(u,v,z)],.011,6);[tube('paper',[(u-.1+.05*i,v,z+.41),(u-.1+.05*i,v,z+.59)],.002,4) for i in range(5)]
+def shuttle(u,v,z): ball('white',u,v,z+.02,.02,u=8,v=6);cyl('paper',u,v,z+.03,.018,.06,.04,12)
+def brick(m,u,v,z,s=1.0,a=4,b=2):
+    box(m,u,v,z,.08*a*s,.08*b*s,.1*s,.004)
+    for i in range(a):
+        for j in range(b): cyl(m,u+(.04+.08*i)*s,v+(.04+.08*j)*s,z+.1*s,.025*s,.02*s,None,10)
+def pad2(m,u,v,z):
+    box(m,u,v,z,.18,.1,.035,.015,2);[cyl(m,u+q,v+.1,z,.035,.035,None,12) for q in(.03,.15)];[cyl('white',u+q,v+.05,z+.035,.013,.012,None,8) for q in(.055,.125)]
+class P: pass
+def phytopro():
+    poster('bars');ringlight(3.05,1.75);L=shelf(2.3,.12,.95,.62,1)
+    for i in range(6): cyl(['lime','white','orange'][i%3],2.4+i*.15,.27,L[1],.05,.15,None,14);cyl('white',2.4+i*.15,.27,L[1]+.15,.035,.03,None,12)
+    table(2.6,2.4,.75,.6,.5);[ball(['orange','pink','yellow'][i],2.8+i*.16,2.7,.56,.045,u=10,v=8) for i in range(3)];box('pink',.3,2.8,0,.5,.4,.45,.05,3)
+def ebook():
+    bookcase(2.25,.1,1.1,1.5);table(2.7,1.7,.65,.6,.45,'walnut');books(2.8,1.85,.49,7);box('black',3.05,1.9,.49,.02,.2,.28,.004);bag('teal',.35,2.8);books(.75,2.85,0,9);books(.5,3.1,0,5)
+def ebay():
+    poster('notes',2.25,.95,1.1,.48);table(2.3,.15,1.05,.55,.6);printer(2.35,.2,.64);box('steel',2.9,.25,.64,.36,.3,.05,.01);carton(2.94,.27,.69,.26,.22,.18)
+    for u,v,z,w in((2.7,1.5,0,.6),(2.75,1.52,.3,.46),(2.8,1.55,.6,.34),(2.65,2.2,0,.5),(2.72,2.75,0,.55),(.2,2.75,0,.55),(.25,2.78,.3,.4)): carton(u,v,z,w)
+def price():
+    poster('line');table(2.4,.15,.9,.45,.55);cyl('brass',2.85,.36,.59,.08,.02,None,16);cyl('brass',2.85,.36,.59,.012,.4,None,8);tube('brass',[(2.55,.36,.95),(3.15,.36,.95)],.01,6)
+    for u in(2.55,3.15): cyl('brass',u,.36,.72,.1,.015,.11,18);tube('brass',[(u,.36,.95),(u,.36,.74)],.004,4)
+    ball('orange',2.55,.36,.77,.045,u=10,v=8);box('blue',3.1,.31,.735,.1,.1,.08,.01)
+    L=shelf(2.65,1.6,.7,.95,2)
+    for z in L[:2]: [(box(['teal','red','mustard'][i],2.72+i*.2,1.68,z,.14,.16,.18,.006),box('yellow',2.73+i*.2,1.905,z-.02,.12,.006,.05,0)) for i in range(3)]
+    calc(2.9,1.75,L[2]);bag('orange',.3,2.85);bag('blue',.7,2.95,0,.26,.3)
+def buku():
+    poster('bars');box('steel',2.45,.18,0,.8,.55,.85,.02,2);box('black',2.5,.72,.06,.7,.02,.73,.006);cyl('chrome',2.85,.75,.38,.09,.03,None,18,rx=pi/2);tube('chrome',[(2.77,.78,.4),(2.93,.78,.4)],.01,6);trophy(2.6,.4,.85)
+    table(2.65,1.7,.7,.95,.55);books(2.72,1.8,.59,6);calc(3.1,1.85,.59)
+    for i in range(4): cyl('brass',2.8+i*.12,2.35,.59,.045,.05+.04*i,None,14)
+    box('red',.25,2.8,0,.5,.35,.42,.01);box('teal',.27,2.82,.42,.46,.3,.09,.006)
+def saurus():
+    box('black',2.4,.12,0,.6,.6,1.45,.01)
+    for i in range(8): box('steel',2.44,.7,.1+i*.165,.52,.03,.13,.004);[box(['neoncyan','lime','neonpink'][(i+j)%3],2.5+j*.07,.732,.15+i*.165,.035,.004,.02,0) for j in range(4)]
+    with at(2.95,2.3):  # a friendly dinosaur of our own
+        ball('lime',0,0,.42,.26,1.25,.8,1,18,12);ball('lime',-.3,0,.78,.16,1.2,.85,.9,16,10);tube('lime',[(-.15,0,.5),(-.28,0,.72)],.1,10)
+        for i in range(5): cyl('orange',-.05+i*.11,0,.62-.035*i,.04,.1,0,8)
+        for a,b in((-.12,-.12),(-.12,.12),(.14,-.12),(.14,.12)): cyl('lime',a,b,0,.07,.25,None,10)
+        P=[(.25,0,.4),(.42,0,.28),(.56,0,.2)];tube('lime',P[:2],.1,10);tube('lime',P[1:],.06,8);[ball('black',-.42,q,.84,.022,u=8,v=6) for q in(-.09,.09)]
+    carton(.25,2.8,0,.6,.4,.4)
+def ads():
+    poster('line');ringlight(3.0,.6,.9);table(2.65,1.6,.7,1.0,.6);cyl('white',2.9,1.9,.75,.05,.3,.16,20,ry=pi/2);cyl('red',2.74,1.9,.82,.045,.12,None,14,ry=pi/2);box('black',2.85,2.2,.64,.24,.12,.16,.02,2);cyl('black',2.97,2.36,.66,.055,.1,None,16,rx=pi/2)
+    box('blue',.3,2.75,0,.45,.45,.4,.05,3);box('paper',.4,2.85,.4,.21,.3,.02,.002)
+def affiliate():
+    ringlight(2.6,.55,1.0);tube('chrome',[(2.75,1.6,0),(2.75,1.6,1.3),(2.75,2.8,1.3),(2.75,2.8,0)],.016,8)
+    for i in range(9): box(['pink','teal','mustard','white','purple'][i%5],2.55,1.72+i*.115,.62,.4,.03,.6,.01)
+    [bag(m,u,v,0,w) for m,u,v,w in(('pink',.25,2.7,.34),('mustard',.65,2.85,.28),('orange',.3,3.05,.26),('purple',3.05,.3,.28))]
+def solar():
+    poster('plan',2.25,.95,1.1,.45);box('white',2.35,.12,.2,.4,.16,.6,.03,3);box('neoncyan',2.45,.285,.6,.2,.004,.03,0);box('steel',2.85,.12,0,.45,.3,.75,.02,2);[box('lime',2.9+i*.08,.421,.6,.05,.004,.03,0) for i in range(4)]
+    G.append(G[-1]@T(2.95,2.2,.55,0,.75));box('chrome',-.42,-.65,-.02,.84,1.3,.03,.004);[box('solar',-.4+i*.27,-.63+j*.255,.01,.255,.24,.008,0) for i in range(3) for j in range(5)];G.pop()
+    for u in(2.65,3.2): box('steel',u,1.75,0,.04,.04,.9,.003);box('steel',u,2.65,0,.04,.04,.25,.003)
+    table(.2,2.75,.75,.5,.45);ball('yellow',.42,3,.5,.13,1,1.15,.8,18,12);cyl('yellow',.42,3,.49,.17,.015,None,20);tube('red',[(.65,2.9,.5),(.85,3.1,.5)],.02,6)
+def jarvis():
+    cyl('black',2.85,.75,0,.4,.12,None,32);cyl('neoncyan',2.85,.75,.12,.3,.015,None,32)
+    for R,z in((.3,.55),(.22,.75),(.32,.95),(.16,1.12)): ring('neoncyan',2.85,.75,z,R,.009,0)
+    ball('neoncyan',2.85,.75,.82,.08,u=16,v=10);speaker(3.05,1.6,.8);speaker(3.05,2.7,.8);poster('notes',.3,1.33,.9,.18) if 0 else None;box('steel',.25,2.8,0,.6,.4,.5,.02,2);box('neoncyan',.3,3.202,.4,.5,.004,.03,0)
+def mini():
+    cyl('white',2.85,.6,0,.28,.5,.24,28)
+    with at(2.85,.6,0,.5): box('white',-.13,-.1,.1,.26,.2,.24,.05,3);ball('white',0,0,.46,.13,1.15,1,.9,20,12);box('black',-.1,.09,.41,.2,.05,.1,.02,2);[ball('neoncyan',q,.145,.46,.018,u=8,v=6) for q in(-.045,.045)];[tube('steel',[(q*.13,0,.3),(q*.24,.05,.18)],.02,6) for q in(-1,1)];[cyl('black',q,0,0,.04,.1,None,12) for q in(-.07,.07)]
+    table(2.65,1.6,.7,1.2,.7);tube('orange',[(2.9,1.8,.74),(2.9,1.8,1.05),(3.05,2.1,1.2),(3.0,2.35,.95)],.03,8);[ball('steel',*q,.05,u=10,v=8) for q in((2.9,1.8,1.05),(3.05,2.1,1.2))];box('teal',2.75,2.5,.735,.3,.2,.02,.003);box('red',.25,2.8,0,.55,.35,.3,.02,2);tube('black',[(.35,2.97,.3),(.35,2.97,.38),(.7,2.97,.38),(.7,2.97,.3)],.014,6)
+def senja():
+    speaker(2.3,.15,1.1);speaker(3.05,.15,1.1);cyl('black',2.83,.32,.3,.02,.3,None,8)
+    table(2.75,1.5,.45,1.35,.68,'black');box('white',2.8,1.53,.72,.34,1.29,.06,.008);[box('black',2.8,1.6+i*.085,.78,.2,.045,.015,0) for i in range(14) if i%7 not in(2,6)]
+    with at(.6,3.0,.5): ball('orange',0,0,.32,.24,1,.35,1,20,12);ball('orange',0,0,.6,.18,1,.35,1,18,10);cyl('black',0,.085,.36,.07,.01,None,18,rx=pi/2);box('walnut',-.03,-.02,.7,.06,.04,.6,.006);box('black',-.045,-.025,1.28,.09,.04,.14,.008)
+    poster('swatch',2.68,.8,.34,.5) if 0 else None
+def smesy():
+    box('green',2.25,1.3,0,1.15,1.95,.016,.004)
+    for v in(1.35,3.2): cyl('white',2.8,v,0,.018,1.0,None,10)
+    for i in range(6): tube('paper',[(2.8,1.35,.5+i*.09),(2.8,3.2,.5+i*.09)],.004 if i<5 else .012,4)
+    for i in range(12): tube('paper',[(2.8,1.35+i*.168,.5),(2.8,1.35+i*.168,.95)],.003,4)
+    L=shelf(2.3,.12,1.05,.75,1);[trophy(2.48+i*.33,.28,L[1]) for i in range(3)];racket(2.55,.2,L[0]+.02);racket(3.0,.2,L[0]+.02);[shuttle(2.6+i*.2,2.3+.15*i,.02) for i in range(3)];racket(.35,3.0,.02);racket(.7,3.05,.02)
+def terjual():
+    poster('notes');table(2.35,.15,.95,.45,.55);ring('brass',2.65,.4,.85,.1,.014);tube('walnut',[(2.65,.4,.75),(2.65,.4,.6)],.016,6);box('red',2.95,.28,.59,.12,.12,.05,.01);cyl('walnut',3.01,.34,.64,.025,.09,None,10)
+    L=shelf(2.65,1.5,.7,1.1,2)
+    for z in L[:2]: carton(2.7,1.53,z,.3,.26,.24);carton(3.03,1.53,z,.26,.26,.2)
+    box('red',2.7,1.55,L[2],.5,.2,.14,.006);box('steel',.25,2.75,0,.5,.45,.7,.01);[box('black',.42,3.2,.12+i*.22,.16,.012,.025,.002) for i in range(3)]
+def trend():
+    poster('map');cyl('walnut',2.85,.55,0,.18,.03,None,20);cyl('brass',2.85,.55,.03,.02,.35,None,8);ball('blue',2.85,.55,.6,.2,u=24,v=16);[ball('lime',2.85+a,.55+b,.6+c,.09,1,1,.8,10,8) for a,b,c in((.1,.09,.06),(-.1,.1,-.03),(.02,.12,-.1))]
+    table(2.65,1.6,.7,.9,.45);[box('paper',2.7+.02*i,1.7+.03*(i%2),.485+i*.02,.4,.55,.018,.002) for i in range(5)];cyl('white',3.2,2.3,.49,.035,.08,None,12)
+    with at(.6,3.0): cyl('steel',0,0,0,.03,.6,None,8);cyl('white',0,0,.62,.06,.14,.28,24,rx=-.6);tube('red',[(0,0,.7),(0,.16,.9)],.01,6)
+def luqman():
+    for i in range(3): tyre(2.75,.6,i*.2,.32,.19)
+    for i in range(2):  # a pair of headlights on the wall
+        ball('chrome',2.55+i*.55,.14,1.15,.17,1.25,.4,.8,18,12);ball('lampglow',2.55+i*.55,.19,1.15,.09,1.2,.4,.8,14,8)
+    box('red',2.6,1.7,0,.7,.5,.75,.015,2);[box('steel',2.594,1.76,.12+i*.15,.01,.38,.02,.002) for i in range(4)];box('red',2.65,1.75,.75,.55,.3,.18,.01);tyre(2.95,2.85,0,.31,.2,True)
+    tube('chrome',[(.3,2.8,.02),(.75,3.1,.02)],.022,6);box('steel',.25,2.9,0,.35,.3,.24,.02);cyl('orange',.8,2.95,0,.11,.3,None,16)
+def sofea():
+    L=shelf(2.3,.12,1.05,.55,1);box('black',2.35,.22,L[1],.95,.05,.58,.01);box('tvglow',2.38,.272,L[1]+.03,.89,.004,.52,0);box('white',2.45,.2,L[0],.3,.24,.09,.01);pad2('white',2.95,.22,L[0]);pad2('blue',2.95,.34,L[0])
+    table(2.65,1.55,.7,1.3,.6)
+    for i,m in enumerate(('red','blue','purple')): pad2(m,2.75,1.68+i*.2,.635)
+    [box('black',3.08+i*.08,1.7,.635,.05,.24,.02,.006) for i in range(3)];box('steel',2.75,2.4,.635,.42,.3,.02,.004);box('tvglow',2.76,2.38,.655,.4,.015,.26,0)
+    ball('purple',.55,2.95,.18,.34,1,1,.6,22,12)
+def johan():
+    c=['red','blue','yellow','lime','orange']
+    for i in range(5): brick(c[i],2.4+(i%2)*.09,.25,i*.15,1.45,4,3)
+    brick('pink',2.95,.35,0,1.5,3,3);brick('blue',.25,2.8,0,1.6,4,3);brick('yellow',.32,2.85,.16,1.6,3,2)
+    table(2.6,1.5,.75,1.45,.55);box('sofa',2.75,1.65,.585,.42,.4,.3,.004);G.append(G[-1]@T(2.96,1.85,.885));cyl('red',0,0,0,.36,.24,0,4);G.pop();box('walnut',2.92,2.045,.585,.09,.01,.17,0)
+    cyl('teal',2.85,2.5,.585,.12,.14,.15,20);box('teal',3.08,2.4,.585,.1,.18,.3,.03,2);box('teal',2.8,2.42,.85,.36,.14,.1,.04,2);cyl('chrome',2.87,2.49,.75,.02,.1,None,8)
+def firdaus():
+    phone(2.35,.2,.02,1.7);[bag(m,u,v,0,w,h) for m,u,v,w,h in(('orange',2.75,1.45,.42,.5),('blue',2.7,1.9,.42,.5),('black',2.78,2.35,.38,.46))];carton(2.65,2.75,0,.6,.4,.36);phone(3.0,.35,0,.95)
+    carton(.25,2.75,0,.6,.42,.36);carton(.32,2.78,.36,.42,.34,.26);bag('orange',.3,3.1,0,.24,.26)
+def quotation():
+    for i in range(2):
+        box('steel',2.35+i*.5,.12,0,.46,.55,1.05,.01);[(box('black',2.5+i*.5,.672,.18+j*.33,.16,.012,.025,.002),box('white',2.38+i*.5,.671,.06+j*.33,.4,.006,.28,.002)) for j in range(3)]
+    printer(2.6,.18,1.05);table(2.65,1.7,.7,1.1,.6);calc(2.75,1.8,.635);[box('paper',2.72+.03*i,2.15,.635+i*.012,.21,.3,.01,0) for i in range(6)];box('walnut',3.02,2.15,.635,.24,.33,.012,.002);box('paper',3.035,2.18,.647,.21,.28,.004,0);[cyl('paper',.4+i*.1,2.95,0,.035,.75,None,10) for i in range(4)];cyl('teal',.55,2.95,0,.22,.35,None,22,cap=False)
+def layout():
+    G.append(G[-1]@T(2.85,.7,.85,0,.5));box('oak',-.55,-.38,0,1.1,.76,.03,.004);box('paper',-.48,-.32,.031,.96,.62,.004,0);[box('blue',a,b,.036,c,d,.003,0) for a,b,c,d in((-.4,-.25,.8,.015),(-.4,.22,.8,.015),(-.4,-.25,.015,.48),(.39,-.25,.015,.48),(0,-.25,.015,.3),(-.4,.05,.4,.015))];G.pop()
+    for u in(2.45,3.2): box('walnut',u,.55,0,.05,.05,.8,.004)
+    box('white',2.95,1.45,0,.05,1.6,1.25,.004)
+    for i in range(3):
+        for j in range(2): y=1.52+i*.52;z=.1+j*.6;[box('brass',2.935,*q,.004) for q in((y,z,.016,.44,.016),(y,z+.5,.016,.44,.016),(y,z,.016,.016,.5),(y+.43,z,.016,.016,.5))]
+    [cyl(['paper','books3','paper'][i],.35+i*.16,2.95,0,.06,.8,None,12) for i in range(3)]
+def texture():
+    poster('swatch');[ (cyl('steel',2.4+i*.3,.4,0,.12,.24,None,20),cyl(['teal','orange','pink','mustard'][i],2.4+i*.3,.4,.235,.105,.012,None,20)) for i in range(4)]
+    [(cyl('steel',2.85+(i%2)*.3,1.7+(i//2)*.32,0,.12,.24,None,20),cyl(['purple','lime','blue','coral','yellow','red'][i],2.85+(i%2)*.3,1.7+(i//2)*.32,.235,.105,.012,None,20)) for i in range(6)]
+    box('black',2.75,2.75,0,.42,.32,.05,.01);cyl('orange',2.95,2.85,.06,.045,.3,None,14,ry=pi/2);tube('chrome',[(2.95,2.9,.1),(2.95,3.15,.35)],.01,6)
+    with at(.55,3.0): tube('walnut',[(-.25,0,0),(0,0,1.3)],.02,6);tube('walnut',[(.25,0,0),(0,0,1.3)],.02,6);box('paper',-.27,.03,.45,.54,.02,.62,.004);box('orange',-.23,.052,.5,.24,.008,.5,0);box('teal',.0,.052,.5,.23,.008,.28,0);box('mustard',.0,.052,.8,.23,.008,.2,0)
+def whatsapp():
+    phone(2.5,.2,0,1.85);box('white',2.62,.26,.75,.3,.012,.11,.03,2);box('white',2.72,.26,.55,.32,.012,.11,.03,2);box('white',2.62,.26,.35,.26,.012,.11,.03,2)
+    table(2.65,1.6,.7,1.1,.65);ring('black',2.9,1.9,.82,.09,.014);[cyl('black',q,1.88,.7,.045,.05,None,14,ry=pi/2) for q in(2.81,2.99)];box('black',2.75,2.3,.685,.36,.22,.05,.01);[cyl('black',2.8+i*.13,2.32,.73,.008,.22,None,6) for i in range(3)];[box('lime',2.79+i*.07,2.522,.7,.03,.004,.015,0) for i in range(4)]
+    ball('lime',.55,2.95,.18,.34,1,1,.6,22,12)
+def spare():
+    shelf(2.3,.12,1.05,1.2,3);plant(2.95,2.6,1.1);carton(.25,2.8,0,.5,.4,.32)
+WALL={0:'coral',1:'mustard',2:'teal',3:'purple',4:'plum'};RUG={0:'rugred',1:'rugnavy',2:'carpet',3:'rugnavy',4:'carpet'}
+done=set()
+for k,q in enumerate(PLAN):
+    with at(q['x'],q['y']):
+        box('oak',.05,.05,0,3.4,3.4,.01,.003);cyl(RUG[q['d']],1.7,2.1,.01,.8,.012,None,36)
+        box(WALL[q['d']],0,-.05,0,RW,.1,1.5,.004);box('brass',0,-.06,1.5,RW,.12,.025,.003);desk(.3,.3,k);chair(1.15,1.6,0,['orange','mustard','teal','black','teal'][q['d']])
+        globals()[q['id'] if q['id'] in globals() else 'spare']()
+        h=1.42
+        for a,b in((0,1.2),(2.3,3.5)): quad('glass',[(a,RW,.05),(b,RW,.05),(b,RW,h),(a,RW,h)]);box('black',a,RW-.02,h,b-a,.04,.03,.003);box('black',a,RW-.02,0,b-a,.04,.04,.003);[box('black',c-.015,RW-.02,0,.03,.04,h,.003) for c in(a,b)]
+        for u in(0,RW):
+            key=(round(q['x']+u,2),q['y'])
+            if key in done: continue
+            done.add(key);quad('glass',[(u,RW,.05),(u,0,.05),(u,0,h),(u,RW,h)]);box('black',u-.02,0,h,.04,RW,.03,.003);box('black',u-.02,0,0,.04,RW,.04,.003);box('black',u-.02,RW/2-.015,0,.04,.03,h,.003)
+for cx,cy in((14.75,8.25),(50.25,5.25),(45,10.25),(36.5,7.25)):
+    for x in(cx-1.85,cx+1.85): box('black',x-.025,cy-.02,1.5,.05,.05,1.35,.004)
+    box('black',cx-1.85,cy-.02,2.82,3.7,.05,.05,.004)
 # ---------- meshes with world-scale texture coordinates
 def finish(name,bm):
     me=bpy.data.meshes.new(name);bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=1e-5) if name not in('leaf','leaf2') else None

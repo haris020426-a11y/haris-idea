@@ -13,7 +13,7 @@ export async function createFlat(canvas) {
   const cell = document.createElement('canvas'); cell.width = cw; cell.height = ch; const cg = cell.getContext('2d', { willReadFrequently: true });
   const base = (x, y, z) => { const w = M[3] * x + M[7] * y + M[11] * z + M[15]; return [((M[0] * x + M[4] * y + M[8] * z + M[12]) / w + 1) / 2 * BW, (1 - (M[1] * x + M[5] * y + M[9] * z + M[13]) / w) / 2 * BH]; };
   const away = (x, y, z) => Math.hypot(x - pos[0], y - pos[1], z - pos[2]), home = away(center[0], 0, center[2]);
-  const back = document.createElement('canvas'); let view0 = '', drawn = '', still = 0;
+  const back = document.createElement('canvas'); let rooms = [], view0 = '', drawn = '', still = 0;
   let W = 1, H = 1, dpr = 1, k = 1, ox = 0, oy = 0; const c = { p: [0, 0, 0], t: center, o: [0, 0] }, people = new Set();
   const camera = { position: { set: (...a) => { c.p = a; } }, lookAt: (...a) => { c.t = a; }, setViewOffset: (w, h, x, y) => { c.o = [x, y]; } };
   function frame() { // turn the 3D camera's distance and target into a zoom and a shift of the picture
@@ -39,7 +39,7 @@ export async function createFlat(canvas) {
     g.drawImage(own, x0, y0, cw * s, ch * s);
   }
   return {
-    flat: true, camera, info: () => ({ tier: 'flat', people: people.size }), setSigns() { }, setBoard() { }, setDesk() { }, paint() { }, setTier() { },
+    flat: true, camera, info: () => ({ tier: 'flat', people: people.size }), setSigns() { }, setRooms(l) { rooms = l; drawn = ''; }, setBoard() { }, setDesk() { }, paint() { }, setTier() { },
     size(w, h) { W = w; H = h; dpr = Math.min(1.5, devicePixelRatio || 1); view0 = drawn = ''; out.width = w * dpr; out.height = h * dpr; },
     makePerson(model) { const P = { model, yaw: 0, x: 0, z: 0, t: Math.random() * 9, phase: 0, hipY: 0, pose: 'stand', seat: 0 }; people.add(P); return P; }, removePerson: P => people.delete(P),
     animate(P, pose, dt, speed, seat) { P.pose = pose; P.seat = seat || 0; P.t += dt; if (pose === 'walk') P.phase += Math.min(dt, .1) * speed / 1.45 * 6.283; P.hipY = pose === 'sit' || pose === 'type' ? seat - .85 : pose === 'floor' ? -.8 : pose === 'swim' ? -1.5 : 0; },
@@ -50,6 +50,7 @@ export async function createFlat(canvas) {
       const set = c => c.setTransform(k * dpr, 0, 0, k * dpr, ox * dpr, oy * dpr);
       if (v !== view0) { still = 0; view0 = v; set(g); g.imageSmoothingQuality = 'low'; g.drawImage(bg, 0, 0); drawn = ''; }
       else { if (!still) { still = 1; if (back.width !== out.width || back.height !== out.height) { back.width = out.width; back.height = out.height; } const b = back.getContext('2d', { alpha: false }); set(b); b.imageSmoothingQuality = 'high'; b.drawImage(bg, 0, 0); } g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(back, 0, 0); set(g); }
-      g.imageSmoothingQuality = 'medium'; for (const P of list) person(P); },
+      g.imageSmoothingQuality = 'medium'; for (const P of list) person(P);
+      if (k > .62) for (const r of rooms) { const q = base(r.x, 1.72, r.z), s = 1 / k; g.font = `700 ${15 * s}px "Barlow Condensed","Arial Narrow",sans-serif`; const a = g.measureText(r.name).width; g.font = `600 ${13 * s}px "Barlow Condensed","Arial Narrow",sans-serif`; const t = r.app.length > 20 ? r.app.slice(0, 19) + '…' : r.app, b = g.measureText(t).width, w = a + b + 20 * s, x = q[0] - w / 2, y = q[1] - 10 * s; g.fillStyle = '#1b0f26e6'; g.fillRect(x, y, w, 20 * s); g.fillStyle = r.color; g.fillRect(x, y, 3 * s, 20 * s); g.textBaseline = 'middle'; g.fillStyle = '#ffc9a8'; g.fillText(t, x + a + 13 * s, y + 10.5 * s); g.fillStyle = '#fff'; g.font = `700 ${15 * s}px "Barlow Condensed","Arial Narrow",sans-serif`; g.fillText(r.name, x + 7 * s, y + 10.5 * s); } },
   };
 }

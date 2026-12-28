@@ -24,7 +24,7 @@ l=bpy.data.lights.new('sun','SUN');l.energy=5.2;l.color=(1,.58,.32);l.angle=.02;
 S.render.engine='CYCLES';C=S.cycles;C.device='CPU';C.use_denoising=False;C.max_bounces=4;C.diffuse_bounces=4;C.sample_clamp_indirect=4;S.render.threads_mode='AUTO'
 for o in S.objects:
     if o.name.startswith(('glass','xpalm')): o.hide_render=True
-R=2048;img=bpy.data.images.new('LMimg',R,R,float_buffer=True);em={}
+R=3072;img=bpy.data.images.new('LMimg',R,R,float_buffer=True);em={}
 for m in O.data.materials:
     t=m.node_tree;b=t.nodes['Principled BSDF'];b.inputs['Metallic'].default_value=0
     for k in list(b.inputs['Normal'].links): t.links.remove(k)
@@ -35,7 +35,7 @@ def bake(sp,ind):
 import sys
 if len(sys.argv)>1:
     A=bake(2,True);np.save(D+'T.npy',A);raise SystemExit
-A=bake(56,True);np.save(D+'A.npy',A.astype(np.float16))
+A=bake(34,True);np.save(D+'A.npy',A.astype(np.float16))
 BG.inputs[1].default_value=0
 for m in em: m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=0
-Bk=bake(12,False);np.save(D+'B.npy',Bk.astype(np.float16));print('DONE',flush=True)
+Bk=bake(8,False);np.save(D+'B.npy',Bk.astype(np.float16));print('DONE',flush=True)

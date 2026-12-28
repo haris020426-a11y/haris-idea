@@ -1,18 +1,18 @@
 # Pre-renders the office picture, its depth and every staff pose, for computers without WebGL.
 import base64,json
 from t3 import run
-W,H=3072,1920
+W,H=3840,2160
 def save(u,p): open(p,'wb').write(base64.b64decode(u.split(',')[1]))
 def f(g):
     g.set_default_timeout(280000)
     r=g.evaluate('''async()=>{const o=__office,st=o.stage,T=st.THREE,R=st.renderer,S=st.scene,C=st.camera,cv=R.domElement;
     window.devicePixelRatio=1;Object.defineProperty(window,'devicePixelRatio',{value:1,configurable:true});
-    for(const m of o.men.values())m.P.o.visible=false;o.boss.P.o.visible=false;for(let k=0;k<30;k++)st.setDesk(k,true);st.setBoard([],'THREESIXTYS HQ');st.setResearch('RESEARCH',[['Barang terjual','eBay'],['Penjual','Malaysia'],['Petunjuk web','TikTok Shop']]);st.setTier(3);
-    const yaw=.8,p=.38,D=52,t=[20,0,12.6],up=.105;const cam=()=>{C.clearViewOffset();C.fov=46;C.aspect=%d/%d;C.position.set(t[0]+Math.sin(yaw)*Math.cos(p)*D,Math.sin(p)*D,t[2]+Math.cos(yaw)*Math.cos(p)*D);C.lookAt(t[0],D*up,t[2]);C.updateProjectionMatrix();C.updateMatrixWorld(true);C.matrixWorldInverse.copy(C.matrixWorld).invert()};
+    for(const m of o.men.values())m.P.o.visible=false;o.boss.P.o.visible=false;for(let k=0;k<26;k++)st.setDesk(k,true);st.setBoard([],'THREESIXTYS HQ');st.setRooms([]);st.setResearch('RESEARCH',[['Barang terjual','eBay'],['Penjual','Malaysia'],['Petunjuk web','TikTok Shop']]);st.setTier(3);
+    const yaw=.66,p=.54,D=66,t=[31,0,12.5],up=.012;const cam=()=>{C.clearViewOffset();C.fov=46;C.aspect=%d/%d;C.position.set(t[0]+Math.sin(yaw)*Math.cos(p)*D,Math.sin(p)*D,t[2]+Math.cos(yaw)*Math.cos(p)*D);C.lookAt(t[0],D*up,t[2]);C.updateProjectionMatrix();C.updateMatrixWorld(true);C.matrixWorldInverse.copy(C.matrixWorld).invert()};
     st.size(%d,%d);cam();st.render(.016);st.render(.016);const bg=cv.toDataURL('image/png');
     const vp=new T.Matrix4().multiplyMatrices(C.projectionMatrix,C.matrixWorldInverse).toArray(),pos=C.position.toArray();
     const hid=[];S.traverse(m=>{if((m.isInstancedMesh||m.isMesh&&m.material.transparent||m.isSkinnedMesh)&&m.visible){hid.push(m);m.visible=false}});const b=S.background;S.background=new T.Color(1,1,1);
-    S.overrideMaterial=new T.ShaderMaterial({side:2,vertexShader:'varying vec3 v;void main(){vec4 w=modelMatrix*vec4(position,1.);v=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',fragmentShader:'varying vec3 v;void main(){float d=clamp((distance(v,cameraPosition)-24.)/70.,0.,1.);gl_FragColor=vec4(vec3(d),1.);}'});
+    S.overrideMaterial=new T.ShaderMaterial({side:2,vertexShader:'varying vec3 v;void main(){vec4 w=modelMatrix*vec4(position,1.);v=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',fragmentShader:'varying vec3 v;void main(){float d=clamp((distance(v,cameraPosition)-28.)/84.,0.,1.);gl_FragColor=vec4(vec3(d),1.);}'});
     R.setPixelRatio(1);R.setSize(%d,%d,false);R.setRenderTarget(null);R.render(S,C);const depth=cv.toDataURL('image/png');S.overrideMaterial=null;hid.forEach(m=>m.visible=true);
     // people
     const all=[];S.traverse(m=>{if((m.isMesh)&&m.visible)all.push(m)});all.forEach(m=>m.visible=false);S.background=null;S.fog=null;
@@ -33,7 +33,7 @@ def f(g):
         const d=im.data;h.putImageData(grade(im),0,0);
         g.imageSmoothingQuality='high';g.drawImage(tc,(j%%30)*cw,(n*per+Math.floor(j/30))*ch,cw,ch)}
       st.removePerson(P)}
-    return{bg,depth,sheet:A.toDataURL('image/png'),meta:{W:%d,H:%d,vp,pos,center:[t[0],D*up,t[2]],dist:D,fov:46,d0:24,dr:70,cw,ch,foot:30,per,names,keys:list.map(l=>l[0])}}}'''%(W,H,W,H,W//2,H//2,W,H,W,H,W,H))
+    return{bg,depth,sheet:A.toDataURL('image/png'),meta:{W:%d,H:%d,vp,pos,center:[t[0],D*up,t[2]],dist:D,fov:46,d0:28,dr:84,cw,ch,foot:30,per,names,keys:list.map(l=>l[0])}}}'''%(W,H,W,H,W//2,H//2,W,H,W,H,W,H))
     for k in('bg','depth','sheet'): save(r[k],f'f_{k}.png')
     json.dump(r['meta'],open('f_meta.json','w'))
 run(f,800,500)
