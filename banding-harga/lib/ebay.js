@@ -15,6 +15,15 @@ export function keyProblem(id, secret) {
   return null;
 }
 
+// eBay hanya beri ralat 500 kalau RuName salah, jadi kesilapan biasa ditangkap di sini.
+export function runameProblem(v, id, secret) {
+  const get = 'On eBay, press User Tokens next to the App ID, open "Get a Token from eBay via Your Application", and copy the RuName.';
+  if (/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v)) return `That is the Dev ID, not the RuName. ${get}`;
+  if (/^https?:|\//i.test(v)) return `That is a web address, not the RuName. ${get}`;
+  if (v && (v === id || v === secret || /^PRD-/i.test(v))) return `That is the App ID or Cert ID, not the RuName. ${get}`;
+  return null;
+}
+
 export function createEbay(cfg, store) {
   const sandbox = cfg('EBAY_ENV') === 'sandbox';
   const api = sandbox ? 'https://api.sandbox.ebay.com' : 'https://api.ebay.com';

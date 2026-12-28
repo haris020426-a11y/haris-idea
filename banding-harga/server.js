@@ -10,7 +10,7 @@ import { UserError, createCore, str } from './lib/core.js';
 import { MIN, createAuth } from './lib/auth.js';
 import { createAffiliate } from './lib/affiliate.js';
 import { createReader } from './lib/receipts.js';
-import { createEbay } from './lib/ebay.js';
+import { createEbay, runameProblem } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
 import { requestJson } from './lib/http.js';
 import { nowLocal, toCsv } from './lib/ledger.js';
@@ -131,6 +131,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       const c = conn[1] === 'ebay' ? ebay : shopee;
       if (!c.canConnect) throw new UserError('API keys are incomplete in the .env file.');
       if (m === 'GET') {
+        const wrong = c === ebay && runameProblem(cfg('EBAY_RUNAME'), cfg('EBAY_CLIENT_ID'), cfg('EBAY_CLIENT_SECRET')); if (wrong) throw new UserError(wrong);
         const state = crypto.randomBytes(16).toString('hex');
         if (c === ebay) { db.login = { state, until: Date.now() + 30 * 60000 }; save(); }
         return { url: c.connectUrl(state) };
@@ -150,7 +151,9 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       const got = KEYS[keys[1]].map((k) => [k, str(b[k], 500)]).filter(([, v]) => v);
       if (!got.length) throw new UserError('Paste at least one key.');
       if (got.some(([, v]) => /\s/.test(v))) throw new UserError('Keys can\'t contain spaces.');
-      Object.assign(db.keys, Object.fromEntries(got)); save();
+      const next = Object.fromEntries(got); const wrong = next.EBAY_RUNAME && runameProblem(next.EBAY_RUNAME, next.EBAY_CLIENT_ID || cfg('EBAY_CLIENT_ID'), next.EBAY_CLIENT_SECRET || cfg('EBAY_CLIENT_SECRET'));
+      if (wrong) throw new UserError(wrong); // tiada apa disimpan
+      Object.assign(db.keys, next); save();
       return { ok: true };
     }
     if (keys && m === 'DELETE') {
