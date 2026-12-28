@@ -142,3 +142,11 @@ button.slide { position:relative; display:grid; grid-template-columns:minmax(0,3
 #safety h4 { margin:1.1rem 0 .5rem; font-size:1rem; } #safety .check { align-items:flex-start; font-weight:400; padding:.4rem 0; } .check input { flex:none; } #safety > p { margin:1rem 0 0; }
 .ticks li { padding:.55rem 0; border-top:1px solid var(--line); } .ticks li:first-child { border-top:0; } .ticks .check { align-items:flex-start; } .ticks small { display:block; font-size:.9rem; } .lead { max-width:72ch; margin:.2rem 0 1rem; } ul.todo, ol.todo { margin:.6rem 0 .2rem; } .todo li { margin:.45rem 0; } main details > .todo { margin-bottom:.8rem; }
 .vs.risk { display:block; margin-top:.5rem; } section.bar h3 { margin:0; } section.bar p { margin:.2rem 0 0; }
+
+/* Team report research */
+.reports { list-style:none; margin:0; padding:0; } .reports > li { border-top:1px solid var(--line); } .reports > li:first-child { border-top:0; } .reports details { margin:0; }
+.reports summary { padding:.8rem 0; color:var(--ink); font-size:1rem; } .reports summary small { display:block; margin-left:1.1rem; } .r-top { display:inline-flex; flex-wrap:wrap; gap:.3rem .6rem; align-items:center; max-width:calc(100% - 1.4rem); vertical-align:top; overflow-wrap:anywhere; }
+.r-body { max-width:80ch; overflow-wrap:anywhere; padding:.2rem 0 .6rem 1.1rem; } .r-body h4 { margin:1rem 0 .3rem; font-size:1rem; } .r-body p { margin:.5rem 0; } .r-body ul, .r-body ol { margin:.4rem 0; padding-left:1.3rem; } .r-body li { margin:.25rem 0; }
+.r-body .scroll { overflow-x:auto; margin:.7rem 0; } .r-body table { border-collapse:collapse; font-size:.92rem; } .r-body th, .r-body td { text-align:left; padding:.45rem .8rem .45rem 0; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:normal; } .reports .actions { margin:0 0 1rem 1.1rem; }
+#team code { display:block; overflow-wrap:anywhere; user-select:all; font-size:.88rem; } #team .line small { display:block; }
+.chips button[aria-pressed="true"] { background:var(--ink); color:#0d1433; }

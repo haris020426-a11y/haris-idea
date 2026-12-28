@@ -125,6 +125,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const due = (orders?.health?.ship || []); const late2 = due.filter((o) => o.late).length; const soon = due.filter((o) => o.soon).length;
     if (late2 || soon) out.unshift([late2 ? `${count(late2, 'eBay order')} past the shipping date` : `${count(soon, 'eBay order')} to ship within 2 days`, '<button data-tab="panduan">View</button>']);
     const risky = s.items.filter((i) => i.status === 'published' && i.safety?.level === 'stop').length; if (risky) out.push([`${count(risky, 'live listing')} may break an eBay rule`, '<button data-tab="panduan">View</button>']);
+    if (s.reports?.unread) out.push([count(s.reports.unread, 'new team report'), '<button data-tab="laporan">View</button>']);
     const old = s.items.filter(stale).length; if (old) out.push([`${count(old, 'Shopee price')} not checked for over 7 days`, '<button data-stale>Check</button>']);
     const aged = (s.sold || []).filter(oldSold).length; if (aged) out.push([`${count(aged, 'best seller list')} not updated for over 7 days`, '<button data-tab="laku">Update</button>']);
     const wait = s.items.filter((i) => i.status === 'pending').length;

@@ -10,6 +10,7 @@ import { UserError, createCore, str } from './lib/core.js';
 import { MIN, createAuth } from './lib/auth.js';
 import { createAffiliate } from './lib/affiliate.js';
 import { createReader } from './lib/receipts.js';
+import { createReports } from './lib/reports.js';
 import { createEbay, runameProblem } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
 import { requestJson } from './lib/http.js';
@@ -40,6 +41,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const isLive = () => env.PUBLISH_LIVE === 'ya' || db.settings.live === true;
   const core = createCore({ db, save, ebay, shopee, affiliate, isLive, reader, isImage: store.isImage, readImage: store.readImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
   const auth = createAuth({ env, dataDir, hosted });
+  const reports = createReports({ db, save });
   if (hosted && !db.noticeToken) { db.noticeToken = crypto.randomBytes(24).toString('hex'); save(); } // eBay: 32 hingga 80 aksara
   const noticeUrl = (req) => `https://${req.headers.host}${NOTICE}`;
   let fails = [];
@@ -73,6 +75,11 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   async function api(req, res, url) {
     const m = req.method;
     const p = url.pathname;
+    if (p === '/api/team/reports') { // staff AI: guna kunci pasukan, bukan log masuk. Boleh menambah laporan sahaja.
+      reports.enter(req.headers.authorization, String(hosted ? req.headers['x-forwarded-for'] || '' : '').split(',')[0].trim());
+      if (m !== 'POST') throw new UserError('Send reports with POST.', 405);
+      return reports.receive(await readBody(req));
+    }
     if (m !== 'GET' && req.headers['x-app'] !== 'banding-harga') throw new UserError('Request refused.', 403); // sekat laman lain daripada klik bagi pihak kau
     if (p === '/api/images' && m === 'POST') {
       if (!loggedIn(req)) throw new UserError('Log in first.', 401);
@@ -114,7 +121,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     }
     if (p === '/api/state' && m === 'GET') {
       return {
-        ...core.state(url.searchParams.get('period')), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
+        ...core.state(url.searchParams.get('period')), reports: reports.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys }, reader: { hasKey: reader.hasKey },
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
@@ -187,7 +194,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       db.settings.ebay = { ...db.settings.ebay, location: await ebay.addLocation({ name: city, city, state, postcode }) }; save();
       return { ok: true };
     }
-    return core.route(m, p, b);
+    return reports.route(m, p, b) ?? core.route(m, p, b);
   }
 
   return http.createServer(async (req, res) => {

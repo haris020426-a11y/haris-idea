@@ -125,6 +125,14 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - Semakan ni baca perkataan dan nombor sahaja. Ia mengurangkan risiko, tapi tak boleh jamin akaun takkan disekat, sebab eBay yang buat keputusan.
 - Tetapan baru: **Promoted Listings (%)**, **Extra per parcel (RM)** kalau Quote CPaSS lebih tinggi daripada app, dan **Minimum profit per sale (RM)**. Semuanya 0 sampai kau ubah.
 
+## Team report research: laporan daripada staff AI
+
+- Buka **Team report research** dalam menu. Di phone: **Settings**, **Open reports**. Laporan baru ditanda **New** dan disebut di Dashboard.
+- Untuk sambung staff AI: tekan **Create team key**, salin kunci, kemudian **Copy instructions for AI**. Beri dua-dua kepada staff AI. Kunci ditunjuk sekali sahaja.
+- Kunci tu hanya boleh **menambah laporan**. Ia tak boleh baca rekod, ubah produk atau publish. Kalau kunci terlepas kepada orang lain, tekan **Replace key** atau **Turn off key**.
+- Kau pun boleh tulis sendiri dengan **Add report**. Had: 500 laporan, 60 laporan sejam.
+- Laporan AI ialah nasihat sahaja dan boleh silap. Semak dulu sebelum beli stok atau tukar harga.
+
 ## Sambung eBay
 Semua dibuat dalam **Settings → Connect eBay**. Jangan hantar key dalam chat atau GitHub.
 1. Daftar di https://developer.ebay.com dan buat keyset **Production**. eBay biarkan ia tak aktif sehingga notis padam akaun ditetapkan: tekan **Notifications** di sebelah App ID, pilih **Marketplace Account Deletion**, isi email kau, kemudian tampal **Notification endpoint** dan **Verification token** dari Settings app (ada pada versi website sahaja, sebab eBay perlukan alamat https).

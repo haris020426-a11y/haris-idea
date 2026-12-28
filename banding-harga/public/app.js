@@ -4,6 +4,7 @@ import { BOX, createProducts } from './product.js';
 import { createSold } from './sold.js';
 import { createBooks } from './books.js';
 import { createGuide } from './guide.js';
+import { createReports } from './reports.js';
 
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
@@ -30,6 +31,8 @@ const MENU = [
   ['duit', 'Money', 'M3 7h18v12H3zM3 11h18M7 15h4'],
   ['resit', 'Receipts', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
   ['dokumen', 'Documents', 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],
+  'Team',
+  ['laporan', 'Team report research', 'M5 3h10l4 4v14H5zM9 17v-4M12 17V9M15 17v-2'],
   'Account',
   ['panduan', 'Seller guide', 'M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM9 9h6M9 13h6'],
   ['tetapan', 'Settings', 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4'],
@@ -56,7 +59,7 @@ async function run(fn, btn) {
 async function refresh() { state = await api('GET', '/state?period=' + period); render(); }
 
 const BRAND = '<div class="brand"><span aria-hidden="true">PC</span><div><strong>Price Compare</strong><small>Seller dashboard</small></div></div>';
-const HIDE = ['panduan']; // di phone, panduan dibuka dari Dashboard, Settings atau semakan
+const HIDE = ['panduan', 'laporan']; // di phone, dua halaman ni dibuka dari Dashboard atau Settings
 const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
 // Link sekali guna: pemilik cipta kata laluan sendiri.
@@ -82,13 +85,13 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? `<span class="group">${m}</span>` : backend.phone && ['lulus', 'laku', 'resit', 'dokumen'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
+  $('#nav').innerHTML = MENU.map((m) => (typeof m === 'string' ? (backend.phone && m === 'Team' ? '' : `<span class="group">${m}</span>`) : backend.phone && ['lulus', 'laku', 'resit', 'dokumen', 'laporan'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
-  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || settings)();
+  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || settings)();
 }
 
 const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
@@ -129,7 +132,7 @@ function ebaySetup() {
 function settings() {
   const s = state.settings; const sh = state.shopee;
   head('Settings');
-  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `${ebaySetup()}
+  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `<section class="bar"><div><h3>Team report research</h3><p class="mute">Reports from your AI staff, and the key they use to send them.</p></div><button data-tab="laporan">Open reports</button></section>${ebaySetup()}
     <section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>
     <section><h3>Read receipts with Claude</h3><p class="mute">Create an API key in the ${site('https://platform.claude.com/settings/keys', 'Claude Console')} and paste it here. This is a paid account of its own, billed by use. Each receipt photo you scan is sent to Anthropic, the company behind Claude, to be read. Nothing is saved until you check it.</p>${keyForm('claude', ['ANTHROPIC_API_KEY'])}</section>
     <section><h3>Business details</h3><p class="mute">${state.business.name ? `Documents are made out by <strong>${esc(state.business.name)}</strong>.` : 'Shown at the top of your invoices, payslips and other documents.'}</p><div class="actions"><button data-business>${state.business.name ? 'Edit details' : 'Add business details'}</button></div></section>`}
@@ -170,15 +173,16 @@ function confirmBox(title, text, yes, fn) {
 const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
 const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books });
 const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; } });
+const reports = createReports({ $, head, api, run, refresh, toast, confirmBox, getState: () => state });
 const guide = createGuide({ $, head, esc, api, run, refresh, getState: () => state });
 const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, open: (id) => products.show(id), BOX });
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
+  if (reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
   if (d.period) { period = d.period; run(refresh); }
-  else if (d.tab) { tab = d.tab; if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); run(refresh); scrollTo(0, 0); }
+  else if (d.tab) { tab = d.tab; reports.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); run(refresh); scrollTo(0, 0); }
   else if ('export' in d) run(backend.exportCsv, b);
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Rate updated.'); }, b);
   else if ('setup' in d) run(async () => { setup = await api('GET', '/ebay/setup'); render(); }, b);
