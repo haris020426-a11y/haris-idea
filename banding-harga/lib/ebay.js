@@ -4,6 +4,17 @@ import { toHtml } from './listing.js';
 
 export const SELL_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.account.readonly https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly';
 
+// Kenapa key ditolak, diteka daripada bentuknya sahaja. Nilai key tak pernah keluar dari sini.
+export function keyProblem(id, secret) {
+  const dev = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  if (/-SBX-/i.test(id) || /^SBX-/i.test(secret)) return 'These are Sandbox keys. Copy the App ID and Cert ID from the Production column instead.';
+  if (/^PRD-/i.test(id) && /-PRD-/i.test(secret)) return 'The two keys are swapped. Put the App ID in the first box and the Cert ID in the second.';
+  if (dev.test(id) || dev.test(secret)) return 'One of these is the Dev ID. The app needs the App ID and the Cert ID.';
+  if (!/-PRD-/i.test(id)) return 'The App ID doesn\'t look complete. A Production App ID has "-PRD-" in the middle. Copy it again.';
+  if (!/^PRD-/i.test(secret)) return 'The Cert ID doesn\'t look complete. A Production Cert ID starts with "PRD-". Copy it again.';
+  return null;
+}
+
 export function createEbay(cfg, store) {
   const sandbox = cfg('EBAY_ENV') === 'sandbox';
   const api = sandbox ? 'https://api.sandbox.ebay.com' : 'https://api.ebay.com';
@@ -100,7 +111,7 @@ export function createEbay(cfg, store) {
 
     // Uji key: log masuk app dulu, kemudian satu carian. Carian perlukan kebenaran Browse API.
     async check() {
-      try { await getAppToken(); } catch (e) { return { ok: false, search: false, reason: e.message }; }
+      try { await getAppToken(); } catch (e) { return { ok: false, search: false, reason: e.message, why: sandbox ? null : keyProblem(cfg('EBAY_CLIENT_ID'), cfg('EBAY_CLIENT_SECRET')) }; }
       try { await this.search('lunch box'); return { ok: true, search: true }; } catch (e) { return { ok: true, search: false, reason: e.message }; }
     },
 
