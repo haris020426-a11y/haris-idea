@@ -24,7 +24,13 @@ export function runameProblem(v, id, secret) {
   return null;
 }
 
-export function createEbay(cfg, store) {
+// Alamat gambar daripada eBay ada hujung "?set_id=...". Kalau hujung tu dihantar semula masa simpan barang, eBay jawab ralat 25001.
+export function pictureUrl(url) {
+  try { const u = new URL(url); if (/(^|\.)ebayimg\.com$/.test(u.hostname)) { u.protocol = 'https:'; u.search = ''; u.hash = ''; return u.href; } } catch { /* biar eBay yang tolak */ }
+  return url;
+}
+
+export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const sandbox = cfg('EBAY_ENV') === 'sandbox';
   const api = sandbox ? 'https://api.sandbox.ebay.com' : 'https://api.ebay.com';
   const auth = sandbox ? 'https://auth.sandbox.ebay.com' : 'https://auth.ebay.com';
@@ -63,11 +69,11 @@ export function createEbay(cfg, store) {
     try { res = await fetch(`${media}/commerce/media/v1_beta/image/create_image_from_file`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'en-US' }, body: form, signal: AbortSignal.timeout(60000) }); } catch { throw new Error('eBay photo upload: no response'); }
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`eBay photo upload: ${body.errors?.[0]?.longMessage || body.errors?.[0]?.message || `HTTP ${res.status}`}`);
-    if (body.imageUrl) return body.imageUrl;
+    if (body.imageUrl) return pictureUrl(body.imageUrl);
     const id = /\/image\/([^/?]+)$/.exec(res.headers.get('location') || '')?.[1];
     const got = id && await requestJson('eBay photo upload', `${media}/commerce/media/v1_beta/image/${id}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!got?.imageUrl) throw new Error('eBay didn\'t return a link for one of the photos.');
-    return got.imageUrl;
+    return pictureUrl(got.imageUrl);
   }
 
   async function getUserToken() {
@@ -201,7 +207,7 @@ export function createEbay(cfg, store) {
       for (const src of l.images) imageUrls.push(await hostImage(src, token));
       const aspects = Object.fromEntries(Object.entries(l.aspects || {}).filter(([, v]) => v).map(([k, v]) => [k, [v]]));
       aspects.Brand ??= ['Unbranded'];
-      await requestJson('Save eBay item', `${inv}/inventory_item/${item.id}`, {
+      const saveItem = () => requestJson('Save eBay item', `${inv}/inventory_item/${item.id}`, {
         method: 'PUT', headers,
         body: JSON.stringify({
           availability: { shipToLocationAvailability: { quantity: l.stock } },
@@ -210,6 +216,15 @@ export function createEbay(cfg, store) {
           product: { title: l.title, description: l.description, imageUrls, aspects },
         }),
       });
+      // Simpanan ni menggantikan rekod yang sama, jadi selamat diulang bila pelayan eBay terganggu sekejap.
+      for (let n = 1; ; n++) {
+        try { await saveItem(); break; } catch (e) {
+          const code = e.body?.errors?.[0]?.errorId; const tag = code ? ` (eBay error ${code})` : '';
+          if (!(e.status >= 500)) throw Object.assign(new Error(e.message + tag), { status: e.status, body: e.body });
+          if (n === 3) throw Object.assign(new Error(`${e.message}${tag}. Tried 3 times. Nothing was listed.`), { status: e.status, body: e.body });
+          await wait(n * 1500);
+        }
+      }
       const offer = {
         sku: item.id, marketplaceId: market, format: 'FIXED_PRICE', availableQuantity: l.stock, categoryId, listingDuration: 'GTC', listingDescription: toHtml(l.description), merchantLocationKey: use.location,
         listingPolicies: { paymentPolicyId: use.payment, returnPolicyId: use.returns, fulfillmentPolicyId: use.fulfillment },
