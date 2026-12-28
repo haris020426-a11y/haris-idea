@@ -152,7 +152,11 @@ export function createEbay(cfg, store) {
     // Polisi dan lokasi yang dah ada dalam akaun seller.
     async setup() {
       const headers = { Authorization: `Bearer ${await getUserToken()}` };
-      const policy = (kind) => requestJson('eBay policies', `${api}/sell/account/v1/${kind}_policy?marketplace_id=${market}`, { headers });
+      const policy = (kind) => requestJson('eBay policies', `${api}/sell/account/v1/${kind}_policy?marketplace_id=${market}`, { headers }).catch((e) => {
+        // 20403: seller belum aktifkan Business Policies
+        if (e.body?.errors?.some((x) => x.errorId === 20403 || /not eligible for business policy|not BP opted in/i.test(`${x.longMessage} ${x.message}`))) throw new Error('Business policies are not turned on for your eBay account yet. Open ebay.com/bp/policyoptin, press Get started, then load again.');
+        throw e;
+      });
       const [pay, ret, ful, loc] = await Promise.all([policy('payment'), policy('return'), policy('fulfillment'), requestJson('eBay locations', `${api}/sell/inventory/v1/location?limit=100`, { headers })]);
       const pick = (list, id) => (list || []).map((x) => ({ id: x[id], name: x.name || x[id] }));
       return { payment: pick(pay.paymentPolicies, 'paymentPolicyId'), returns: pick(ret.returnPolicies, 'returnPolicyId'), fulfillment: pick(ful.fulfillmentPolicies, 'fulfillmentPolicyId'), location: pick((loc.locations || []).filter((x) => x.merchantLocationStatus !== 'DISABLED'), 'merchantLocationKey') };

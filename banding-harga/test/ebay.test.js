@@ -105,3 +105,12 @@ test('panggilan eBay: uji key, dan order diambil halaman demi halaman', async (t
   const q = seen.at(-1).searchParams; assert.match(q.get('filter'), /^creationdate:\[\d{4}-.*Z\.\.\]$/); assert.equal(q.get('limit'), '200');
   assert.match(e.connectUrl('abc'), /sell\.fulfillment\.readonly/); assert.match(e.connectUrl('abc'), /state=abc/);
 });
+
+test('polisi: seller yang belum aktifkan Business Policies diberitahu apa nak buat, ralat lain kekal', async (t) => {
+  const store = openStore(tmp(t)); store.db.tokens = { ...store.db.tokens, ebay: { access: 'x', refresh: 'y', expires: Date.now() + 1e6 } };
+  const ebay = createEbay((k) => ({ EBAY_CLIENT_ID: 'a', EBAY_CLIENT_SECRET: 'b' })[k] || '', store);
+  const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; }); let errors = [{ errorId: 20403, message: 'Invalid', longMessage: 'User is not eligible for Business Policy.' }];
+  globalThis.fetch = async (u) => String(u).includes('_policy') ? new Response(JSON.stringify({ errors }), { status: 400 }) : new Response('{"locations":[]}');
+  await assert.rejects(ebay.setup(), /bp\/policyoptin, press Get started/);
+  errors = [{ errorId: 20500, message: 'System error' }]; await assert.rejects(ebay.setup(), /eBay policies: System error/);
+});
