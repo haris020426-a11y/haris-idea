@@ -1,7 +1,8 @@
 export async function requestJson(label, url, opts = {}) {
   let res;
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(30000), ...opts });
+    // Node hantar "Accept-Language: *" kalau tak diisi, dan eBay tolak nilai tu masa simpan barang.
+    res = await fetch(url, { signal: AbortSignal.timeout(30000), ...opts, headers: { 'Accept-Language': 'en-US', ...opts.headers } });
   } catch (e) {
     throw new Error(`${label}: no response (${e.name === 'TimeoutError' ? 'timed out' : 'connection failed'})`);
   }

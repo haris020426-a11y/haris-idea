@@ -60,7 +60,7 @@ export function createEbay(cfg, store) {
     const form = new FormData();
     form.append('image', new Blob([img.data], { type: img.type }), img.name);
     let res;
-    try { res = await fetch(`${media}/commerce/media/v1_beta/image/create_image_from_file`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(60000) }); } catch { throw new Error('eBay photo upload: no response'); }
+    try { res = await fetch(`${media}/commerce/media/v1_beta/image/create_image_from_file`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'en-US' }, body: form, signal: AbortSignal.timeout(60000) }); } catch { throw new Error('eBay photo upload: no response'); }
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`eBay photo upload: ${body.errors?.[0]?.longMessage || body.errors?.[0]?.message || `HTTP ${res.status}`}`);
     if (body.imageUrl) return body.imageUrl;
