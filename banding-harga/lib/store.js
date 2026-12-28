@@ -27,7 +27,11 @@ export function openStore(dir) {
   const save = () => {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-    fs.renameSync(tmp, file); // tulis penuh dulu, baru ganti, supaya data tak rosak separuh jalan
+    // Tulis penuh dulu, baru ganti, supaya data tak rosak separuh jalan.
+    // Di Windows, antivirus boleh kunci fail sekejap, jadi cuba lagi sampai kira-kira setengah saat.
+    for (let n = 0; ; n++) {
+      try { fs.renameSync(tmp, file); break; } catch (e) { if (n >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); }
+    }
     seen = stamp();
   };
   for (const it of db.items) {

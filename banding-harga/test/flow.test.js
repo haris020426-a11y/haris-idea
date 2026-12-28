@@ -69,6 +69,13 @@ test('aliran: semak, pilih harga, teruskan, listing siap, luluskan', async (t) =
   assert.equal(r.body.status, 'simulated');
 });
 
+test('simpan: fail yang dikunci sekejap dicuba semula, ralat lain terus dilapor', (t) => {
+  const dir = tmp(t); const store = openStore(dir); const real = fs.renameSync; t.after(() => { fs.renameSync = real; });
+  let n = 0; const fail = (code, times) => { n = 0; fs.renameSync = (...a) => { if (++n <= times) throw Object.assign(new Error(code), { code }); return real(...a); }; };
+  fail('EPERM', 2); store.db.settings.listingNote = 'uji'; store.save(); assert.equal(n, 3); assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8')).settings.listingNote, 'uji');
+  fail('ENOSPC', 1); assert.throws(() => store.save(), /ENOSPC/); assert.equal(n, 1); fail('EPERM', 99); assert.throws(() => store.save(), /EPERM/); assert.equal(n, 11);
+});
+
 test('gambar: jenis disemak, disimpan dan dibuang bersama produk', async (t) => {
   const call = await start(t);
   assert.equal((await call('POST', '/api/images', Buffer.from('<svg onload=alert(1)>'.repeat(3)), H)).status, 400);
