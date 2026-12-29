@@ -49,6 +49,22 @@ test('tanpa key Shopee: barang disenaraikan, dan harga yang kau taip terus jadi 
   assert.equal((await a.call('POST', '/agent/price', { id: two.id, price: 45 })).body.result.no, 'cost'); assert.equal((await a.call('POST', '/agent/skip', { id: three.id })).body.ask.length, 0);
 });
 
+test('bila key Shopee dimasukkan, barang yang dah menunggu dicari dulu walaupun eBay tak tunjuk lagi', async (t) => {
+  let has = false; let rows = ROWS; let found = (q) => [{ title: q, url: null, image: null, priceRm: 25 }]; const asked = [];
+  const affiliate = { get hasKeys() { return has; }, search: async (q) => { asked.push(q); return found(q); } };
+  const ebay = { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? structuredClone(rows) : [], checked: 1, missed: 0 }) };
+  const run = async (a) => { await a.call('POST', '/agent/run'); return a.done(); };
+  const a = await start(t, { affiliate, ebay }); assert.equal((await run(a)).ask.length, 3); assert.equal(asked.length, 0);
+  has = true; rows = []; let r = await run(a); assert.equal(r.runs[0].made.length, 2); assert.equal(asked.length, 2, 'sekali setiap barang');
+  assert.deepEqual(r.ask.map((x) => x.title), ['Wau bulan mini Kelantan'], 'berat tak diketahui masih perlukan kau'); assert.equal(a.sent(), 0);
+  // terlalu mahal di Shopee: keluar dari senarai. Tak jumpa: kekal, dan tak dicari lagi setiap hari
+  for (const [price, left, why] of [[45, 1, 'cost'], [null, 3, 'match']]) {
+    has = false; rows = ROWS; asked.length = 0; const b = await start(t, { affiliate, ebay }); await run(b);
+    has = true; found = (q) => (price ? [{ title: q, url: null, image: null, priceRm: price }] : []); r = await run(b);
+    assert.equal(r.runs[0].skipped[why], 2); assert.equal(r.ask.length, left); assert.equal(asked.length, 2); await run(b); assert.equal(asked.length, 2);
+  }
+});
+
 test('Claude tolak padanan yang salah, dan bilangan barang dikira dalam kos', async (t) => {
   const reader = { hasKey: true, match: async (rows) => rows.map((x) => ({ id: x.id, same: /Batik/.test(x.title), offer: 0, pieces: 2, title: 'Batik Sarong Cotton 2m Malaysia' })) };
   const a = await start(t, { affiliate: shop(12), reader }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 1); assert.equal(r.runs[0].skipped.match, 1);

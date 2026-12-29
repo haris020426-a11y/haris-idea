@@ -145,7 +145,7 @@ Buka **Daily AI**. Bila dihidupkan, setiap hari selepas jam yang kau pilih, app 
 
 AI **tak pernah publish**. Setiap listing tunggu kau di **Approvals**. Had harga, ROI, bilangan dan jam boleh ditukar di bahagian **Rules**.
 
-- **Tanpa key Shopee Affiliate**, app tak boleh cari harga Shopee sendiri. Ia senaraikan barang yang patut disemak di **Needs a Shopee price** (sampai 100). Kau taip harga, dan draf terus dibuat kalau lulus.
+- **Tanpa key Shopee Affiliate**, app tak boleh cari harga Shopee sendiri. Ia senaraikan barang yang patut disemak di **Needs a Shopee price** (sampai 100). Kau taip harga, dan draf terus dibuat kalau lulus. Bila key dimasukkan, barang yang dah menunggu dicari dulu. Yang belum ada berat masih perlukan kau.
 - **Dengan key Claude**, padanan barang disemak lebih teliti (saiz, bilangan, versi). Tanpanya, padanan ikut nama sahaja.
 - Beli barang dulu dan semak sebelum kau luluskan. eBay tak benarkan hantar terus dari penjual Shopee kepada pembeli.
 

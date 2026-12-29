@@ -41,7 +41,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   }
 
   async function work(log) {
-    const s = a(); const skip = (row, why) => { log.skipped[why] = (log.skipped[why] || 0) + 1; mark(row.id, why); };
+    const s = a(); const skip = (row, why) => { log.skipped[why] = (log.skipped[why] || 0) + 1; mark(row.id, why); if (why !== 'match') s.ask = s.ask.filter((r) => r.id !== row.id); }; // tak jumpa di Shopee: kekal dalam senarai, kau masih boleh taip harganya
     log.repriced = tools.repriceAll();
     s.ask = s.ask.filter((r) => { const why = bad(r); if (why) skip(r, why); return !why; }); save(); // senarai lama ikut peraturan semasa
     const made = db.items.filter((i) => i.agent && nowLocal(new Date(i.agent.at)).slice(0, 10) === today()).length;
@@ -52,7 +52,9 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     try { log.sales = await tools.watch(s.ask.map((r) => r.id)); } catch (e) { log.warn = e.message; }
     if (room <= 0) { log[made >= s.perDay ? 'capped' : 'full'] = true; next(half.done); return; }
     const names = db.items.map((i) => ({ title: i.name })); const list = [];
-    for (const row of found.rows) {
+    // Bila key Shopee ada, yang dah menunggu dicari dulu. Halaman carian dah bergerak, jadi ia mungkin takkan muncul semula.
+    const latest = new Map(found.rows.map((r) => [r.id, r])); const waiting = affiliate.hasKeys ? s.ask.filter((r) => r.limit !== null).map((r) => latest.get(r.id) || r) : [];
+    for (const row of new Set([...waiting, ...found.rows])) {
       if (list.length >= LOOK) break;
       if (!fresh(row.id) || tools.owned(row)) continue;
       const no = bad(row); if (no) { skip(row, no); continue; }
