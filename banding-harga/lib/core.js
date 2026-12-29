@@ -523,7 +523,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       }
     }
 
-    const r = /^\/api\/items\/(BH[0-9A-F]{12})(?:\/(search|shopee|recheck|offers|use|category|describe|proceed|skip|submit|reject|approve|photo|unschedule)(?:\/([ES][0-9A-F]+))?)?$/.exec(p);
+    const r = /^\/api\/items\/(BH[0-9A-F]{12})(?:\/(search|shopee|recheck|offers|use|category|describe|proceed|skip|submit|reject|approve|photo|unschedule|unlist)(?:\/([ES][0-9A-F]+))?)?$/.exec(p);
     if (!r) throw new UserError('Not found.', 404);
     const it = find(r[1]);
     const action = r[2]; const rowId = r[3];
@@ -550,12 +550,22 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     if (action === 'unschedule' && m === 'POST') {
       if (it.status !== 'published' || !it.startsAt) throw new UserError('This listing isn\'t scheduled.', 409);
       if (Date.parse(it.startsAt) <= Date.now()) throw new UserError('This listing has already started. End it in eBay Seller Hub.', 409);
-      it.status = 'publishing'; save();
-      try { await ebay.withdraw(it); } catch (e) { it.status = 'published'; save(); throw new UserError(`${e.message}. It is still scheduled. You can also cancel it in eBay Seller Hub, under Scheduled.`, 502); }
-      Object.assign(it, { status: 'draft', startsAt: null, publishedAt: null, approvedAt: null, listingId: null, listingUrl: null }); save();
+      Object.assign(it, { status: 'publishing', leaving: true }); save();
+      try { await ebay.withdraw(it); } catch (e) { Object.assign(it, { status: 'published', leaving: false }); save(); throw new UserError(`${e.message}. It is still scheduled. You can also cancel it in eBay Seller Hub, under Scheduled.`, 502); }
+      Object.assign(it, { status: 'draft', leaving: false, startsAt: null, publishedAt: null, approvedAt: null, listingId: null, listingUrl: null }); save();
       return view(it);
     }
-    if (it.status === 'published') throw new UserError(it.startsAt && Date.parse(it.startsAt) > Date.now() ? 'This listing is scheduled. Cancel the schedule before you change it.' : 'This product is already published. Edit it on the platform.', 409);
+    // Turunkan listing yang dah live. Ia balik jadi draf di sini, dan naik semula hanya kalau kau luluskan lagi.
+    if (action === 'unlist' && m === 'POST') {
+      if (it.status !== 'published') throw new UserError('This product isn\'t live.', 409);
+      if (it.startsAt && Date.parse(it.startsAt) > Date.now()) throw new UserError('This listing hasn\'t started yet. Unschedule it instead.', 409);
+      if (it.target !== 'ebay') throw new UserError('Take this one down in Shopee Seller Centre.', 409);
+      Object.assign(it, { status: 'publishing', leaving: true }); save();
+      try { await ebay.withdraw(it, 'Unlist from eBay'); } catch (e) { Object.assign(it, { status: 'published', leaving: false }); save(); throw new UserError(`${e.message}. The listing may still be live. Try again, or end it in eBay Seller Hub.`, 502); }
+      Object.assign(it, { status: 'draft', leaving: false, unlisted: { at: new Date().toISOString(), id: it.listingId, url: it.listingUrl }, startsAt: null, publishedAt: null, approvedAt: null, listingId: null, listingUrl: null }); save();
+      return view(it);
+    }
+    if (it.status === 'published') throw new UserError(it.startsAt && Date.parse(it.startsAt) > Date.now() ? 'This listing is scheduled. Cancel the schedule before you change it.' : it.target === 'ebay' ? 'This product is live. Unlist it before you change it, or edit it on eBay.' : 'This product is already published. Edit it on the platform.', 409);
 
     // Kemas gambar dengan AI. Gambar siap dipulangkan kepada halaman, yang memasukkannya ke dalam draf.
     if (action === 'photo' && m === 'POST') {
@@ -648,7 +658,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       it.status = 'publishing'; save();
       try {
         const out = await (it.target === 'ebay' ? ebay.publish(it, { startAt }) : shopee.publish(it));
-        Object.assign(it, { status: 'published', startsAt: startAt, publishedAt: new Date().toISOString(), listingId: out.listingId, listingUrl: out.url, error: null });
+        Object.assign(it, { status: 'published', startsAt: startAt, publishedAt: new Date().toISOString(), listingId: out.listingId, listingUrl: out.url, unlisted: null, error: null });
       } catch (e) {
         Object.assign(it, { status: 'failed', error: e.message });
       }

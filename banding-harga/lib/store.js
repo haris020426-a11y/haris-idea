@@ -47,7 +47,8 @@ export function openStore(dir) {
       it.shopeeUsed = it.shopeeOffers[0]?.id || null;
     }
     // App tertutup masa tengah publish: kita tak tahu sama ada listing dah naik.
-    if (it.status === 'publishing') {
+    if (it.status === 'publishing' && it.leaving) { it.status = 'published'; it.leaving = false; } // tertutup masa menurunkan listing: tekan semula, eBay beritahu keadaan sebenar
+    else if (it.status === 'publishing') {
       it.status = 'failed';
       it.error = 'The app closed while publishing. Check Seller Center or Seller Hub to see whether the listing went live before trying again.';
     }

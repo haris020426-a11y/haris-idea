@@ -27,7 +27,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   const img = (src, alt = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
   const pic = (it) => (it?.listing.images[0] ? img(it.listing.images[0], it.name) : BOX);
   const ext = (url, text, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-  const stage = (it) => (waiting(it) ? 'Scheduled' : it.status !== 'draft' ? STATUS[it.status] : it.decision === 'skipped' ? 'Skipped' : it.decision === 'proceed' ? 'Preparing listing' : 'To decide');
+  const stage = (it) => (waiting(it) ? 'Scheduled' : it.status !== 'draft' ? STATUS[it.status] : it.decision === 'skipped' ? 'Skipped' : it.decision === 'proceed' ? (it.unlisted ? 'Unlisted' : 'Preparing listing') : 'To decide');
   const locked = (it) => ['published', 'publishing'].includes(it.status);
   const price = (it) => { const a = it.analysis; return a.chosen ? { v: it.listing.price, ...a.chosen, label: 'Your price' } : a.recommended ? { v: a.recommended.price, ...a.recommended, label: 'Suggested price' } : null; };
   const field = (label, name, value, attrs = '', hint = '') => `<label>${label}<input name="${esc(name)}" value="${esc(value)}" ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
@@ -100,7 +100,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     const a = it.analysis; const p = price(it); const many = items().length > 1;
     const market = a.market && p ? (a.market > p.v ? `<div class="was"><span class="mute">Market</span> <s>${money(a.market, a.currency)}</s></div>` : `<div class="mute">Market ${money(a.market, a.currency)}</div>${a.market < p.v ? '<div class="bad">Above market price</div>' : ''}`) : '';
     return `<div><div class="arrows"><button class="round" data-home aria-label="Back to all products">←</button>${many ? '<button class="round" data-step="-1" aria-label="Previous product">‹</button><button class="round" data-step="1" aria-label="Next product">›</button>' : ''}</div>
-      <h2>${esc(it.name)}</h2><p>${PLATFORM[it.target]} · ${stage(it)}${it.listingUrl && !waiting(it) ? ` · ${ext(it.listingUrl, 'View listing ↗')}` : ''}</p></div>
+      <h2>${esc(it.name)}</h2><p>${PLATFORM[it.target]} · ${stage(it)}${it.listingUrl && !waiting(it) ? ` · ${ext(it.listingUrl, 'View listing ↗')}` : ''}${it.unlisted ? ` · taken off eBay ${when(it.unlisted.at)}` : ''}</p></div>
       <figure class="stage">${pic(it)}<figcaption>${p ? `Profit ${money(p.profitRm)}, margin ${p.marginPct}%${p.roiPct == null ? '' : `, ROI ${p.roiPct}%`}` : 'Add your cost to see the profit'}</figcaption></figure>
       <div class="side">${p ? `<div class="mute">${p.label}</div><div class="price">${money(p.v, a.currency)}</div>${a.currency === 'USD' ? `<div class="mute">about ${money(p.revenueRm)}</div>` : ''}${market}` : ''}
       ${a.options?.length ? `<p class="mute">Choose your margin:</p><div class="sizes">${a.options.map((o) => `<button data-price="${o.price}" aria-pressed="${o.price === it.listing.price}" ${locked(it) ? 'disabled' : ''}>${o.targetMargin}%</button>`).join('')}${a.general ? `<button data-price="${a.general.price}" aria-pressed="${a.general.price === it.listing.price}" ${locked(it) ? 'disabled' : ''}>${a.general.kind === 'roi' ? 'ROI ' : ''}${a.general.pct}%</button>` : ''}</div>` : ''}
@@ -256,7 +256,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     const p = price(it);
     if (it.decision !== 'proceed') return '';
     if (waiting(it)) return `<span><strong>Starts ${when(it.startsAt)}</strong><small>Malaysia time · ${newYork(it.startsAt)} in New York</small></span><button data-unschedule="${it.id}">Unschedule</button>`;
-    if (it.status === 'published') return `<span><strong>Live on ${PLATFORM[it.target]}</strong></span>${it.listingUrl ? ext(it.listingUrl, 'View listing ↗', 'btn primary') : ''}`;
+    if (it.status === 'published') return `<span><strong>Live on ${PLATFORM[it.target]}</strong></span><span class="dock-act">${it.target === 'ebay' ? `<button class="danger" data-unlist="${it.id}">Unlist</button>` : ''}${it.listingUrl ? ext(it.listingUrl, 'View listing ↗', 'btn primary') : ''}</span>`;
     if (it.status === 'publishing') return '<span><strong>Publishing…</strong></span>';
     const n = it.missing.length; const say = n ? 0 : it.unsaid?.length || 0;
     if (say) return `<span><strong>${say} thing${say > 1 ? 's' : ''} to confirm</strong><small>In the eBay safety check</small></span><button class="primary" data-safe>Confirm</button>`;

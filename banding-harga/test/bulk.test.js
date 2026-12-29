@@ -68,14 +68,27 @@ test('jadual: perlu kelulusan, dihantar ke eBay, dan boleh dibatalkan sebelum be
   await call('POST', `/items/${it.id}/submit`); r = (await call('POST', `/items/${it.id}/approve`, { hash: r.hash })).body; assert.equal(r.startsAt, null); assert.equal((await call('POST', `/items/${it.id}/unschedule`)).status, 409, 'yang dah live tak ditarik balik');
 });
 
+test('unlist: listing live diturunkan, jadi draf semula, dan naik balik hanya dengan kelulusan', async (t) => {
+  const labels = []; const ebay = fake(); const call = await start(t, { ebay, env: { PUBLISH_LIVE: 'ya' } }); const it = await make(call);
+  assert.equal((await call('POST', `/items/${it.id}/unlist`)).status, 409, 'draf tak boleh diturunkan');
+  const up = async (startAt) => { const s = (await call('POST', `/items/${it.id}/submit`)).body; return (await call('POST', `/items/${it.id}/approve`, { hash: s.hash, startAt })).body; };
+  assert.equal((await up(inDays(1))).status, 'published'); assert.match((await call('POST', `/items/${it.id}/unlist`)).body.error, /Unschedule/); await call('POST', `/items/${it.id}/unschedule`);
+  assert.equal((await up()).status, 'published');
+  ebay.withdraw = async () => { throw new Error('eBay sibuk'); }; let r = await call('POST', `/items/${it.id}/unlist`); assert.equal(r.status, 502); r = (await call('GET', '/state')).body.items[0]; assert.deepEqual([r.status, r.listingId], ['published', '77'], 'gagal = masih live');
+  ebay.withdraw = async (x, label) => { labels.push(label); }; r = (await call('POST', `/items/${it.id}/unlist`)).body;
+  assert.deepEqual([r.status, r.decision, r.listingId, r.listingUrl, r.unlisted.id, r.listing.price], ['draft', 'proceed', null, null, '77', 40]); assert.deepEqual(labels, ['Unlist from eBay']);
+  assert.equal((await call('POST', `/items/${it.id}/approve`, { hash: r.hash })).status, 409, 'tak naik tanpa hantar semula'); assert.equal((await call('PATCH', `/items/${it.id}`, { listing: { price: 41 } })).status, 200);
+  r = await up(); assert.deepEqual([r.status, r.unlisted], ['published', null]);
+});
+
 test('eBay: masa mula dihantar dan disahkan sebelum publish', async (t) => {
   const call = await start(t, { env: { PUBLISH_LIVE: 'ya', EBAY_CLIENT_ID: 'a', EBAY_CLIENT_SECRET: 'b' } });
   const db = path.join(call.dataDir, 'db.json'); const d = JSON.parse(fs.readFileSync(db)); d.tokens.ebay = { access: 'x', refresh: 'y', expires: Date.now() + 1e9 }; Object.assign(d.settings.ebay, { payment: '1', returns: '1', fulfillment: '1', location: '1' }); fs.writeFileSync(db, JSON.stringify(d));
-  const real = fetch; t.after(() => { globalThis.fetch = real; }); let keepDate = true; let offer = null; let went = 0; let status = 'UNPUBLISHED';
+  const real = fetch; t.after(() => { globalThis.fetch = real; }); let keepDate = true; let offer = null; let went = 0; let status = 'UNPUBLISHED'; let stuck = false;
   globalThis.fetch = async (to, o = {}) => {
     const u = String(to); if (!u.includes('api.ebay.com')) return real(to, o);
     if (/\/publish$/.test(u)) { went++; status = 'PUBLISHED'; return Response.json({ listingId: '99' }); }
-    if (/\/withdraw$/.test(u)) { status = 'UNPUBLISHED'; return Response.json({ listingId: '99' }); }
+    if (/\/withdraw$/.test(u)) { if (stuck) return Response.json({ errors: [{ errorId: 25713, message: 'This Offer is not available' }] }, { status: 400 }); status = 'UNPUBLISHED'; return Response.json({ listingId: '99' }); }
     if (/\/offer(\/OF1)?$/.test(u) && o.method && o.method !== 'GET') { offer = JSON.parse(o.body); return Response.json({ offerId: 'OF1' }); }
     if (/\/offer\/OF1$/.test(u)) return Response.json({ status, marketplaceId: 'EBAY_US', pricingSummary: { price: { currency: 'USD' } }, ...(keepDate && offer.listingStartDate && { listingStartDate: offer.listingStartDate }) });
     return /category/.test(u) ? Response.json({ access_token: 'z', expires_in: 7200, categorySuggestions: [{ category: { categoryId: '1', categoryName: 'x' } }], aspects: [] }) : o.method === 'PUT' ? new Response(null, { status: 204 }) : Response.json({ access_token: 'z', expires_in: 7200 });
@@ -85,6 +98,10 @@ test('eBay: masa mula dihantar dan disahkan sebelum publish', async (t) => {
   keepDate = true; r = await go(inDays(1)); assert.equal(r.status, 'published'); assert.match(offer.listingStartDate, /Z$/); assert.equal(went, 1);
   r = (await call('POST', `/items/${it.id}/unschedule`)).body; assert.equal(r.status, 'draft');
   r = await go(null); assert.equal(r.status, 'published'); assert.equal(offer.listingStartDate, undefined);
+  // unlist: eBay yang tentukan sama ada listing betul-betul dah turun
+  stuck = true; r = await call('POST', `/items/${it.id}/unlist`); assert.equal(r.status, 502); assert.match(r.body.error, /still be live/); assert.equal((await call('GET', '/state')).body.items[0].status, 'published');
+  status = 'UNPUBLISHED'; r = await call('POST', `/items/${it.id}/unlist`); assert.equal(r.status, 200, 'dah ditamatkan di Seller Hub'); assert.equal(r.body.status, 'draft'); assert.equal(r.body.ebayOfferId, 'OF1');
+  stuck = false; r = await go(null); assert.equal(r.status, 'published'); assert.equal((await call('POST', `/items/${it.id}/unlist`)).body.status, 'draft'); assert.equal(status, 'UNPUBLISHED');
 });
 
 test('gambar AI: semak tanda, edit, banding, dan simpan gambar asal', async (t) => {

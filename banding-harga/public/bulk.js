@@ -126,6 +126,7 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
     else if ('lagi' in d) { shown += 24; list(); }
     else if (d.finish) finish.open(d.finish, found(sides().todo).map((i) => i.id), show);
     else if (d.unschedule) { const it = items().find((i) => i.id === d.unschedule); confirmBox('Unschedule this listing?', `"${it.listing.title}" won't go live on ${when(it.startsAt)}. It goes back to being a draft here.`, 'Unschedule', () => api('POST', `/items/${it.id}/unschedule`)); }
+    else if (d.unlist) { const it = items().find((i) => i.id === d.unlist); confirmBox('Unlist from eBay?', `"${it.listing.title}" comes off ebay.com, so nobody can buy it. If someone already bought it, you still need to send that order. It stays here as a draft, and only goes back up if you approve it again.`, 'Unlist', async () => { await api('POST', `/items/${it.id}/unlist`); toast('Taken off ebay.com. It is a draft here now.'); }); }
     else return false;
     return true;
   }

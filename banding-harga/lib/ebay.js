@@ -202,11 +202,13 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       store.save();
     },
 
-    // Tarik balik listing yang dijadualkan, dan pastikan eBay memang dah menariknya.
-    async withdraw(item) {
+    // Turunkan listing yang dijadualkan atau yang dah live, dan pastikan eBay memang dah menurunkannya. Draf di eBay kekal, jadi boleh dipublish semula.
+    async withdraw(item, label = 'Cancel eBay schedule') {
       const headers = { Authorization: `Bearer ${await getUserToken()}`, 'Content-Type': 'application/json' }; const url = `${api}/sell/inventory/v1/offer/${item.ebayOfferId}`;
-      await requestJson('Cancel eBay schedule', `${url}/withdraw`, { method: 'POST', headers });
-      if ((await requestJson('Check eBay offer', url, { headers })).status === 'PUBLISHED') throw new Error('Cancel eBay schedule: eBay still shows it as published');
+      let failed = null; try { await requestJson(label, `${url}/withdraw`, { method: 'POST', headers }); } catch (e) { failed = e; }
+      // Dah ditamatkan di Seller Hub, atau cubaan tadi sampai tapi jawapannya hilang: eBay yang tentukan.
+      let now; try { now = await requestJson('Check eBay offer', url, { headers }); } catch (e) { throw failed || e; }
+      if (now.status !== 'UNPUBLISHED' && !/ENDED$/.test(now.listing?.listingStatus || '')) throw failed || new Error(`${label}: eBay still shows it as published`);
     },
 
     async publish(item, { startAt = null } = {}) {

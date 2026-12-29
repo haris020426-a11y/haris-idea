@@ -189,6 +189,7 @@ Pengiraan ni datang daripada buku kau, dan digunakan di halaman barang, Approval
 - Jarak paling dekat 15 minit, dan paling jauh 3 minggu (had eBay). eBay sendiri mulakan listing tu, jadi app tak perlu dibuka.
 - Biar halaman terbuka semasa menghantar. Kalau satu gagal, yang lain diteruskan. Kalau tiga gagal berturut-turut, app berhenti.
 - **Unschedule** batalkan listing yang belum bermula.
+- **Unlist** turunkan listing yang dah live di ebay.com. Buka barang tu, dan butangnya ada di bar bawah. Barang kekal sebagai draf, jadi kau boleh betulkan dan luluskan semula. Listing baru dapat nombor eBay yang baru. Pesanan yang dah masuk masih kena dihantar.
 
 ## Edit gambar dengan AI
 
