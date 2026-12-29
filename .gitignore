@@ -8,3 +8,7 @@ node_modules/
 
 # Sasaran hosting (nama akaun)
 banding-harga/.hostinger/
+
+# Gambar produk dari penjual lain: simpan dalam komputer sahaja (repo ni public)
+produk-shopee/*.png
+produk-shopee/*.jpg
