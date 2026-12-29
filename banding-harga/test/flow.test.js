@@ -165,7 +165,8 @@ test('permintaan publish eBay: gambar dimuat naik dan medan wajib lengkap', asyn
     return new Response(null, { status: 204 });
   };
   const it = { id: 'BH1', listing: { title: 'T', description: 'A\n\n• b', price: 12.5, stock: 2, categoryId: '123', images: [url], aspects: { Color: 'Red' } } };
-  const out = await createEbay(() => '', store).publish(it);
+  const out = await createEbay(() => '', store).publish(it, { kg: 0.3 });
+  assert.equal(seen.find((x) => x.method === 'PUT').body.packageWeightAndSize.weight.value, 0.3, 'berat anggaran dihantar bila kau belum timbang');
   assert.equal(out.url, 'https://www.ebay.com/itm/99');
   assert.ok(seen[0].body.get('image').size > 0);
   assert.ok(seen.length >= 5); for (const x of seen) assert.equal(x.lang, 'en-US', `${x.method} ${x.to}: eBay tolak Accept-Language "*"`);

@@ -31,7 +31,7 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
 
   // Dua senarai: yang dah siap untuk diluluskan, dan yang masih perlukan sesuatu daripada kau.
   const KEYS = ['push', 'last', 'speed', 'roi', 'profit', 'low', 'high', 'newest'];
-  const noWeight = (i) => i.target === 'ebay' && i.shippingRm == null && !(i.packedKg > 0);
+  const noWeight = (i) => i.missing.some((m) => /packed weight/.test(m)); // anggaran app tak cukup selamat untuk barang ni
   const NEED = { all: ['All', () => true], first: ['Push first', (i) => i.sale?.push.level === 'first'], ai: ['From Daily AI', (i) => Boolean(i.agent)], photo: ['Needs photos', (i) => !i.listing.images.length], weight: ['Needs weight', noWeight], promise: ['Needs your promises', (i) => i.unsaid?.length > 0], rule: ['eBay rule problem', (i) => i.safety?.level === 'stop'], poor: ['Not worth it', (i) => i.check?.level === 'stop'] };
   let side = null; let sort = recall('lulus', 'push'); let need = 'all'; let words = ''; let shown = 24;
   const sides = () => {

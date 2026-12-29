@@ -35,7 +35,7 @@ test('contoh kiraan eBay tangan: modal RM50, margin 30%', () => {
 
 test('cadangan sentiasa dalam julat margin 30-45%', () => {
   for (const usd of [1, 26, 30, 500]) {
-    const a = analyse({ target: 'ebay', costRm: 50, ebayResults: [{ totalUsd: usd }], listing: {} }, S);
+    const a = analyse({ target: 'ebay', costRm: 50, shippingRm: 0, ebayResults: [{ totalUsd: usd }], listing: {} }, S);
     assert.ok(a.recommended.marginPct >= 29.99 && a.recommended.marginPct <= 45.1, `${usd}: ${a.recommended.marginPct}`);
     assert.equal(a.verdict, usd === 1 ? 'above-market' : 'ok');
   }

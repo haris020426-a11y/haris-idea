@@ -102,8 +102,10 @@ test('AI harian: barang yang terlalu mahal atau berisiko dibuang, juga daripada 
   assert.equal((await a.call('GET', '/state')).body.agent.asks, 1, 'kiraan Dashboard sama dengan senarai'); assert.equal((await a.call('GET', '/agent')).body.ask.length, 1);
   r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title), ['Rattan basket handmade Kelantan']); assert.deepEqual([r.runs[0].skipped.dear, r.runs[0].skipped.rules], [2, 2], 'senarai lama dan carian ditimbang semula setiap kali');
 });
-test('AI harian: yang beratnya diketahui disenaraikan dulu, dan perkhidmatan bukan barang', async (t) => {
+test('AI harian: semua barang ada anggaran berat dan had harga, senarai lama pun, dan perkhidmatan bukan barang', async (t) => {
   const rows = ['Wau bulan Kelantan', 'Priority Shipping Upgrade', 'Rattan basket handmade'].map((title, i) => ({ ...row(i + 1), title, totalUsd: 45, priceUsd: 45 }));
   const a = await start(t, { affiliate: { hasKeys: false }, ebay: { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? rows : [], checked: 3, missed: 0 }) } });
-  const r = await a.run(); assert.deepEqual(r.ask.map((x) => [x.title, x.limit === null]), [['Rattan basket handmade', false], ['Wau bulan Kelantan', true]]); assert.equal(r.runs[0].skipped.rules, 1);
+  let r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title).sort(), ['Rattan basket handmade', 'Wau bulan Kelantan']); assert.ok(r.ask.every((x) => x.limit > 0 && x.kg > 0)); assert.equal(r.ask.find((x) => /Wau/.test(x.title)).rough, true); assert.equal(r.runs[0].skipped.rules, 1);
+  const j = a.db(); const [x, y] = j.agent.ask; x.limit = null; j.agent.ask.push({ ...y, id: '300000000777', title: 'BMX Bicycle 20 inch wheelset', limit: null }); a.put(j);
+  r = (await a.call('GET', '/agent')).body; assert.equal(r.ask.length, 2, 'terlalu besar untuk SpeedPAK'); assert.ok(r.ask.every((k) => k.limit > 0), 'yang dulu "berat tak diketahui" kini ada had');
 });

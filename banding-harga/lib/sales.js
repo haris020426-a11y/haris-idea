@@ -11,8 +11,9 @@ export function noteSold(log, rows, at) {
   let n = 0;
   for (const r of rows) {
     if (!r?.id || !(r.sold >= 0)) continue;
-    const old = log[r.id];
-    if (!old) { log[r.id] = { n: r.sold, first: at, at, ...(r.ref ? { ref: r.ref } : {}) }; continue; }
+    const old = log[r.id]; const hint = { ...(r.g && { g: r.g }), ...(r.cat && { cat: r.cat }) }; // petunjuk berat
+    if (!old) { log[r.id] = { n: r.sold, first: at, at, ...(r.ref ? { ref: r.ref } : {}), ...hint }; continue; }
+    Object.assign(old, hint);
     if (Date.parse(at) <= Date.parse(old.at)) continue;
     if (r.sold > old.n) { old.up = [{ from: old.at, to: at, n: r.sold - old.n }, ...(old.up || [])].slice(0, 12); n++; }
     old.n = r.sold; old.at = at; if (r.ref) old.ref = r.ref;

@@ -105,14 +105,22 @@ export function costLimit(a, minRoi, s) {
   return Math.floor((Math.min(net / (1 + minRoi / 100), net - (s.minProfitRm || 0)) - a.ship.rateRm) * 100) / 100;
 }
 
+// Berat anggaran cukup selamat kalau kau masih untung walaupun barang tu seberat anggaran paling tinggi.
+export function shipSafe(item, a, s) {
+  if (item.target !== 'ebay' || item.shippingRm != null || a.ship?.confirmed) return true;
+  const top = a.ship?.range?.[1]; if (!a.ship?.rateRm || !top) return false;
+  const price = item.listing?.price > 0 ? item.listing.price : a.recommended?.price; if (!(price > 0)) return true;
+  return profitAt(price, (a.costRm || 0) + (item.otherRm || 0) + top, 'ebay', s).profitRm >= 0;
+}
+
 // Bantu buat keputusan: patut teruskan atau tak, dan kenapa.
 export function decide(item, a, s) {
   const other = item.target === 'ebay' ? 'eBay' : 'Shopee';
   const warn = [];
   const ship = a.ship;
   if (a.ready && item.shippingRm == null) {
-    if (!ship?.rateRm) warn.push(ship?.over ? 'This is over 5 kg, the SpeedPAK via Quantium limit. Enter the shipping cost yourself.' : ship ? 'Shipping isn\'t included yet. Enter the packed weight so the app can work it out.' : 'Shipping cost is blank, so the real profit will be lower than shown.');
-    else if (!ship.confirmed) warn.push(`Shipping uses an estimated weight of ${ship.kg} kg. Confirm the weight before you list.`);
+    if (!ship?.rateRm) warn.push(ship?.over ? `This looks ${ship.big ? 'too big' : 'too heavy'} for SpeedPAK via Quantium. The limit is 5 kg, and 90 cm in length + width + height. Enter the shipping cost yourself.` : 'Shipping cost is blank, so the real profit will be lower than shown.');
+    else if (!ship.confirmed) warn.push(`Shipping uses an estimated weight of ${ship.kg} kg. ${shipSafe(item, a, s) ? `You still make a profit if it weighs ${ship.guess.high} kg.` : `You would lose money if it weighs ${ship.guess.high} kg, so weigh it before you list.`}`);
   }
   if (a.ready && item.target === 'ebay' && s.usDutyPct == null) warn.push('US import duty isn\'t included. Orange Connex charges it to you, so add your rate in Settings.');
   if (item.target === 'ebay' && a.ebay && a.ebay.count < 3) warn.push(`Only ${a.ebay.count} eBay price${a.ebay.count === 1 ? '' : 's'}. Add a few more for a fairer comparison.`);

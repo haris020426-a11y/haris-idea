@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import { requestJson } from './http.js';
 import { toHtml } from './listing.js';
+import { gramsIn } from './weights.js';
+
+// Petunjuk berat dari listing eBay: "Item Weight" yang penjual isi, dan kategorinya.
+const heft = (d) => {
+  const g = gramsIn((d.localizedAspects || []).find((x) => /^(?:item )?weight$/i.test(x.name || ''))?.value); const path = String(d.categoryPath || '').split('|').map((x) => x.trim()).filter(Boolean);
+  return { ...(g && { g }), ...(path.length && { cat: [path[0], path.at(-1)].map((x) => x.slice(0, 45)).join('|') }) };
+};
 
 export const SELL_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.account.readonly https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly';
 
@@ -116,7 +123,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
         try {
           const d = await get(`item/${encodeURIComponent(x.itemId)}`); const price = Number(x.price.value); const ship = Number(x.shippingOptions?.[0]?.shippingCost?.value ?? 0);
           const id = String(x.legacyItemId || d.legacyItemId || x.itemId.split('|')[1]); if (!/^\d{9,15}$/.test(id)) continue;
-          rows.push({ id, ref: x.itemId, title: String(x.title).slice(0, 200), url: `https://www.ebay.com/itm/${id}`, img: x.image?.imageUrl || x.thumbnailImages?.[0]?.imageUrl || null, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100, sold: Number(d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity) || 0, listed: d.itemCreationDate || x.itemCreationDate || null });
+          rows.push({ id, ref: x.itemId, title: String(x.title).slice(0, 200), url: `https://www.ebay.com/itm/${id}`, img: x.image?.imageUrl || x.thumbnailImages?.[0]?.imageUrl || null, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100, sold: Number(d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity) || 0, listed: d.itemCreationDate || x.itemCreationDate || null, ...heft(d) });
         } catch (e) { missed++; if ([401, 403, 429].includes(e.status)) stop = e; }
       } };
       await Promise.all(Array.from({ length: 6 }, worker));
@@ -134,7 +141,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       const worker = async () => { for (let x; !stop && (x = queue.shift());) {
         try {
           const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(x.ref || `v1|${x.id}|0`)}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
-          const n = d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity; if (n !== undefined) rows.push({ id: x.id, ref: x.ref, sold: Number(n) || 0 });
+          const n = d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity; if (n !== undefined) rows.push({ id: x.id, ref: x.ref, sold: Number(n) || 0, ...heft(d) });
         } catch (e) { if (e.status === 404) ended.push(x.id); else if ([401, 403, 429].includes(e.status)) stop = e; }
       } };
       await Promise.all(Array.from({ length: 6 }, worker));
@@ -216,7 +223,8 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       if (now.status !== 'UNPUBLISHED' && !/ENDED$/.test(now.listing?.listingStatus || '')) throw failed || new Error(`${label}: eBay still shows it as published`);
     },
 
-    async publish(item, { startAt = null } = {}) {
+    async publish(item, { startAt = null, kg = null } = {}) {
+      const packed = item.packedKg > 0 ? item.packedKg : kg; // berat yang kau timbang, atau anggaran yang dipakai untuk kira kos pos
       const saved = store.db.settings.ebay;
       const use = { payment: saved.payment || cfg('EBAY_PAYMENT_POLICY_ID'), returns: saved.returns || cfg('EBAY_RETURN_POLICY_ID'), fulfillment: saved.fulfillment || cfg('EBAY_FULFILLMENT_POLICY_ID'), location: saved.location || cfg('EBAY_LOCATION_KEY') };
       if (Object.values(use).some((v) => !v)) throw new Error('Choose your eBay payment, return and shipping policies and your location in Settings first.');
@@ -239,7 +247,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
         body: JSON.stringify({
           availability: { shipToLocationAvailability: { quantity: l.stock } },
           condition: 'NEW',
-          ...(item.packedKg > 0 && { packageWeightAndSize: { weight: { value: item.packedKg, unit: 'KILOGRAM' } } }),
+          ...(packed > 0 && { packageWeightAndSize: { weight: { value: packed, unit: 'KILOGRAM' } } }),
           product: { title: l.title, description: l.description, imageUrls, aspects },
         }),
       });

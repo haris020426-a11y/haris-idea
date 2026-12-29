@@ -14,13 +14,14 @@ export function createFinish({ $, esc, money, api, run, refresh, toast, getState
   const thumbs = () => it.listing.images.map((u) => `<img src="${esc(u)}" alt="">`).join('');
   const mark = (ok, n) => `<span class="num" aria-hidden="true">${ok ? '✓' : n}</span>`;
   function paint() {
-    const w = it.packedKg > 0 || it.shippingRm != null; const need = left();
+    const w = !it.missing.some((m) => /packed weight/.test(m)); const need = left();
     const ok = { photo: it.listing.images.length > 0, weight: w, facts: asked.every((d) => it.listing.aspects[d.name]), vouch: !it.unsaid?.length };
     for (const li of dialog.querySelectorAll('[data-part]')) { const good = ok[li.dataset.part]; li.className = good ? 'done' : ''; li.querySelector('.num').outerHTML = mark(good, li.dataset.n); }
     $('#fin-pics').innerHTML = thumbs(); for (const c of dialog.querySelectorAll('[data-vouch]')) c.checked = !it.unsaid.includes(c.dataset.vouch) && Boolean(it.vouch?.[c.dataset.vouch]);
     const more = it.missing.filter((m) => !HANDLED.test(m)); $('#fin-more').hidden = !more.length; $('#fin-more').innerHTML = more.map((m) => `<span>${esc(m)}</span>`).join('');
     $('#fin-money').innerHTML = `<strong>${money(it.listing.price, 'USD')}</strong><small>${keep(it)}</small>${checkTag(it.check)}`;
-    $('#fin-ship').textContent = it.analysis.shipRm ? `Shipping about ${money(it.analysis.shipRm)}` : '';
+    const ship = it.analysis.ship; const why = it.missing.find((m) => /packed weight/.test(m));
+    $('#fin-ship').textContent = [it.analysis.shipRm ? `Shipping about ${money(it.analysis.shipRm)}.` : '', why || (ship && !ship.confirmed && !ship.manual ? `Estimated, so you can leave this empty. You still make a profit if it weighs ${ship.guess.high} kg.` : '')].filter(Boolean).join(' ');
     $('#fin-next').textContent = need.length ? (queue.length ? 'Next listing' : 'Close') : queue.length ? 'Ready. Next listing' : 'Ready. Close'; $('#fin-next').classList.toggle('primary', !need.length);
   }
   function draw() {
@@ -31,7 +32,7 @@ export function createFinish({ $, esc, money, api, run, refresh, toast, getState
       <div class="finish"><div><figure class="fin-pic">${ref ? `<img src="${esc(ref)}" alt="">` : pic(it)}${ref ? '<figcaption>For reference only. This is another seller\'s photo and won\'t be used.</figcaption>' : ''}</figure><h3>${esc(l.title)}</h3><div id="fin-money"></div><p>${pushTag(it.sale?.push)}</p>${saleLine(it.sale)}</div>
       <ol class="setup">
         <li data-part="photo" data-n="${++n}"><span class="num"></span><div><h4>Your photos</h4><div id="fin-pics" class="listing-more"></div><label class="drop small"><input type="file" id="fin-files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Taken by you, of the item you will ship</small></label></div></li>
-        <li data-part="weight" data-n="${++n}"><span class="num"></span><div><h4>Packed weight</h4><div class="search"><input id="fin-kg" type="number" step="any" min="0" inputmode="decimal" aria-label="Packed weight in kg" value="${it.packedKg ?? ''}" placeholder="${g ? `About ${g.kg} kg` : 'Weight in kg'}">${g && !it.packedKg ? `<button type="button" id="fin-guess">Confirm ${g.kg} kg</button>` : ''}</div><small id="fin-ship"></small>${g && !it.packedKg ? `<small>${esc(g.why)}</small>` : ''}</div></li>
+        <li data-part="weight" data-n="${++n}"><span class="num"></span><div><h4>Packed weight</h4><div class="search"><input id="fin-kg" type="number" step="any" min="0" inputmode="decimal" aria-label="Packed weight in kg" value="${it.packedKg ?? ''}" placeholder="${g ? `About ${g.kg} kg` : 'Weight in kg'}">${g && !it.packedKg && !it.analysis.ship.safe ? `<button type="button" id="fin-guess">Confirm ${g.kg} kg</button>` : ''}</div><small id="fin-ship"></small>${g && !it.packedKg ? `<small>${esc(g.why)}</small>` : ''}</div></li>
         ${asked.length ? `<li data-part="facts" data-n="${++n}"><span class="num"></span><div><h4>Details eBay requires</h4><div class="grid two">${asked.map((d, i) => `<label>${esc(d.name)}${d.only ? `<select data-fact="${esc(d.name)}"><option value=""></option>${d.values.map((x) => `<option ${x === l.aspects[d.name] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<input data-fact="${esc(d.name)}" maxlength="50" value="${esc(l.aspects[d.name])}" list="ff${i}"><datalist id="ff${i}">${d.values.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`}</label>`).join('')}</div></div></li>` : ''}
         ${getState().live ? `<li data-part="vouch" data-n="${++n}"><span class="num"></span><div><h4>Only you can confirm these</h4>${Object.entries(v).map(([k, t]) => `<label class="check"><input type="checkbox" data-vouch="${k}"><span>${esc(t)}</span></label>`).join('')}</div></li>` : ''}
       </ol></div><p class="hint" id="fin-more" hidden></p>
