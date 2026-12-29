@@ -50,6 +50,26 @@ test('tanpa key Shopee: barang disenaraikan, dan harga yang kau taip terus jadi 
   assert.equal((await a.call('POST', '/agent/price', { id: two.id, price: 45 })).body.result.no, 'cost'); assert.equal((await a.call('POST', '/agent/skip', { id: three.id })).body.ask.length, 0);
 });
 
+test('barang kesihatan dibenarkan dengan amaran; ubat preskripsi, produk seks dan jenama tetap dilangkau', async (t) => {
+  const list = [row(11, 'Paracetamol 500mg tablets 20 pack', 40), row(12, 'Acustop cataplasma plaster 6 pcs', 40), row(13, 'Leech oil men enlargement 3 bottles', 40), row(14, 'Nike running shoes', 40), row(15, 'Kopi tongkat 200g', 40)]; let rows = list;
+  const a = await start(t, { affiliate: { hasKeys: false }, ebay: { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? structuredClone(rows) : [], checked: 1, missed: 0 }) } });
+  await a.call('POST', '/agent/run'); const r = await a.done(); assert.deepEqual(r.ask.map((x) => x.title), [list[0].title]); assert.equal(r.runs[0].skipped.rules, 4);
+  const made = (await a.call('POST', '/agent/price', { id: r.ask[0].id, price: 6, kg: 0.1 })).body; assert.ok(made.result.made); const it = (await a.items())[0];
+  assert.equal(it.status, 'draft'); assert.ok(it.safety.care.some((x) => x.policy === 'drugs' || /Health products/.test(x.text)), 'amaran kekal pada draf'); assert.equal(a.sent(), 0);
+});
+test('barang yang terlalu mahal ditimbang semula sebaik had dinaikkan, tak perlu tunggu seminggu', async (t) => {
+  const a = await start(t, { affiliate: { hasKeys: false }, ebay: { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? [row(21, 'Steel lunch box 1.4L three tier', 70)] : [], checked: 1, missed: 0 }) } });
+  await a.call('POST', '/agent/run'); let r = await a.done(); assert.equal(r.runs[0].skipped.dear, 1); assert.equal(r.ask.length, 0);
+  await a.call('POST', '/agent', { maxCost: 70 }); await a.call('POST', '/agent/run'); r = await a.done(); assert.equal(r.ask.length, 1);
+});
+test('had harga Shopee dalam senarai ikut peraturan terbaru, bukan masa barang mula masuk', async (t) => {
+  const a = await start(t, { affiliate: { hasKeys: false } }); await a.call('POST', '/agent/run'); const before = (await a.done()).ask; const of = (list, id) => list.find((r) => r.id === id)?.limit;
+  const [one] = before.filter((r) => r.limit === 30); assert.ok(one, 'dihadkan pada RM30');
+  const up = (await a.call('POST', '/agent', { maxCost: 70 })).body.ask; assert.ok(of(up, one.id) > 30 && of(up, one.id) <= 70); assert.equal(up.filter((r) => r.limit === null).length, before.filter((r) => r.limit === null).length, 'berat tak diketahui kekal begitu');
+  const price = of(up, one.id) - 0.5; assert.ok((await a.call('POST', '/agent/price', { id: one.id, price })).body.result.made, 'harga yang ditunjuk memang lulus');
+  assert.equal((await a.call('POST', '/agent', { minRoi: 1000 })).body.ask.filter((r) => r.limit !== null && r.limit < 1).length, 0);
+});
+
 test('bila key Shopee dimasukkan, barang yang dah menunggu dicari dulu walaupun eBay tak tunjuk lagi', async (t) => {
   let has = false; let rows = ROWS; let found = (q) => [{ title: q, url: null, image: null, priceRm: 25 }]; const asked = [];
   const affiliate = { get hasKeys() { return has; }, search: async (q) => { asked.push(q); return found(q); } };

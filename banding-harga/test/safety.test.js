@@ -25,6 +25,11 @@ test('jenis barang: perkara biasa tak dihalang', () => {
   assert.deepEqual(kinds('Phone case for iPhone 15'), [[], []]); assert.ok(kinds('Nike running shoes')[1].includes('brand'));
   assert.ok(kinds('Bluetooth earphones TWS')[1].includes('device')); assert.ok(kinds('Kopi 200g')[1].includes('food')); assert.deepEqual(kinds('100% genuine Casio, not a replica')[0], []);
 });
+test('ubat, racun dan lampu kereta yang pernah terlepas ke dalam senarai AI', () => {
+  for (const [t, p] of [['Canesten V Cream 1% For Intimate Part Infection Antifungal Thrush Treatment', 'drugs'], ['YU YEE OIL Cap Limau Relief Baby Colic Stomach Wind 48ml', 'drugs'], ['1 X Namman Muay Thai Boxing Cream 100g', 'drugs'], ['1 X AGNESIA Hygiene Care 100g Antibacterial Dusting Body Powder', 'drugs'], ['Buds Soothing Organics Calming Rub Cream 30ml Baby Tummy Relief', 'drugs'], ['3 Bottle x Malaysia Leech Oil Minyak Lintah Men Enlargement', 'tainted'], ['Magic Mango Energy Herb Original Teariffic Sexual Sensation 2 Sachets', 'tainted'], ['NEW 3x 15g Bottle Lizard Control for Home & Vehicle', 'hazard'], ['Artink White Board Marker Pen White Board Ink Refill 500ml', 'hazard'], ['For Honda Accord Civic Rear Bumper CLEAR Halogen Fog Light Lamps', 'vehicle']]) assert.ok(kinds(t)[1].includes(p), t);
+  assert.ok(kinds('ACUSTOP CATAPLASMA 6 PCS / PACK [MALAYSIA]')[0].includes('drugs'), 'ubat preskripsi di US');
+  for (const t of ['Sakura Gelly Roll Glaze Ink Pens 12', 'Artline 500A Whiteboard Marker Set 6 Colours Refillable', 'Boxing gloves 10oz', 'Oil Pastels 12 Colors Non-Toxic', 'Steel water bottle 750ml', 'Remote control holder', 'Custom rubber wheels 1/64 5 sets', 'Fountain pen ink 30ml', 'Corelle dinnerware set 12 piece']) assert.deepEqual(kinds(t), [[], []], t);
+});
 test('listing bersih lulus; hubungan luar dan pautan dihalang', () => {
   const ok = checkSafety(item()); assert.deepEqual([ok.level, ok.stop, ok.care, ok.tip], ['ok', [], [], []]);
   const d = (description) => stops({ description });

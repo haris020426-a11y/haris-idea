@@ -100,7 +100,7 @@ test('AI harian: barang yang terlalu mahal atau berisiko dibuang, juga daripada 
   let r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title), ['Rattan basket handmade Kelantan']); assert.deepEqual([r.runs[0].skipped.dear, r.runs[0].skipped.rules], [1, 1]);
   const j = a.db(); const keep = j.agent.ask[0]; j.agent.ask.push({ ...keep, id: '300000000990', title: 'Phone 5G Dual SIM 256GB', totalUsd: 50 }, { ...keep, id: '300000000991', title: 'Tennis racket', totalUsd: 301 }); a.put(j);
   assert.equal((await a.call('GET', '/state')).body.agent.asks, 1, 'kiraan Dashboard sama dengan senarai'); assert.equal((await a.call('GET', '/agent')).body.ask.length, 1);
-  r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title), ['Rattan basket handmade Kelantan']); assert.deepEqual([r.runs[0].skipped.dear, r.runs[0].skipped.rules], [1, 1]);
+  r = await a.run(); assert.deepEqual(r.ask.map((x) => x.title), ['Rattan basket handmade Kelantan']); assert.deepEqual([r.runs[0].skipped.dear, r.runs[0].skipped.rules], [2, 2], 'senarai lama dan carian ditimbang semula setiap kali');
 });
 test('AI harian: yang beratnya diketahui disenaraikan dulu, dan perkhidmatan bukan barang', async (t) => {
   const rows = ['Wau bulan Kelantan', 'Priority Shipping Upgrade', 'Rattan basket handmade'].map((title, i) => ({ ...row(i + 1), title, totalUsd: 45, priceUsd: 45 }));

@@ -8,10 +8,11 @@ import { nowLocal } from './ledger.js';
 
 export const DEFAULTS = { on: false, hour: 7, maxCost: 30, minRoi: 50, perDay: 100 };
 const LOOK = 400; // barang yang ditimbang setiap hari
-const ASK = 100; // barang yang perlu harga Shopee daripada kau
+const ASK = 300; // barang yang perlu harga Shopee daripada kau
 export const FULL = 500; // draf AI yang belum diluluskan; lebih dari ni, ia berhenti menambah
 const DEAR = 8; // barang yang dijual lebih 8 kali had harga Shopee hampir pasti bukan barang murah
 const NOT_GOODS = /(?<![a-z])(?:(?:carry|boost(?:ing)?|piloting) service|shipping upgrade|upgrade shipping|extra shipping|digital (?:code|download|item)|gift card|top-? ?up|in-?game|account for sale)(?![a-z])/i; // perkhidmatan, bukan barang
+const HEALTH = ['drugs', 'medical']; // barang kesihatan dibenarkan atas permintaan pemilik: amarannya kekal pada draf. Ubat preskripsi dan produk seks (tainted) tetap dilangkau.
 const WAVE = 20; // dikerjakan sekumpulan demi sekumpulan, supaya draf yang siap terus tersimpan
 const PAGES = 9; // halaman carian eBay paling jauh, 100 listing setiap halaman
 const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minRoi: [1, 1000, 'Lowest ROI'], perDay: [1, 100, 'Listings a day'] };
@@ -21,12 +22,15 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   const today = () => now().slice(0, 10);
   let running = null;
 
-  const bad = (row) => { const k = checkKind(row.title); return k.stop.length || k.care.length || NOT_GOODS.test(row.title) ? 'rules' : row.totalUsd * db.settings.usdMyr > a().maxCost * DEAR ? 'dear' : null; };
+  // Harga Shopee paling tinggi ikut peraturan sekarang, bukan masa barang mula masuk senarai. null = berat tak diketahui, false = terlalu berat.
+  const cap = (row) => { const n = tools.limit(row, a().minRoi); return typeof n === 'number' ? Math.min(n, a().maxCost) : n; };
+  const bad = (row) => { const k = checkKind(row.title); return k.stop.length || k.care.some((x) => !HEALTH.includes(x.policy)) || NOT_GOODS.test(row.title) ? 'rules' : row.totalUsd * db.settings.usdMyr > a().maxCost * DEAR ? 'dear' : typeof row.limit === 'number' && cap(row) < 1 ? 'roi' : null; };
   const drafts = () => db.items.filter((i) => i.agent && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status));
   const mark = (id, why) => { a().seen[id] = { day: today(), why }; };
   const tidy = () => { const s = a(); s.seen = Object.fromEntries(Object.entries(s.seen).filter(([, v]) => daysAgo(v.day, today()) <= 60).slice(-3000)); s.ask = s.ask.filter((r) => daysAgo(r.day, today()) <= 7); s.runs = s.runs.slice(0, 14); };
   // Barang yang ditolak dilihat semula selepas seminggu, sebab harga berubah. Yang dah dibuat atau kau buang, tidak.
-  const fresh = (id) => { const v = a().seen[id]; return !v || (!['made', 'skip'].includes(v.why) && daysAgo(v.day, today()) >= 7); };
+  // Yang ditolak kerana peraturan atau had harga ditimbang setiap kali, sebab kau boleh tukar had dan semakannya percuma.
+  const fresh = (id) => { const v = a().seen[id]; return !v || ['rules', 'dear'].includes(v.why) || (!['made', 'skip'].includes(v.why) && daysAgo(v.day, today()) >= 7); };
 
   // Satu tempat sahaja yang memutuskan: kos di bawah had, dan ROI cukup pada harga yang masih bersaing di eBay.
   async function consider(row, offer, pieces, title, kg = null) {
@@ -60,10 +64,10 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
       if (!fresh(row.id) || tools.owned(row)) continue;
       const no = bad(row); if (no) { skip(row, no); continue; }
       if (closest(row.title, names, 0.6)) { skip(row, 'have'); continue; }
-      const limit = tools.limit(row, s.minRoi);
+      const limit = cap(row);
       if (limit === false) { skip(row, 'weight'); continue; }
       if (limit !== null && limit < 1) { skip(row, 'roi'); continue; }
-      names.push({ title: row.title }); list.push({ row, limit: limit === null ? null : Math.min(limit, s.maxCost) });
+      names.push({ title: row.title }); list.push({ row, limit });
     }
     list.sort((x, y) => (x.limit === null) - (y.limit === null)); // yang beratnya boleh dianggar dulu; susunan push kekal dalam setiap bahagian
     const known = (row) => { const x = db.shopeeSeen?.[row.id]; return x && daysAgo(x.at.slice(0, 10), today()) <= 7 ? x : null; };
@@ -110,7 +114,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const t = s.tries; return !(t?.day === today() && (t.n >= 3 || Date.now() - t.at < 36e5));
   }
 
-  const show = () => { const { on, hour, maxCost, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minRoi, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
+  const show = () => { const { on, hour, maxCost, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minRoi, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: r.limit === null ? null : cap(r) || r.limit, ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
   return {
     show,
     state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).filter((r) => !bad(r)).length }),
