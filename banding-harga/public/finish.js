@@ -35,7 +35,7 @@ export function createFinish({ $, esc, money, api, run, refresh, toast, getState
         ${asked.length ? `<li data-part="facts" data-n="${++n}"><span class="num"></span><div><h4>Details eBay requires</h4><div class="grid two">${asked.map((d, i) => `<label>${esc(d.name)}${d.only ? `<select data-fact="${esc(d.name)}"><option value=""></option>${d.values.map((x) => `<option ${x === l.aspects[d.name] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<input data-fact="${esc(d.name)}" maxlength="50" value="${esc(l.aspects[d.name])}" list="ff${i}"><datalist id="ff${i}">${d.values.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`}</label>`).join('')}</div></div></li>` : ''}
         ${getState().live ? `<li data-part="vouch" data-n="${++n}"><span class="num"></span><div><h4>Only you can confirm these</h4>${Object.entries(v).map(([k, t]) => `<label class="check"><input type="checkbox" data-vouch="${k}"><span>${esc(t)}</span></label>`).join('')}</div></li>` : ''}
       </ol></div><p class="hint" id="fin-more" hidden></p>
-      <div class="actions"><button id="fin-next"></button><button id="fin-skip" class="danger">Skip this product</button><button id="fin-open">Open full page</button><button id="fin-close">Close</button></div>`;
+      <div class="actions"><button id="fin-next"></button><button id="fin-skip" class="danger">Disapprove</button><button id="fin-open">Open full page</button><button id="fin-close">Close</button></div>`;
     paint();
     $('#fin-files').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) save((now) => addPhotos(now, f)); };
     $('#fin-kg').onchange = (e) => patch({ packedKg: e.target.value });
@@ -43,7 +43,7 @@ export function createFinish({ $, esc, money, api, run, refresh, toast, getState
     for (const f of dialog.querySelectorAll('[data-fact]')) f.onchange = () => save((now) => api('PATCH', `/items/${now.id}`, { listing: { aspects: { ...now.listing.aspects, [f.dataset.fact]: f.value } } }));
     for (const c of dialog.querySelectorAll('[data-vouch]')) c.onchange = () => patch({ vouch: { [c.dataset.vouch]: c.checked } });
     $('#fin-next').onclick = (e) => run(async () => { await saving; await next(); }, e.currentTarget);
-    $('#fin-skip').onclick = (e) => run(async () => { await saving; await api('POST', `/items/${it.id}/skip`); changed = true; toast('Skipped. You can find it under Price check, Skipped.'); await next(); }, e.currentTarget);
+    $('#fin-skip').onclick = (e) => run(async () => { await saving; await api('POST', `/items/${it.id}/skip`); changed = true; toast('Disapproved. You can find it under Price check, Skipped.'); await next(); }, e.currentTarget);
     $('#fin-open').onclick = () => { const id = it.id; dialog.close(); go?.(id); };
     $('#fin-close').onclick = () => dialog.close();
   }

@@ -46,7 +46,7 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
     return `<div class="card"><span class="thumb">${face(it)}</span><span class="card-body"><span class="tags">${pushTag(it.sale?.push)}${it.check?.level === 'ok' ? '' : checkTag(it.check)}</span>${!open && can(it) ? `<label class="check"><input type="checkbox" data-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''}><strong>${esc(it.listing.title)}</strong></label>` : `<strong>${esc(it.listing.title)}</strong>`}
       ${saleLine(it.sale)}${open ? `<span class="tags">${lacks(it) || `<small>${esc(it.missing[0] || '')}</small>`}</span>` : ''}
       <span class="card-foot"><b>${money(it.listing.price, it.analysis.currency)}</b><small>${keep(it)}</small>${open ? '' : `<small>${it.target === 'ebay' ? 'eBay' : 'Shopee'} · quantity ${it.listing.stock}</small>`}</span>
-      <span class="actions">${open ? `<button class="primary" data-finish="${it.id}">Finish</button><button data-open="${it.id}">Open</button>` : `<button data-look="${it.id}">Review</button><button data-reject="${it.id}">Edit</button>`}</span></span></div>`;
+      <span class="actions">${open ? `<button class="primary" data-finish="${it.id}">Finish</button><button data-open="${it.id}">Open</button>` : `<button class="primary" data-approve="${it.id}">Approve</button><button data-no="${it.id}">Disapprove</button><button data-reject="${it.id}">Edit</button>`}</span></span></div>`;
   }
   function list() {
     const all = sides(); const box = $('#lulus'); if (!box) return;

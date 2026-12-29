@@ -59,3 +59,15 @@ const box = (k) => { try { return localStorage.getItem('pc.' + k); } catch { ret
 export const recall = (k, or) => { const v = box(k); return v && SORTS[v] ? v : or; };
 export const remember = (k, v) => { try { localStorage.setItem('pc.' + k, v); } catch { /* storan ditutup dalam sesetengah paparan */ } };
 export const sortBox = (name, keys, now) => `<label class="sort">Sort by<select data-sort="${name}">${keys.map((k) => `<option value="${k}" ${k === now ? 'selected' : ''}>${SORTS[k][0]}</option>`).join('')}</select></label>`;
+
+// Kotak harga Shopee: taip satu harga, beberapa harga, atau tampal seluruh halaman carian Shopee. Halaman yang ditampal terus dihantar.
+export const SHOP = 'type="text" inputmode="decimal" autocomplete="off" data-shop';
+const pages = new WeakMap();
+export function shopPrice(form) { const text = pages.get(form); pages.delete(form); if (text && form.price.value === 'Shopee page') { form.price.value = ''; return { text }; } return { price: form.price.value }; }
+if (typeof document !== 'undefined') document.addEventListener('paste', (e) => {
+  const box = e.target.closest?.('[data-shop]'); const text = e.clipboardData?.getData('text/plain') || ''; if (!box || box.disabled || text.length < 80 || !/\bRM/i.test(text)) return;
+  e.preventDefault(); pages.set(box.form, text.slice(0, 200000)); box.value = 'Shopee page'; box.form.requestSubmit();
+});
+// Kedai yang dikira dalam purata, supaya kau boleh semak ia barang yang sama.
+export const shopList = (o, esc, money) => (o?.from?.length ? `<details class="dates"><summary>${o.from.length > 1 ? `Average of ${o.from.length} Shopee prices` : 'Shopee item used'}</summary><ul class="sales">${o.from.map((f) => `<li>${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>` : esc(f.title)}<small>${money(f.priceRm)}${f.sold ? `, ${f.sold.toLocaleString('en-MY')}${f.sold >= 1000 ? '+' : ''} sold` : ''}</small></li>`).join('')}</ul>${o.left ? `<p class="mute">${o.left} price${o.left > 1 ? 's' : ''} left out for being too far from the rest.</p>` : ''}</details>` : '');
+export const HOWTO = 'Press Find on Shopee. On that page press Ctrl+A, then Ctrl+C, and paste it into the price box. The app averages the shops selling the same item and leaves out prices that are far off. You can also type prices, such as 27.97 29.61 26.90.';

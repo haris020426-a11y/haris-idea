@@ -1,7 +1,8 @@
 // AI harian: cari barang yang laku dari Malaysia, semak harga Shopee, kira untung, tetapkan harga dan sediakan draf.
 // Ia tak pernah menghantar apa-apa untuk dipublish. Kelulusan tetap di tangan pemilik.
 import { UserError, str } from './core.js';
-import { closest, daysAgo, shopWords, unitsIn } from './sold.js';
+import { averageOf, pickPrice } from './average.js';
+import { closest, daysAgo, shopWords, timesFor, unitsIn } from './sold.js';
 import { checkKind } from './safety.js';
 import { nowLocal } from './ledger.js';
 
@@ -35,7 +36,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     if (!p) return { no: 'weight' };
     if (!p.fits) return { no: 'roi', roi: p.atTop };
     if (!p.check?.pass) return { no: 'check', why: p.check?.notes[0]?.text || '' }; // pengiraan untung rugi kau sendiri
-    const it = await tools.make(row, offer, { costRm: pieces > 1 ? costRm : null, title, kg, note: { at: new Date().toISOString(), minRoi: s.minRoi, costRm, pieces, auto: Boolean(offer.auto), sold: row.sold } });
+    const it = await tools.make(row, offer, { costRm: pieces > 1 ? costRm : null, title, kg, note: { at: new Date().toISOString(), minRoi: s.minRoi, costRm, pieces, auto: Boolean(offer.auto), shops: offer.from?.length || 1, sold: row.sold } });
     mark(row.id, 'made'); a().ask = a().ask.filter((r) => r.id !== row.id); save();
     return { it };
   }
@@ -69,7 +70,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const jobs = list.filter((x) => x.limit !== null && !known(x.row)); let failed = null; // berat tak diketahui: tanya kau, jangan teka
     const find = async (wave) => {
       const queue = wave.filter((x) => jobs.includes(x));
-      await Promise.all([0, 1, 2].map(async () => { for (let x; !failed && (x = queue.shift());) { try { x.offers = (await affiliate.search(shopWords(x.row.title))).slice(0, 8); } catch (e) { failed = e; } } }));
+      await Promise.all([0, 1, 2].map(async () => { for (let x; !failed && (x = queue.shift());) { try { x.all = await affiliate.search(shopWords(x.row.title)); x.offers = x.all.slice(0, 8); } catch (e) { failed = e; } } }));
       if (failed) log.warn = failed.message;
       const ready = wave.filter((x) => x.offers?.length); let picks = null;
       if (ready.length && reader?.hasKey) {
@@ -77,13 +78,13 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
       }
       for (const x of ready) {
         const p = picks?.get(x.row.id); const o = picks ? (p?.same ? x.offers[p.offer] : null) : closest(x.row.title, x.offers, 0.45);
-        if (o) Object.assign(x, { offer: { ...o, auto: true }, pieces: picks ? p.pieces : unitsIn(x.row.title), title: picks ? p.title : '' });
+        if (o) Object.assign(x, { offer: { ...(averageOf(o, x.all) || o), auto: true }, pieces: picks ? p.pieces : timesFor(x.row.title, o.title), title: picks ? p.title : '' }); // purata kedai yang jual barang sama, bukan satu harga sahaja
       }
     };
     for (const [i, x] of list.entries()) {
       if (log.made.length >= room) break;
       if (affiliate.hasKeys && !failed && i % WAVE === 0) await find(list.slice(i, i + WAVE));
-      const mine = x.limit === null ? null : known(x.row); const offer = mine ? { priceRm: mine.priceRm, at: mine.at } : x.offer;
+      const mine = x.limit === null ? null : known(x.row); const offer = mine ? { ...mine, auto: false } : x.offer;
       if (offer) { const r = await consider(x.row, offer, mine ? 1 : x.pieces, mine ? '' : x.title); if (r.it) log.made.push(r.it.id); else skip(x.row, r.no); } else if (x.offers) skip(x.row, 'match');
       else if (a().ask.length < ASK && !a().ask.some((r) => r.id === x.row.id)) { const { row } = x; a().ask.push({ ...row, limit: x.limit, find: shopWords(row.title), units: unitsIn(row.title), day: today() }); log.asked++; }
     }
@@ -135,12 +136,12 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
       if (!row) throw new UserError('That product is no longer on the list.', 404);
       if (p === '/api/agent/skip' && m === 'POST') { mark(row.id, 'skip'); a().ask = a().ask.filter((r) => r !== row); save(); return show(); }
       if (p === '/api/agent/price' && m === 'POST') {
-        const priceRm = Number(b.price); if (!(priceRm > 0) || priceRm > 1e6) throw new UserError('Enter the price you saw on Shopee.');
+        const got = tools.seenOf(pickPrice(b, row.title));
         const kg = row.limit === null ? Number(b.kg) : null; if (kg !== null && !(kg > 0 && kg <= 1000)) throw new UserError('Enter the packed weight in kg.');
-        const at = new Date().toISOString(); db.shopeeSeen = { ...db.shopeeSeen, [row.id]: { priceRm, at } };
-        const r = await consider(row, { priceRm, at }, 1, '', kg);
+        db.shopeeSeen = { ...db.shopeeSeen, [row.id]: got };
+        const r = await consider(row, got, 1, '', kg);
         if (!r.it) { mark(row.id, r.no); a().ask = a().ask.filter((x) => x.id !== row.id); save(); }
-        return { ...show(), result: r.it ? { made: r.it.id, name: r.it.name } : { no: r.no, roi: r.roi ?? null, why: r.why || '' } };
+        return { ...show(), result: { priceRm: got.priceRm, from: got.from || null, left: got.left || 0, ...(r.it ? { made: r.it.id, name: r.it.name } : { no: r.no, roi: r.roi ?? null, why: r.why || '' }) } };
       }
       throw new UserError('Not found.', 404);
     },

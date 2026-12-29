@@ -84,6 +84,7 @@ export function merge(old, add, today) {
 
 const NOISE = new Set('the and for with from your new free fast shipping ship usa seller item sale best hot in of to a an on by or us set pcs pc x'.split(' '));
 const tokens = (t) => new Set(t.toLowerCase().split(/[^\p{L}\p{N}.]+/u).filter((w) => w.length > 1 && !NOISE.has(w)));
+export const likeness = (x, y) => alike(tokens(x), tokens(y));
 const alike = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n || 1); };
 const mid = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
@@ -92,6 +93,8 @@ export function shopWords(title) {
   const t = clean(String(title).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/^\s*\d+\s?[x×]\s/i, ' ').replace(/\b(brand new|new|sealed|free shipping|express shipping|fast shipping|express ship|fast dhl|dhl|fedex|shipping|limited edition|genuine|authentic|original|sale)\b/gi, ' ').replace(/[^\p{L}\p{N}.+'-]+/gu, ' ').replace(/(^|\s)[-+.']+(?=\s|$)/g, ' '));
   return t.split(' ').slice(0, 8).join(' ') || clean(title).slice(0, 80);
 }
+// Berapa kali harga Shopee perlu didarab: eBay jual 12 sekali gus, Shopee mungkin jual satu. Kalau dua-dua sama, sekali sahaja.
+export const timesFor = (ebay, shopee) => { const n = unitsIn(ebay); return n > 1 && unitsIn(shopee) === n ? 1 : n; };
 export const unitsIn = (title) => { const n = Number(/^\s*(\d{1,2})\s?(?:[x×]|cans?|tins?|bottles?|boxes|bags?|tubs?)\s/i.exec(title)?.[1]); return n > 1 ? n : 1; };
 // Padanan Shopee yang paling serupa namanya. Kalau tak cukup serupa, lebih baik tiada daripada salah barang.
 export function closest(title, found, least = 0.3) {

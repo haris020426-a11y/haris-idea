@@ -5,7 +5,7 @@ const LEVEL = { go: '✓', thin: '!', no: '✕', wait: '?' };
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const BASIC = ['Brand', 'Type', 'Color', 'Material', 'Size'];
 import { preparePhoto } from './photo.js';
-import { bones, checkTag, ofItem, pushTag, recall, remember, saleDates, saleLine, sortBox, sortBy, why } from './ui.js';
+import { bones, checkTag, ofItem, pushTag, recall, remember, saleDates, saleLine, HOWTO, SHOP, shopList, shopPrice, sortBox, sortBy, why } from './ui.js';
 import { createBulk, fromBox, newYork, toBox, waiting, when } from './bulk.js';
 
 const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No photo yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#5d676f"/></svg>';
@@ -130,11 +130,11 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
         <details ${a.ebay || s.ebay.hasKeys ? '' : 'open'}><summary>Add an eBay price yourself</summary><form data-offer="ebay" class="grid"><label>Price (US$)<input name="price" ${NUM} required ${lock}></label><label>Shipping (US$)<input name="shipping" ${NUM} ${lock}></label><label class="wide">Link (optional)<input name="url" type="url" placeholder="https://" ${lock}></label><button class="wide" ${lock}>Add eBay price</button></form></details>
         ${s.ebay.hasKeys ? '' : s.phone ? (a.ebay ? '' : '<p class="mute"><button class="link" data-sample>Try it with sample prices</button></p>') : `<p class="mute">Add your eBay keys in <button class="link" data-tab="tetapan">Settings</button> to fill this in automatically${a.ebay ? '' : ', or <button class="link" data-sample>try it with sample prices</button>'}.</p>`}</section>
       <section class="market"><div class="bar"><h3>Shopee</h3></div>
-        <div class="big">${used ? money(used.priceRm) : '–'}</div><p class="mute">${used ? 'The price you picked. It is used as your cost until you enter your own.' : it.shopeeOffers.length ? 'Press Use on the item that matches yours.' : 'No Shopee prices yet.'}</p>
+        <div class="big">${used ? money(used.priceRm) : '–'}</div>${shopList(used, esc, money)}<p class="mute">${used ? `${used.from?.length > 1 ? 'The average price.' : 'The price you picked.'} It is used as your cost until you enter your own.` : it.shopeeOffers.length ? 'Press Use on the item that matches yours.' : 'No Shopee prices yet.'}</p>
         <div class="actions">${ext(`https://shopee.com.my/search?keyword=${encodeURIComponent(it.name)}`, 'Open on Shopee ↗', 'btn')}${it.shopeeUrl && !used ? ext(it.shopeeUrl, 'Open your link ↗', 'btn') : ''}</div>
         ${s.affiliate.hasKeys ? `<form data-search="shopee" class="search"><input name="q" value="${esc(it.name)}" aria-label="Shopee search words" ${lock}><button ${lock}>Search</button></form>` : ''}
         ${used ? recheck(it, used) : ''}${offers(it, it.shopeeOffers, 'shopee')}
-        <details ${it.shopeeOffers.length || s.affiliate.hasKeys ? '' : 'open'}><summary>Add a Shopee price</summary><form data-offer="shopee" class="grid"><label>Price (RM)<input name="price" ${NUM} required ${lock}></label><label>Link (optional)<input name="url" type="url" placeholder="https://shopee.com.my/…" value="${it.shopeeOffers.length ? '' : esc(it.shopeeUrl)}" ${lock}></label><button class="wide" ${lock}>Add Shopee price</button></form></details></section>`;
+        <details ${it.shopeeOffers.length || s.affiliate.hasKeys ? '' : 'open'}><summary>Add Shopee prices</summary><p class="mute">${HOWTO.replace('Find on Shopee', 'Open on Shopee')}</p><form data-offer="shopee" class="grid"><label>Shopee page or prices (RM)<input name="price" ${SHOP} required ${lock}></label><label>Link (optional)<input name="url" type="url" placeholder="https://shopee.com.my/…" value="${it.shopeeOffers.length ? '' : esc(it.shopeeUrl)}" ${lock}></label><button class="wide" ${lock}>Add Shopee price</button></form></details></section>`;
   }
   // Semak semula dengan Shopee. Dibenarkan juga untuk listing yang dah live, sebab listing tak berubah.
   function recheck(it, used) {
@@ -142,7 +142,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     const low = it.decision === 'proceed' && a.chosen && a.chosen.marginPct < min && a.options?.[0];
     return `<div class="again"><p><strong>Checked ${ago(checkedAt(it))}${stale(it) ? ' <span class="tag late">! Check again</span>' : ''}</strong>${w ? `<small>${diff ? `${diff > 0 ? 'Up' : 'Down'} ${money(Math.abs(diff))} from ${money(w.priceRm)}` : 'Same price as last time'}</small>` : ''}</p>
       ${low ? `<p class="hint">Your margin at this selling price is ${a.chosen.marginPct}%, below your ${min}% target. ${money(low.price, a.currency)} would bring it back to ${low.targetMargin}%.${it.status === 'published' ? ` Change it on ${PLATFORM[it.target]} if you agree.` : ' Choose it above if you agree.'}</p>` : ''}
-      ${used.url ? ext(used.url, 'Open this item on Shopee ↗', 'btn') : ''}<form data-recheck class="search"><input name="price" ${NUM} required aria-label="Shopee price now (RM)" placeholder="Price now (RM)"><button>Update price</button></form></div>`;
+      ${used.url ? ext(used.url, 'Open this item on Shopee ↗', 'btn') : ''}<form data-recheck class="search"><input name="price" ${SHOP} required aria-label="Shopee page or prices now (RM)" placeholder="Paste page or price now (RM)"><button>Update price</button></form></div>`;
   }
   function range(it) {
     const a = it.analysis; const p = price(it); if (!a.ebay || !p || it.target !== 'ebay' || !a.breakEven) return '';
@@ -191,6 +191,8 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       ${field('Other costs (RM)', 'otherRm', it.otherRm, NUM, 'Packaging, tax')}
       <label>Sell on<select name="target"><option value="ebay" ${it.target === 'ebay' ? 'selected' : ''}>eBay</option><option value="shopee" ${it.target === 'shopee' ? 'selected' : ''}>Shopee</option></select></label></div></fieldset></form><div id="ship">${shipping(it)}</div>`;
 
+  // Butiran yang diisi sendiri datang dari listing eBay yang laku, jadi kau semak dengan barang kau.
+  const specNote = (it) => { const l = (it.specsUsed || []).filter((k) => it.listing.aspects[k]); return l.length ? `<p class="hint">Filled in from the eBay listing this is based on: ${l.map(esc).join(', ')}. Check them against your item.</p>` : ''; };
   function aspectFields(it) {
     const v = it.listing.aspects; const defs = it.aspectDefs || BASIC.map((name) => ({ name, values: [] }));
     return defs.map((d, i) => `<label>${esc(d.name)}${d.required && d.name !== 'Brand' ? ' <em>required</em>' : ''}${d.only ? `<select name="a.${esc(d.name)}"><option value=""></option>${d.values.map((x) => `<option ${x === v[d.name] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<input name="a.${esc(d.name)}" maxlength="50" value="${esc(v[d.name])}" ${d.values.length ? `list="v${i}"` : ''} ${d.name === 'Brand' ? 'placeholder="Unbranded"' : ''}>${d.values.length ? `<datalist id="v${i}">${d.values.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}`}</label>`).join('');
@@ -226,7 +228,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
         ${getState().phone ? '' : '<details><summary>Add a photo by link</summary><form id="photo-link" class="search"><input name="url" type="url" required placeholder="https://" aria-label="Photo link"><button>Add</button></form></details>'}<small>Use your own photos, or ones you have permission to use.</small>`}</section>
       ${category(it)}
       <form id="edit"><fieldset ${lock ? 'disabled' : ''}>
-        <section><h3>Product details</h3><p class="mute">The description is written from what you enter here.</p><div class="grid">
+        <section><h3>Product details</h3><p class="mute">The description is written from what you enter here.</p>${specNote(it)}<div class="grid">
           <label class="wide">Key features, one per line<textarea name="f.features" placeholder="Leakproof lid&#10;Dishwasher safe">${esc(it.facts.features.join('\n'))}</textarea></label>
           <label class="wide">What's in the box, one per line<textarea name="f.box" class="short" placeholder="1 x lunch box">${esc(it.facts.box.join('\n'))}</textarea></label>${aspectFields(it)}</div></section>
         <section><h3>Title and description</h3><label>Title <small id="count"></small><input name="l.title" value="${esc(l.title)}" maxlength="${eb ? 80 : 120}"></label><div id="words">${words(it)}</div>
@@ -386,12 +388,12 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   }
 
   // ---------- Kelulusan ----------
-  function review(it) {
+  function review(it, stay = false) {
     const s = getState(); const p = price(it); const l = it.listing; const where = PLATFORM[it.target]; const copy = byHand(it);
     dialog.className = 'wide-dialog';
     dialog.innerHTML = `<h2>${copy ? 'Copy your listing' : s.live ? `Publish to ${where}?` : 'Check your listing'}</h2><div class="review"><div>${preview(it)}</div><div><dl class="sum">${it.target === 'ebay' ? '<div><dt>Site</dt><dd>ebay.com (US)</dd></div>' : ''}<div><dt>Price</dt><dd>${money(l.price, it.analysis.currency)}</dd></div><div><dt>You keep per unit</dt><dd class="${p?.profitRm > 0 ? 'good' : 'bad'}">${p ? `${money(p.profitRm)} <small>${p.marginPct}% margin${roi(p)}</small>` : '–'}</dd></div>${it.target === 'ebay' ? `<div><dt>Packed weight</dt><dd>${it.packedKg ? `${it.packedKg} kg` : 'Not entered'}</dd></div><div><dt>Shipping included</dt><dd>${money(it.analysis.shipRm || 0)}</dd></div>` : ''}<div><dt>Quantity</dt><dd>${l.stock}</dd></div><div><dt>Photos</dt><dd>${l.images.length}</dd></div><div><dt>Category</dt><dd>${esc(it.category?.id === l.categoryId ? it.category.name : l.categoryId || `${where} will suggest one`)}</dd></div>${Object.entries(l.aspects).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${p && p.marginPct < s.settings.marginMin ? `<p class="hint">Margin is below your ${s.settings.marginMin}% target.</p>` : ''}
-      ${(it.safety?.care || []).map((x) => `<p class="hint">${esc(x.text)}</p>`).join('')}
+      ${specNote(it)}${(it.safety?.care || []).map((x) => `<p class="hint">${esc(x.text)}</p>`).join('')}
       ${l.images.some((u) => it.photoEdits?.[u]) ? '<p class="hint">Some photos were edited by AI. Make sure they still look exactly like your item.</p>' : ''}
       ${copy ? `<p class="mute">Copy each part into ${where}, then add your photos there. The app doesn't publish this one for you.</p><div class="actions"><button class="primary" data-copy="title">Copy title</button><button class="primary" data-copy="description">Copy description</button>${ext(it.target === 'ebay' ? 'https://www.ebay.com/sl/sell' : 'https://seller.shopee.com.my', `Open ${where} ↗`, 'btn')}<button id="no">Close</button></div>` : `<p class="mute">${s.live ? `Approving sends this to your ${where} store and buyers can see it right away.` : 'Simulation mode is on, so approving won\'t publish anything.'}</p>
       ${it.target === 'ebay' && s.live ? `<label>Start later (optional, Malaysia time)<input type="datetime-local" id="later" min="${toBox(Date.now() + 9e5)}" max="${toBox(Date.now() + 21 * 864e5)}"><small id="later-say">Leave blank to publish now.</small></label>` : ''}
@@ -403,7 +405,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       try {
         const r = await api('POST', `/items/${it.id}/approve`, { hash: it.hash, startAt: later?.value ? fromBox(later.value) : null });
         toast(waiting(r) ? `Scheduled for ${when(r.startsAt)}, Malaysia time.` : r.status === 'published' ? `Your listing is live on ${where}.` : r.status === 'simulated' ? 'Simulation passed. Nothing was published.' : `Not published: ${r.error}`);
-      } finally { dialog.close(); openId = it.id; go('barang'); await refresh(); }
+      } finally { dialog.close(); if (!stay) { openId = it.id; go('barang'); } await refresh(); }
     }, e.currentTarget);
     dialog.showModal();
   }
@@ -425,7 +427,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   main.addEventListener('submit', (e) => {
     const f = e.target; const d = f.dataset;
     if (!(f.id === 'costs' || f.id === 'edit' || f.id === 'photo-link' || d.offer || d.search || 'cat' in d || 'recheck' in d)) return;
-    e.preventDefault(); const v = Object.fromEntries(new FormData(f));
+    e.preventDefault(); const v = Object.fromEntries(new FormData(f)); if (f.querySelector('[data-shop]')) { delete v.price; Object.assign(v, shopPrice(f)); }
     run(async () => {
       if (d.offer) await act('POST', 'offers', { on: d.offer, ...v });
       else if ('recheck' in d) { await act('POST', 'recheck', v); toast('Shopee price updated. Your listing hasn\'t changed.'); }
@@ -467,6 +469,9 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     else if (d.swap) run(async () => { await swap(it.id, photos[d.swap], d.to); compare2(current()); }, b);
     else if ('review' in d) run(async () => { const id = openId; await patch(); if (byHand(current())) return review(current()); const r = put(await api('POST', `/items/${id}/submit`)); await paint(r); review(r); }, b);
     else if ('safe' in d) { $('#safe').scrollIntoView({ behavior: 'smooth' }); $('#safety input:not(:checked)')?.focus({ preventScroll: true }); }
+    // Lulus terus dari senarai: semakan yang sama keluar dulu, dan kau kekal di halaman yang sama.
+    else if (d.approve) run(async () => { const r = put(await api('POST', `/items/${d.approve}/submit`)); review(r, true); }, b);
+    else if (d.no) run(async () => { await api('POST', `/items/${d.no}/skip`); await refresh(); toast('Disapproved. You can find it under Price check, Skipped.'); }, b);
     else if (d.look) review(items().find((i) => i.id === d.look));
     else if (d.reject) run(async () => { await api('POST', `/items/${d.reject}/reject`); openId = d.reject; go('barang'); await refresh(); }, b);
     else if (d.del) confirmBox('Delete product?', `"${it.name}" and its photos will be removed from this app and can't be recovered. Listings already on the platform aren't affected.`, 'Delete', async () => { await api('DELETE', `/items/${d.del}`); openId = null; });

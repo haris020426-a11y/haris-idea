@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
+import { checkKind } from '../lib/safety.js';
 
 const row = (n, title, usd, sold = 50) => ({ id: String(300000000000 + n), title, url: `https://www.ebay.com/itm/${300000000000 + n}`, img: null, priceUsd: usd, shippingUsd: 0, totalUsd: usd, sold, listed: null });
 const ROWS = [row(1, 'Batik sarong cotton Malaysia 2m', 60, 90), row(2, 'Steel lunch box 1.4L three tier', 60, 80), row(3, 'Nike running shoes', 90, 70), row(4, 'Bamboo soap dish small', 6, 60), row(5, 'Wau bulan mini Kelantan', 55, 40)];
@@ -89,4 +90,29 @@ test('harga automatik ikut ROI bila kos berubah, harga yang kau taip kekal', asy
   await a.call('PATCH', `/items/${x.id}`, { packedKg: 1.5 }); const now = (await a.items()).find((i) => i.id === x.id); assert.ok(now.analysis.chosen.roiPct >= 50); assert.notEqual(now.listing.price, x.listing.price);
   const set = await a.call('POST', '/settings', { usdMyr: 2.4 }); assert.equal(set.status, 200, JSON.stringify(set.body)); await a.call('POST', '/agent/run'); const r = await a.done(); assert.ok(r.runs[0].repriced >= 1, JSON.stringify([r.runs, (await a.items()).map((i) => [i.autoPrice, i.listing.price, i.decision, i.status, i.analysis.verdict])]));
   const last = await a.items(); assert.ok(last.find((i) => i.id === x.id).analysis.chosen.roiPct >= 50); assert.equal(last.find((i) => i.id === y.id).listing.price, 33);
+});
+
+test('harga purata Shopee dan butiran listing terisi sendiri, dengan dan tanpa key', async (t) => {
+  const defs = [{ name: 'Material', required: true, only: false, values: ['Cotton'] }, { name: 'Brand', required: true, only: false, values: [] }, { name: 'Color', required: false, only: true, values: ['Blue'] }, { name: 'Country of Origin', required: false, only: false, values: [] }, { name: 'UPC', required: false, only: false, values: [] }];
+  const refs = []; const ebay = { categories: async () => [{ id: '99', name: 'Sarong', path: '' }], aspects: async () => defs,
+    fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? [{ ...structuredClone(ROWS[0]), ref: 'v1|300000000001|7' }] : [], checked: 1, missed: 0 }),
+    specs: async (ref) => { refs.push(ref); return [{ name: 'material', value: 'cotton' }, { name: 'Brand', value: 'KedaiOrang' }, { name: 'Color', value: 'Tartan' }, { name: 'Country of Origin', value: 'Malaysia' }, { name: 'UPC', value: '123' }]; } };
+  const near = (q) => [[q, 18], [`${q} kain`, 20], [`${q} viral`, 22], [`${q} premium`, 60]].map(([title, priceRm]) => ({ title, url: 'https://shopee.com.my/x', image: null, priceRm }));
+  const check = (it) => {
+    assert.equal(it.shopeePrice, 20); assert.equal(it.shopeeOffers[0].from.length, 3); assert.equal(it.shopeeOffers[0].left, 1);
+    assert.deepEqual(it.listing.aspects, { Material: 'Cotton' }, 'jenama penjual lain, negara asal dan nombor siri tak disalin'); assert.deepEqual(it.specsUsed, ['Material']); assert.match(it.listing.description, /Material: Cotton/);
+    assert.equal(it.listing.images.length, 0); assert.equal(it.status, 'draft'); assert.ok(it.analysis.chosen.roiPct >= 50);
+  };
+  const a = await start(t, { ebay, affiliate: { hasKeys: true, search: async (q) => near(q) } }); await a.call('POST', '/agent/run'); await a.done(); check((await a.items())[0]); assert.deepEqual(refs, ['v1|300000000001|7']);
+  const b = await start(t, { ebay, affiliate: { hasKeys: false } }); await b.call('POST', '/agent/run'); const { ask } = await b.done(); assert.equal(ask.length, 1);
+  const text = near(ask[0].title).map((x) => `${x.title}\nRM\n${x.priceRm}.00\n4.9\n50 sold\nFind Similar`).join('\n');
+  assert.match((await b.call('POST', '/agent/price', { id: ask[0].id, text: 'kosong' })).body.error, /No Shopee prices/);
+  const r = (await b.call('POST', '/agent/price', { id: ask[0].id, text })).body.result; assert.ok(r.made); assert.equal(r.priceRm, 20); assert.equal(r.from.length, 3); check((await b.items())[0]);
+  // halaman produk: beberapa harga ditaip terus jadi purata, dan harga dikira semula
+  const id = r.made; const x = (await b.call('POST', `/items/${id}/offers`, { on: 'shopee', price: '10 11 12' })).body; assert.equal(x.shopeePrice, 11); assert.equal(x.shopeeOffers[0].title, 'Average of 3 Shopee prices');
+  assert.equal((await b.call('POST', `/items/${id}/recheck`, { price: '15' })).body.shopeePrice, 15); assert.equal(b.sent() + a.sent(), 0);
+});
+
+test('kondom: amaran peranti perubatan, dan AI tak pilih sendiri', () => {
+  assert.equal(checkKind('Durex Close Fit Condoms 12').care[0].policy, 'medical'); assert.equal(checkKind('Batik sarong cotton').care.length, 0);
 });

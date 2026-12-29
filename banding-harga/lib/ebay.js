@@ -123,6 +123,11 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       if (stop && !rows.length) throw stop;
       return { rows, checked: rows.length, missed: missed + queue.length, more: list.length >= take };
     },
+    // Butiran barang (warna, bahan, saiz) yang tertulis pada satu listing. Fakta sahaja, bukan ayat penjual.
+    async specs(ref) {
+      const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(ref)}`, { headers: { Authorization: `Bearer ${await getAppToken()}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
+      return (d.localizedAspects || []).slice(0, 60).map((x) => ({ name: String(x.name || ''), value: String(x.value || '') })).filter((x) => x.name && x.value);
+    },
     // Kiraan terjual sekarang untuk barang yang kau pantau, supaya app tahu bila ada jualan baru.
     async soldNow(list) {
       const token = await getAppToken(); const rows = []; const ended = []; let stop = null; const queue = [...list];

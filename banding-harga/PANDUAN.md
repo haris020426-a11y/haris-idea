@@ -145,7 +145,10 @@ Buka **Daily AI**. Bila dihidupkan, setiap hari selepas jam yang kau pilih, app 
 
 AI **tak pernah publish**. Setiap listing tunggu kau di **Approvals**. Had harga, ROI, bilangan dan jam boleh ditukar di bahagian **Rules**.
 
-- **Tanpa key Shopee Affiliate**, app tak boleh cari harga Shopee sendiri. Ia senaraikan barang yang patut disemak di **Needs a Shopee price** (sampai 100). Kau taip harga, dan draf terus dibuat kalau lulus. Bila key dimasukkan, barang yang dah menunggu dicari dulu. Yang belum ada berat masih perlukan kau.
+- **Tanpa key Shopee Affiliate**, app tak boleh cari harga Shopee sendiri. Ia senaraikan barang yang patut disemak di **Needs a Shopee price** (sampai 100). Tekan **Find on Shopee**, kemudian di halaman Shopee tekan Ctrl+A dan Ctrl+C, dan tampal dalam kotak harga. Draf terus dibuat kalau lulus. Bila key dimasukkan, barang yang dah menunggu dicari dulu. Yang belum ada berat masih perlukan kau.
+- **Harga purata.** App ambil sampai 5 kedai yang jual barang yang sama, tolak harga yang lebih 30% dari harga tengah, dan guna puratanya sebagai kos. Tekan **Average of … Shopee prices** untuk tengok kedai mana yang dikira. Kau juga boleh taip beberapa harga sendiri, contohnya `27.97 29.61 26.90`. Cara ni sama dalam **Best sellers** dan halaman produk.
+- **Butiran terisi sendiri.** Warna, bahan, saiz dan seumpamanya diambil dari listing eBay yang laku tu, dan masuk ke dalam penerangan. Jenama penjual lain, negara asal, nombor siri, tarikh luput dan berat tak disalin. Semak dengan barang kau.
+- **Approve** atau **Disapprove** terus dari senarai bila listing dah lengkap. Gambar tetap kena gambar kau sendiri, atau gambar yang tuan dia benarkan. Gambar penjual Shopee tak diambil.
 - **Dengan key Claude**, padanan barang disemak lebih teliti (saiz, bilangan, versi). Tanpanya, padanan ikut nama sahaja.
 - Beli barang dulu dan semak sebelum kau luluskan. eBay tak benarkan hantar terus dari penjual Shopee kepada pembeli.
 
