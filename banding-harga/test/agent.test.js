@@ -51,9 +51,9 @@ test('tanpa key Shopee: barang disenaraikan, dan harga yang kau taip terus jadi 
 });
 
 test('barang kesihatan dibenarkan dengan amaran; ubat preskripsi, produk seks dan jenama tetap dilangkau', async (t) => {
-  const list = [row(11, 'Paracetamol 500mg tablets 20 pack', 40), row(12, 'Acustop cataplasma plaster 6 pcs', 40), row(13, 'Leech oil men enlargement 3 bottles', 40), row(14, 'Nike running shoes', 40), row(15, 'Kopi tongkat 200g', 40)]; let rows = list;
+  const list = [row(11, 'Paracetamol 500mg tablets 20 pack', 40), row(12, 'Acustop cataplasma plaster 6 pcs', 40), row(13, 'Leech oil men enlargement 3 bottles', 40), row(14, 'Nike running shoes', 40), row(15, 'Kopi tongkat 200g', 40), row(16, '4⭐ S19 Steeped', 40)]; let rows = list;
   const a = await start(t, { affiliate: { hasKeys: false }, ebay: { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? structuredClone(rows) : [], checked: 1, missed: 0 }) } });
-  await a.call('POST', '/agent/run'); const r = await a.done(); assert.deepEqual(r.ask.map((x) => x.title), [list[0].title]); assert.equal(r.runs[0].skipped.rules, 4);
+  await a.call('POST', '/agent/run'); const r = await a.done(); assert.deepEqual(r.ask.map((x) => x.title), [list[0].title]); assert.equal(r.runs[0].skipped.rules, 5);
   const made = (await a.call('POST', '/agent/price', { id: r.ask[0].id, price: 6, kg: 0.1 })).body; assert.ok(made.result.made); const it = (await a.items())[0];
   assert.equal(it.status, 'draft'); assert.ok(it.safety.care.some((x) => x.policy === 'drugs' || /Health products/.test(x.text)), 'amaran kekal pada draf'); assert.equal(a.sent(), 0);
 });
