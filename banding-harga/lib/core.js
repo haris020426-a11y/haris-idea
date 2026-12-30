@@ -12,7 +12,7 @@ import { checkKind, checkSafety, POLICY, VOUCH } from './safety.js';
 import { GUIDE, STEPS } from './guide.js';
 import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
-import { itemNo, similar } from './rivals.js';
+import { itemNo, sellersOf } from './rivals.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', shipFlatRm: 'Extra per parcel', shopeePostRm: 'Shopee delivery in Malaysia', promoPct: 'Promoted Listings fee', minProfitRm: 'Minimum profit', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const DAYS = 21; // eBay: jadual paling jauh tiga minggu
@@ -65,7 +65,8 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     return { ...all, aspectDefs: defsOf(it), words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
   };
   // Harga yang app cadangkan. Bila AI harian dihidupkan, untung minimumnya terpakai untuk semua harga eBay automatik.
-  const suggest = (it, a) => (a.recommended && it.target === 'ebay' && (it.agent || db.agent?.on) ? (it.agent ? newPrice(a, goal(), it.target, rules()) : agentPrice(a, goal(), it.target, rules(), false)).price : a.recommended?.price ?? null);
+  // Draf lama yang belum dibanding dengan penjual lain kekal ikut harga terendah yang cukup untung.
+  const suggest = (it, a) => (a.recommended && it.target === 'ebay' && (it.agent || db.agent?.on) ? (it.agent && it.comparedAt ? newPrice(a, goal(), it.target, rules()) : agentPrice(a, goal(), it.target, rules(), Boolean(it.agent))).price : a.recommended?.price ?? null);
   const heft = (r) => { const l = db.soldLog?.[r.id]; const g = r.g || l?.g; const cat = r.cat || l?.cat; return { ...(g && { g }), ...(cat && { cat }) }; }; // petunjuk berat dari eBay
   const blankOf = (r, priceRm = null) => ({ target: 'ebay', name: r.title, fromSold: heft(r), facts: { features: [], box: [] }, listing: { title: '', price: null, aspects: {} }, ebayResults: [{ totalUsd: r.totalUsd }], shopeePrice: priceRm, costRm: null, packedKg: null, shippingRm: null, otherRm: null });
   // Satu baris Best sellers: tarikh terjual dari halaman yang kau tampal, harga Shopee, dan untung pada harga eBay tu.
@@ -144,7 +145,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   // Draf daripada satu listing eBay yang laku. near = listing serupa, sebagai harga pasaran.
   // price dan shipRm = angka yang kau tetapkan sendiri; app tak ubah harga tu lagi.
   async function draftFrom(r, near, { q, at, shop, costRm, title, note, kg, price, shipRm }) {
-    const it = newItem({ name: title || near.name, target: 'ebay' }); if (note) it.agent = note;
+    const it = newItem({ name: title || near.name, target: 'ebay' }); if (note) Object.assign(it, { agent: note, comparedAt: new Date(0).toISOString() });
     it.ebayQuery = q || r.title.split(/\s+/).slice(0, 5).join(' '); it.ebayAt = new Date(at).toISOString();
     it.ebayResults = [r, ...near.rows.filter((x) => x.id !== r.id)].slice(0, 30).map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.img ?? x.image ?? null, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }));
     setSource(it); it.fromSold = { n: r.sold, live: true, monthly: r.monthly ?? null, ...(r.ref && { ref: r.ref }), ...heft(r) }; it.facts.features = factsFrom([r.title]);
@@ -187,17 +188,28 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     // near = penjual lain yang jual barang yang sama. Harga pasaran ialah puratanya.
     priceFor(r, costRm, kg = null, near = []) { const b = blankOf(r, costRm); const x = analyse({ ...b, ebayResults: [...b.ebayResults, ...near], packedKg: kg }, rules(), db.items); return x.ship?.rateRm ? { ...newPrice(x, goal(), 'ebay', rules()), market: x.market } : null; },
     async rivals(r) {
-      if (!ebay.search) return null; const own = new Set([r.id, ...db.items.map((i) => i.listingId && String(i.listingId))].filter(Boolean));
-      try { return similar(r.title, await ebay.search(shopWords(r.title)), own).slice(0, 20).map((x) => ({ ...x, url: itemNo(x.url) ? `https://www.ebay.com/itm/${itemNo(x.url)}` : null })); } catch { return null; } // eBay tak menjawab: guna harga listing asal sahaja
+      if (!ebay.search) return null; try { return (await this.sellers(r)).rows; } catch { return null; } // eBay tak menjawab: guna harga listing asal dulu, dan banding kemudian
     },
-    // Draf automatik yang belum live: ambil semula harga penjual lain seminggu sekali, kemudian harganya ikut purata yang baru.
+    async sellers(r) {
+      const own = new Set([r.id, ...db.items.map((i) => i.listingId && String(i.listingId))].filter(Boolean)); const { rows, found } = await sellersOf((q) => ebay.search(q), r.title, own);
+      return { found, rows: rows.slice(0, 20).map((x) => ({ ...x, url: itemNo(x.url) ? `https://www.ebay.com/itm/${itemNo(x.url)}` : null })) };
+    },
+    // Draf automatik yang belum live: ambil semula harga penjual lain seminggu sekali (esok kalau tiada yang serupa), kemudian harganya ikut purata yang baru. Hasilnya dicatat.
     async compare(most = 150) {
-      if (!ebay.search) return 0; const old = db.items.filter((i) => i.target === 'ebay' && i.fromSold?.live && i.autoPrice != null && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status) && !(Date.now() - Date.parse(i.rivalsAt || 0) < 7 * 864e5)).slice(0, most); const queue = [...old];
-      await Promise.all([0, 1, 2, 3].map(async () => { for (let i; (i = queue.shift());) { const first = i.ebayResults[0]; const near = await this.rivals({ id: idIn(first?.url), title: first?.title || i.name }); if (!near || i.autoPrice == null || !first || ['published', 'publishing'].includes(i.status)) continue; i.ebayResults = [first, ...near.map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.image, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }))]; i.rivalsAt = new Date().toISOString(); } }));
-      if (old.length) { this.repriceAll(); save(); } return old.length;
+      if (!ebay.search) return 0; const free = (i) => i.autoPrice != null && !['published', 'publishing'].includes(i.status) && i.ebayResults.length > 0;
+      const old = db.items.filter((i) => i.target === 'ebay' && i.fromSold?.live && i.decision === 'proceed' && free(i) && !(Date.now() - Date.parse(i.comparedAt || 0) < (i.ebayResults.length > 1 ? 7 : 1) * 864e5)).slice(0, most); if (!old.length) return 0;
+      const queue = [...old]; const log = { at: new Date().toISOString(), checked: 0, matched: 0, found: 0, error: null }; let stop = false;
+      await Promise.all([0, 1, 2, 3].map(async () => {
+        for (let i; !stop && (i = queue.shift());) {
+          const first = i.ebayResults[0]; let got; try { got = await this.sellers({ id: idIn(first.url), title: first.title || i.name }); } catch (e) { log.error = e.message; if ([401, 403, 429].includes(e.status) || !log.checked) stop = true; continue; }
+          log.checked++; log.found += got.found; if (got.rows.length) log.matched++; if (!free(i)) continue; // harga ditaip, atau diterbitkan, semasa menunggu eBay
+          i.ebayResults = [first, ...got.rows.map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.image, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }))]; i.comparedAt = new Date().toISOString();
+        }
+      }));
+      db.compared = log; this.repriceAll(); save(); return old.length;
     },
     // Harga pasaran draf ialah listing yang laku tu sendiri, sama dengan yang dikira semasa memilih.
-    make: async (r, offer, { title, near = [], ...x }) => { const it = await draftFrom(r, { name: cutTitle(title || r.title, 80), rows: near }, { at: Date.now(), shop: offer, ...x }); it.rivalsAt = new Date().toISOString(); if (x.price > 0) it.ownPrice = x.price; save(); return it; },
+    make: async (r, offer, { title, near = null, ...x }) => { const it = await draftFrom(r, { name: cutTitle(title || r.title, 80), rows: near || [] }, { at: Date.now(), shop: offer, ...x }); it.comparedAt = new Date(near ? Date.now() : 0).toISOString(); if (x.price > 0) it.ownPrice = x.price; save(); return it; },
     // Kira semula semua harga automatik yang belum live. Harga yang kau taip sendiri tak disentuh.
     repriceAll() { let n = 0; for (const it of db.items) { if (it.decision !== 'proceed' || it.autoPrice == null || ['published', 'publishing'].includes(it.status)) continue; const old = it.listing.price; reprice(it); if (it.listing.price !== old) { it.status = 'draft'; n++; } } return n; },
   };

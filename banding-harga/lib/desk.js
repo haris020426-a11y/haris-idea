@@ -6,8 +6,7 @@ import { PAID, amount, cancelled, toRm } from './orders.js';
 import { nowLocal } from './ledger.js';
 import { draftReply, plain, understand } from './reply.js';
 import { offEbay } from './safety.js';
-import { shopWords } from './sold.js';
-import { similar } from './rivals.js';
+import { sellersOf } from './rivals.js';
 import { averageUsd } from './pricing.js';
 
 const ORDER = ['bad', 'lower', 'raise', 'none', 'own', 'ok']; const FRESH = 5 * 60000; const WATCH = 50; const READY = 10; const MONTH = 720; // jam
@@ -114,7 +113,7 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
     return { ...row, level: 'ok', say: 'Your price is in line with the others.' };
   }
   async function look(it) {
-    const rows = similar(it.listing.title, await ebay.search(shopWords(it.listing.title)), new Set(db.items.map((i) => i.listingId && String(i.listingId)).filter(Boolean))); const was = db.watch?.[it.id];
+    const { rows } = await sellersOf((q) => ebay.search(q), it.listing.title, new Set(db.items.map((i) => i.listingId && String(i.listingId)).filter(Boolean))); const was = db.watch?.[it.id];
     (db.watch ??= {})[it.id] = { at: new Date().toISOString(), n: rows.length, low: rows[0]?.totalUsd ?? null, mid: rows.length ? round2(averageUsd(rows.map((r) => r.totalUsd))) : null, top: rows.slice(0, 5).map((r) => ({ title: str(r.title, 120), url: r.url, usd: r.totalUsd })), was: was?.n ? { mid: was.mid, at: was.at } : null };
   }
   async function lookAll(list) {

@@ -12,6 +12,8 @@ export function createAgentPage({ $, head, esc, money, api, run, refresh, toast,
   const STEP = 24; const shown = { ai: STEP, ask: STEP }; const sort = { ai: recall('ai', 'push'), ask: recall('ask', 'push') };
   const KEYS = { ai: ['push', 'last', 'recent', 'speed', 'roi', 'profit', 'low', 'high', 'newest'], ask: ['push', 'last', 'recent', 'speed', 'most', 'limit', 'high'] };
   const when = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  // Hasil banding harga draf dengan penjual lain. Kalau eBay tak menjawab, ditunjuk sebabnya.
+  const compared = (c) => (!c ? '' : c.error && !c.checked ? `<p class="note">Prices couldn't be compared with other eBay sellers. ${esc(c.error)}. The app tries again in an hour.</p>` : `<p class="mute">Compared ${c.checked} listing${c.checked === 1 ? '' : 's'} with other eBay sellers. ${c.matched} had similar listings and use the average price.${c.checked > c.matched ? ' The rest use the price of the listing the AI found.' : ''}</p>`);
   const drafts = () => getState().items.filter((i) => i.agent && !i.agent.own && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status));
   const pic = (src) => `<span class="mini">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : BOX}</span>`;
 
@@ -42,7 +44,7 @@ export function createAgentPage({ $, head, esc, money, api, run, refresh, toast,
     const next = !d.on ? '' : d.running ? 'Working now. This can take a few minutes.' : d.ranToday ? `Done for today. Next check tomorrow after ${hourName(d.hour)}.` : `Next check after ${hourName(d.hour)}.`;
     main.innerHTML = `<section><div class="bar"><h3>${d.on ? '<span class="tag ok">✓ On</span>' : '<span class="tag">Off</span>'} Finds products and sets prices every day</h3><button class="${d.on ? '' : 'primary'}" data-ai-on="${d.on ? 'off' : 'on'}" ${d.hasEbay ? '' : 'disabled'}>${d.on ? 'Turn off' : 'Turn on'}</button></div>
         <p>It looks for items selling well from Malaysia, keeps those under <strong>${money(d.maxCost)}</strong> on Shopee${d.postRm > 0 ? `, adds ${money(d.postRm)} for delivery in Malaysia` : ''}, and prices each one at the average of other eBay sellers, as long as that keeps <strong>${money(d.minProfit)}</strong> profit and <strong>${d.minRoi}% ROI</strong> after fees and shipping. Up to <strong>${d.perDay}</strong> listings a day. It never publishes. You approve every listing. Products that don't fit your rules are kept in <button class="link" data-tab="rendah">Below target</button>, where you can set your own price.${d.team ? ' It leaves out items that someone else on your team already has.' : ''}</p>
-        ${next ? `<p class="mute" role="status">${next}</p>` : ''}
+        ${next ? `<p class="mute" role="status">${next}</p>` : ''}${compared(d.compared)}
         ${d.hasEbay ? '' : '<p class="note">Connect eBay in <button class="link" data-tab="tetapan">Settings</button> first.</p>'}
         ${st.settings.usDutyPct == null ? '<p class="note">US import duty isn\'t in these numbers yet, so your real ROI will be lower. <button class="link" data-tab="tetapan">Add your rate</button></p>' : ''}
         ${d.hasShopee ? '' : '<p class="hint">Shopee only allows automatic price search with its affiliate keys. Until you <button class="link" data-tab="tetapan">add them</button>, the AI lists what to check and you paste the Shopee page.</p>'}

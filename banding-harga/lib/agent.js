@@ -73,7 +73,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const s = a(); const costRm = Math.round(offer.priceRm * pieces * 100) / 100;
     if (takenBy(false)(row)) return { no: 'taken' }; // disemak sekali lagi di saat akhir, sebab beberapa akaun boleh bekerja serentak
     if (!(costRm < s.maxCost)) return { no: 'cost' };
-    const near = await tools.rivals(row) || []; const p = tools.priceFor({ ...row, title: title || row.title }, costRm, kg, near); // harga listing baru ikut purata penjual lain
+    const near = await tools.rivals(row); const p = tools.priceFor({ ...row, title: title || row.title }, costRm, kg, near || []); // harga listing baru ikut purata penjual lain
     if (!p) return { no: 'weight', near };
     if (!p.fits) return { no: 'profit', profitRm: p.atTop, near, avg: p.market };
     if (!p.check?.pass) return { no: 'check', why: p.check?.notes[0]?.text || '', near, avg: p.market }; // pengiraan untung rugi kau sendiri
@@ -158,7 +158,6 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     s.mendAt = Date.now(); save();
     mending = (async () => {
       try {
-        await tools.compare(light ? 30 : 150);
         while (ids.length) {
           const { rows, stop } = await tools.bring(ids.splice(0, 60));
           for (const row of rows) if (!inLow(row.id) && !tools.owned(row) && bad(row) !== 'rules' && !a().ask.some((r) => r.id === row.id)) hold(row, a().seen[row.id]?.why || 'profit', { offer: seen[row.id] });
@@ -169,6 +168,13 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
       mending = null; save();
     })();
     return mending;
+  }
+
+  // Draf yang belum dibanding dengan penjual lain tak tunggu sampai esok. Dicuba sekali sejam.
+  let comparing = null;
+  function check() {
+    if (!db.agent || comparing || running || !ebay.hasKeys || Date.now() - (db.agent.compareAt || 0) < 36e5) return null;
+    db.agent.compareAt = Date.now(); comparing = tools.compare(light ? 30 : 150).catch(() => {}).then(() => { comparing = null; }); return comparing;
   }
 
   // Below target: barang yang AI dah cari tapi tak lepas peraturan. Harga, margin dan untungnya kau yang tentukan.
@@ -204,7 +210,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     if (takenBy(false)(r)) throw new UserError('Someone else on your team already has this item.', 409);
     if (making.has(r.id)) throw new UserError('This listing is already being made.', 409); making.add(r.id);
     try {
-      const near = await tools.rivals(r) || []; const it = await tools.make(r, r.offer, { near, costRm: r.pieces > 1 ? costRm : null, kg: r.kg, price, shipRm: r.shipRm, note: { at: new Date().toISOString(), costRm, pieces: r.pieces || 1, auto: Boolean(r.offer.auto), shops: r.offer.from?.length || 1, sold: r.sold, own: true } });
+      const near = await tools.rivals(r); const it = await tools.make(r, r.offer, { near, costRm: r.pieces > 1 ? costRm : null, kg: r.kg, price, shipRm: r.shipRm, note: { at: new Date().toISOString(), costRm, pieces: r.pieces || 1, auto: Boolean(r.offer.auto), shops: r.offer.from?.length || 1, sold: r.sold, own: true } });
       mark(r.id, 'made'); drop(r.id); save(); return { made: it.id, name: it.name, price, profitRm: p.profitRm };
     } finally { making.delete(r.id); }
   }
@@ -216,11 +222,11 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const t = s.tries; return !(t?.day === today() && (t.n >= 3 || Date.now() - t.at < 36e5));
   }
 
-  const show = () => { const { on, hour, maxCost, minProfit, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minProfit, minRoi, postRm: db.settings.shopeePostRm || 0, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r) })), low: a().low.length, runs, ranToday: lastDay === today(), running: Boolean(running), team: others().length > 0, hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
+  const show = () => { const { on, hour, maxCost, minProfit, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minProfit, minRoi, postRm: db.settings.shopeePostRm || 0, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r) })), low: a().low.length, compared: db.compared || null, runs, ranToday: lastDay === today(), running: Boolean(running), team: others().length > 0, hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
   return {
     show,
     state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).filter((r) => !bad(r)).length, low: (db.agent?.low || []).length }),
-    tick: () => (due() ? run('auto') : mend()),
+    tick: () => (due() ? run('auto') : (check(), mend())),
     idle: () => running,
     async route(m, p, b) {
       if (!p.startsWith('/api/agent')) return null;

@@ -1,5 +1,5 @@
 // Penjual lain di eBay yang jual barang yang sama. Dipakai untuk harga listing baru dan untuk Price monitor, supaya dua-dua sentiasa tally.
-import { likeness, unitsIn } from './sold.js';
+import { likeness, shopWords, unitsIn } from './sold.js';
 
 const NEAR = 0.4;
 export const itemNo = (url) => /\/itm\/(?:[^/?]+\/)?(\d{9,15})/.exec(url || '')?.[1] || null;
@@ -11,4 +11,20 @@ export const packs = (title) => [...new Set([...String(title).matchAll(PACK)].ma
 export function similar(title, found, own = new Set()) {
   const n = unitsIn(title); const p = packs(title); const seen = new Set(own);
   return found.filter((x) => { const id = itemNo(x.url); if (!(x.totalUsd > 0) || (id && seen.has(id)) || unitsIn(x.title) !== n || packs(x.title) !== p || likeness(title, x.title) < NEAR) return false; if (id) seen.add(id); return true; }).sort((a, b) => a.totalUsd - b.totalUsd);
+}
+
+// eBay hanya beri listing yang ada SEMUA perkataan carian. Tajuk penuh selalunya jumpa listing asal sahaja, jadi cari sekali lagi dengan lima perkataan utama.
+const FILLER = new Set('for fit fits with and the of to in on a set pair pcs pc new'.split(' '));
+export function searches(title) {
+  const all = shopWords(title); const main = all.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w) && !FILLER.has(w.toLowerCase())).slice(0, 5);
+  return main.length > 1 && main.join(' ') !== all ? [all, main.join(' ')] : [all];
+}
+// rows = penjual lain yang jual barang yang sama, found = berapa listing yang eBay beri sebelum ditapis.
+export async function sellersOf(search, title, own) {
+  let found = []; let rows = [];
+  for (const q of searches(title)) {
+    try { found = found.concat(await search(q)); } catch (e) { if (!rows.length) throw e; break; }
+    rows = similar(title, found, own); if (rows.length >= 3) break;
+  }
+  return { rows, found: found.length };
 }

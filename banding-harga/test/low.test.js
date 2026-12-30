@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
 import { averageUsd } from '../lib/pricing.js';
-import { packs, similar } from '../lib/rivals.js';
+import { packs, searches, sellersOf, similar } from '../lib/rivals.js';
 import { noteSold, saleInfo } from '../lib/sales.js';
 import { sumsOf } from '../public/low.js';
 import { ofRow, sortBy } from '../public/ui.js';
@@ -71,6 +71,20 @@ test('draf lama yang belum live dibanding semula, dan harga yang kau taip tak di
   let list = []; const a = await start(t, { rows: [ROWS[0], row(7, 'Wau bulan mini Kelantan', 55)], ebay: { search: async (q) => (list.length ? near(/Wau/.test(q) ? [['Wau bulan mini Kelantan', 75]] : list)() : []) } }); await a.run(); let items = await a.items(); assert.equal(items.length, 2); const wau = items.find((i) => /Wau/.test(i.name)); const batik = items.find((i) => i !== wau); assert.equal(batik.listing.price, 60);
   await a.call('PATCH', `/items/${wau.id}`, { listing: { price: 58 } }); list = [['Batik sarong cotton Malaysia 2m', 70]]; await a.run(); assert.equal((await a.items()).find((i) => i.id === batik.id).listing.price, 60, 'dibanding seminggu sekali');
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 8 * 864e5 }); await a.run(); items = await a.items(); assert.equal(items.find((i) => i.id === batik.id).listing.price, 65); assert.equal(items.find((i) => i.id === wau.id).listing.price, 58);
+});
+
+test('carian penjual lain: lima perkataan utama bila tajuk penuh tak jumpa', async () => {
+  const T = 'Handle Switch Left & Right Pair Fits Honda Cub Passport C50 C65 C70 C90 OEM Part'; assert.deepEqual(searches(T), ['Handle Switch Left Right Pair Fits Honda Cub', 'Handle Switch Left Right Honda']); assert.deepEqual(searches('Batik sarong'), ['Batik sarong']);
+  const asked = []; const list = await near([['Handle Switch LH RH Pair Fits Honda Cub Passport C50 C65 C70 C90 OEM Part', 48], ['Steel lunch box', 9]])(); const got = await sellersOf(async (q) => { asked.push(q); return asked.length === 1 ? [] : list; }, T, new Set()); assert.equal(asked.length, 2); assert.deepEqual([got.rows.length, got.found], [1, 2]);
+  await assert.rejects(sellersOf(async () => { throw new Error('had'); }, T, new Set()), /had/);
+});
+
+test('eBay tak menjawab: harga draf lama tak berubah, sebabnya ditunjuk, dan dicuba semula', async (t) => {
+  let down = true; const title = 'Batik sarong cotton Malaysia 2m'; const db = { items: [{ id: 'BH000000000010', name: title, target: 'ebay', status: 'draft', decision: 'proceed', createdAt: '2026-12-29T00:00:00Z', costRm: 25, shippingRm: 40, otherRm: null, packedKg: 0.3, shopeePrice: null, shopeeOffers: [], shopeeUrl: '', ebayResults: [{ id: 'E1', title, url: ROWS[0].url, image: null, priceUsd: 60, shippingUsd: 0, totalUsd: 60 }], ebaySource: null, facts: { features: [], box: [] }, fromSold: { live: true }, agent: { at: '2026-12-29T00:00:00Z' }, autoPrice: 40, listing: { title, price: 40, stock: 2, images: [], description: '', aspects: {}, categoryId: '' } }], agent: { on: false, minProfit: 30, minRoi: 35, seen: {}, ask: [], runs: [] } };
+  const a = await start(t, { db, ebay: { search: async (q) => { if (down) throw Object.assign(new Error('Too many requests'), { status: 429 }); return near([['Batik sarong cotton Malaysia 2m', 70]])(q); } } });
+  const wait = async (ok) => { for (let i = 0; i < 100; i++) { const c = (await a.call('GET', '/agent')).body.compared; if (c && ok(c)) return c; await new Promise((r) => setTimeout(r, 20)); } throw new Error('tak dibanding'); };
+  const c = await wait(() => true); assert.match(c.error, /Too many/); assert.equal(c.checked, 0); const [x] = await a.items(); assert.equal(x.listing.price, 42, 'tak dinaikkan ke harga listing asal'); down = false;
+  await a.call('GET', '/state'); assert.equal((await a.items())[0].listing.price, 42, 'tak dicuba terus menerus'); t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61 * 60000 }); const d = await wait((v) => v.checked); assert.deepEqual([d.checked, d.matched, d.error], [1, 1, null]); assert.equal((await a.items())[0].listing.price, 65);
 });
 
 test('jualan terbaru: dikira 7 dan 30 hari, boleh disusun, dan sejarah barang kau tak dibuang', () => {
