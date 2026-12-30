@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { RATES, guessWeight, rateFor } from '../lib/shipping.js';
-import { DEFAULT_SETTINGS as S, analyse, decide, priceForMargin, profitAt, shipSafe } from '../lib/pricing.js';
+import { DEFAULT_SETTINGS as S, agentPrice, analyse, costLimit, decide, enough, priceForMargin, profitAt, shipSafe } from '../lib/pricing.js';
 import { count, gramsIn } from '../lib/weights.js';
 import { createEbay } from '../lib/ebay.js';
 import { createApp } from '../server.js';
@@ -86,4 +86,21 @@ test('anggaran berat diterima kalau kau tetap untung pada berat paling tinggi; k
   const set = { usdMyr: 4, usDutyPct: 12, shipExtraPct: 5 };
   assert.equal((await call('POST', '/settings', set)).status, 200); assert.equal((await call('GET', '/state')).body.settings.usDutyPct, 12);
   await call('POST', '/settings', { usDutyPct: '' }); assert.equal((await call('GET', '/state')).body.settings.usDutyPct, null);
+});
+
+test('pos RM10 dari Shopee masuk dalam kos, tapi bukan pada harga pembekal yang kau taip sendiri', () => {
+  const base = { id: 'X', name: 'x', target: 'ebay', shippingRm: 40, listing: { price: 40 }, ebayResults: [{ totalUsd: 40 }] };
+  const shopee = analyse({ ...base, shopeePrice: 20 }, S); const own = analyse({ ...base, costRm: 20 }, S); const ai = analyse({ ...base, costRm: 20, agent: { costRm: 20 } }, S);
+  assert.equal(shopee.totalCostRm, 70); assert.equal(own.totalCostRm, 60); assert.equal(ai.totalCostRm, 70); assert.equal(shopee.postRm, 10);
+  assert.equal(analyse({ ...base, shopeePrice: 20 }, { ...S, shopeePostRm: 0 }).totalCostRm, 60);
+});
+test('untung RM30 dengan margin 10% ke atas dah memadai; margin nipis tetap diberi amaran', () => {
+  const cfg = { ...S, okProfitRm: 30 };
+  assert.ok(enough({ profitRm: 35, marginPct: 15 }, cfg)); assert.ok(!enough({ profitRm: 35, marginPct: 8 }, cfg)); assert.ok(!enough({ profitRm: 20, marginPct: 15 }, cfg)); assert.ok(!enough({ profitRm: 35, marginPct: 15 }, S));
+});
+test('had harga Shopee: beli tepat pada had memberi untung minimum pada harga eBay', () => {
+  const it = { id: 'X', name: 'Batik sarong', target: 'ebay', packedKg: 0.3, listing: {}, ebayResults: [{ totalUsd: 60 }] };
+  const limit = costLimit(analyse(it, S), 30, S); assert.ok(limit > 0);
+  const p = agentPrice(analyse({ ...it, shopeePrice: limit }, S), { min: 30, aim: 50 }, 'ebay', S); assert.ok(p.fits); assert.ok(p.atTop >= 30 && p.atTop < 30.2, String(p.atTop));
+  assert.ok(!agentPrice(analyse({ ...it, shopeePrice: limit + 1 }, S), { min: 30, aim: 50 }, 'ebay', S).fits);
 });

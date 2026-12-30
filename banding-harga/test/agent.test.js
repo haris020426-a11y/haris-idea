@@ -20,13 +20,13 @@ async function start(t, opts = {}) {
 }
 const shop = (price, n = {}) => ({ hasKeys: true, search: async (q) => (n.q?.push(q), [{ title: q, url: 'https://shopee.com.my/x', image: null, priceRm: price }]) });
 
-test('AI harian: draf dengan ROI 50% ke atas, tak pernah publish', async (t) => {
+test('AI harian: draf dengan untung RM30 ke atas, tak pernah publish', async (t) => {
   const a = await start(t, { affiliate: shop(25) }); assert.equal((await a.call('GET', '/agent')).body.on, false);
   await a.call('POST', '/agent/run'); const r = await a.done(); const log = r.runs[0];
-  assert.equal(log.error, undefined); assert.equal(log.made.length, 3, 'berat yang tak tertulis dianggar, bukan ditanya'); assert.equal(log.skipped.rules, 1, 'jenama dilangkau'); assert.equal(log.skipped.roi, 1);
+  assert.equal(log.error, undefined); assert.equal(log.made.length, 3, 'berat yang tak tertulis dianggar, bukan ditanya'); assert.equal(log.skipped.rules, 1, 'jenama dilangkau'); assert.equal(log.skipped.profit, 1);
   const items = await a.items(); assert.equal(items.length, 3);
   for (const it of items) {
-    assert.ok(it.analysis.chosen.roiPct >= 50); assert.ok(it.listing.price <= it.analysis.market); assert.equal(it.status, 'draft'); assert.equal(it.listing.images.length, 0); assert.ok(it.unsaid.length, 'janji hanya kau boleh tanda');
+    assert.ok(it.analysis.chosen.profitRm >= 30 && it.analysis.chosen.profitRm < 51 || it.listing.price < it.analysis.market * 0.75, 'menyasar RM50, bukan lebih'); assert.equal(it.analysis.postRm, 10); assert.ok(it.listing.price <= it.analysis.market); assert.equal(it.status, 'draft'); assert.equal(it.listing.images.length, 0); assert.ok(it.unsaid.length, 'janji hanya kau boleh tanda');
     assert.equal((await a.call('POST', `/items/${it.id}/submit`)).status, 400);
   }
   assert.equal(a.sent(), 0);
@@ -34,17 +34,17 @@ test('AI harian: draf dengan ROI 50% ke atas, tak pernah publish', async (t) => 
   await a.call('POST', '/agent/run'); assert.equal((await a.done()).runs[0].made.length, 0, 'tiada salinan kedua');
 });
 
-test('AI harian: RM30 atau lebih ditolak, dan ROI ikut peraturan kau', async (t) => {
+test('AI harian: RM30 atau lebih ditolak, dan untung ikut peraturan kau', async (t) => {
   const a = await start(t, { affiliate: shop(30) }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 0); assert.equal(r.runs[0].skipped.cost, 3);
-  const b = await start(t, { affiliate: shop(25) }); await b.call('POST', '/agent', { minRoi: 400 }); await b.call('POST', '/agent/run'); assert.equal((await b.done()).runs[0].made.length, 0);
-  assert.equal((await b.call('POST', '/agent', { minRoi: 0 })).status, 400); assert.equal((await b.call('POST', '/agent', { perDay: 2.5 })).status, 400); assert.equal((await b.call('POST', '/agent', { hour: '' })).status, 400);
+  const b = await start(t, { affiliate: shop(25) }); await b.call('POST', '/agent', { minProfit: 300, aimProfit: 300 }); await b.call('POST', '/agent/run'); assert.equal((await b.done()).runs[0].made.length, 0);
+  assert.equal((await b.call('POST', '/agent', { minProfit: 0 })).status, 400); assert.equal((await b.call('POST', '/agent', { aimProfit: 100 })).status, 400, 'sasaran tak boleh di bawah minimum'); assert.equal((await b.call('POST', '/agent', { perDay: 2.5 })).status, 400); assert.equal((await b.call('POST', '/agent', { hour: '' })).status, 400);
 });
 
 test('tanpa key Shopee: barang disenaraikan, dan harga yang kau taip terus jadi draf atau ditolak', async (t) => {
   const a = await start(t, { affiliate: { hasKeys: false } }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 0); assert.equal(r.ask.length, 3);
   const [one, two, three] = r.ask; assert.ok(one.limit > 0 && one.limit <= 30);
   assert.ok(r.ask.every((x) => x.limit > 0 && x.kg > 0)); assert.equal((await a.call('POST', '/agent/price', { id: one.id, price: 5, kg: -1 })).status, 400);
-  const ok = (await a.call('POST', '/agent/price', { id: one.id, price: one.limit - 0.5 })).body; assert.ok(ok.result.made); assert.ok((await a.items())[0].analysis.chosen.roiPct >= 50); assert.equal((await a.items())[0].packedKg, null);
+  const ok = (await a.call('POST', '/agent/price', { id: one.id, price: one.limit - 0.5 })).body; assert.ok(ok.result.made); assert.ok((await a.items())[0].analysis.chosen.profitRm >= 30); assert.equal((await a.items())[0].packedKg, null);
   assert.equal((await a.call('POST', '/agent/price', { id: two.id, price: 45 })).body.result.no, 'cost'); assert.equal((await a.call('POST', '/agent/skip', { id: three.id })).body.ask.length, 0);
 });
 
@@ -65,7 +65,7 @@ test('had harga Shopee dalam senarai ikut peraturan terbaru, bukan masa barang m
   const [one] = before.filter((r) => r.limit === 30); assert.ok(one, 'dihadkan pada RM30');
   const up = (await a.call('POST', '/agent', { maxCost: 70 })).body.ask; assert.ok(of(up, one.id) > 30 && of(up, one.id) <= 70); assert.equal(up.filter((r) => r.limit === null).length, before.filter((r) => r.limit === null).length, 'berat tak diketahui kekal begitu');
   const price = of(up, one.id) - 0.5; assert.ok((await a.call('POST', '/agent/price', { id: one.id, price })).body.result.made, 'harga yang ditunjuk memang lulus');
-  assert.equal((await a.call('POST', '/agent', { minRoi: 1000 })).body.ask.filter((r) => r.limit !== null && r.limit < 1).length, 0);
+  assert.equal((await a.call('POST', '/agent', { minProfit: 1000, aimProfit: 1000 })).body.ask.filter((r) => r.limit !== null && r.limit < 1).length, 0);
 });
 
 test('bila key Shopee dimasukkan, barang yang dah menunggu dicari dulu walaupun eBay tak tunjuk lagi', async (t) => {
@@ -87,7 +87,7 @@ test('bila key Shopee dimasukkan, barang yang dah menunggu dicari dulu walaupun 
 test('Claude tolak padanan yang salah, dan bilangan barang dikira dalam kos', async (t) => {
   const reader = { hasKey: true, match: async (rows) => rows.map((x) => ({ id: x.id, same: /Batik/.test(x.title), offer: 0, pieces: 2, title: 'Batik Sarong Cotton 2m Malaysia' })) };
   const a = await start(t, { affiliate: shop(12), reader }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 1); assert.equal(r.runs[0].skipped.match, 2);
-  const [it] = await a.items(); assert.equal(it.costRm, 24); assert.equal(it.listing.title, 'Batik Sarong Cotton 2m Malaysia'); assert.ok(it.analysis.chosen.roiPct >= 50);
+  const [it] = await a.items(); assert.equal(it.costRm, 24); assert.equal(it.listing.title, 'Batik Sarong Cotton 2m Malaysia'); assert.ok(it.analysis.chosen.profitRm >= 30);
 });
 
 test('jalan sekali sehari bila dikejutkan, dan hanya bila dihidupkan', async (t) => {
@@ -102,12 +102,12 @@ test('eBay gagal: direkod, dan tak diulang bertubi-tubi', async (t) => {
   await a.call('POST', '/agent', { on: true, hour: 0 }); const r = await a.done(); assert.match(r.runs[0]?.error || (await fetch(a.root + '/agent/wake'), (await a.done()).runs[0].error), /had dicapai/); const was = n; await fetch(a.root + '/agent/wake'); assert.equal(n, was);
 });
 
-test('harga automatik ikut ROI bila kos berubah, harga yang kau taip kekal', async (t) => {
+test('harga automatik ikut untung bila kos berubah, harga yang kau taip kekal', async (t) => {
   const a = await start(t, { affiliate: shop(20) }); await a.call('POST', '/agent/run'); await a.done(); const [x, y] = await a.items();
   await a.call('PATCH', `/items/${y.id}`, { listing: { price: 33 } });
-  await a.call('PATCH', `/items/${x.id}`, { packedKg: 1.5 }); const now = (await a.items()).find((i) => i.id === x.id); assert.ok(now.analysis.chosen.roiPct >= 50); assert.notEqual(now.listing.price, x.listing.price);
+  await a.call('PATCH', `/items/${x.id}`, { packedKg: 1.5 }); const now = (await a.items()).find((i) => i.id === x.id); assert.ok(now.analysis.chosen.profitRm >= 30); assert.notEqual(now.listing.price, x.listing.price);
   const set = await a.call('POST', '/settings', { usdMyr: 2.4 }); assert.equal(set.status, 200, JSON.stringify(set.body)); await a.call('POST', '/agent/run'); const r = await a.done(); assert.ok(r.runs[0].repriced >= 1, JSON.stringify([r.runs, (await a.items()).map((i) => [i.autoPrice, i.listing.price, i.decision, i.status, i.analysis.verdict])]));
-  const last = await a.items(); assert.ok(last.find((i) => i.id === x.id).analysis.chosen.roiPct >= 50); assert.equal(last.find((i) => i.id === y.id).listing.price, 33);
+  const last = await a.items(); assert.ok(last.find((i) => i.id === x.id).analysis.chosen.profitRm >= 30); assert.equal(last.find((i) => i.id === y.id).listing.price, 33);
 });
 
 test('harga purata Shopee dan butiran listing terisi sendiri, dengan dan tanpa key', async (t) => {
@@ -119,7 +119,7 @@ test('harga purata Shopee dan butiran listing terisi sendiri, dengan dan tanpa k
   const check = (it) => {
     assert.equal(it.shopeePrice, 20); assert.equal(it.shopeeOffers[0].from.length, 3); assert.equal(it.shopeeOffers[0].left, 1);
     assert.deepEqual(it.listing.aspects, { Material: 'Cotton' }, 'jenama penjual lain, negara asal dan nombor siri tak disalin'); assert.deepEqual(it.specsUsed, ['Material']); assert.match(it.listing.description, /Material: Cotton/);
-    assert.equal(it.listing.images.length, 0); assert.equal(it.status, 'draft'); assert.ok(it.analysis.chosen.roiPct >= 50);
+    assert.equal(it.listing.images.length, 0); assert.equal(it.status, 'draft'); assert.ok(it.analysis.chosen.profitRm >= 30);
   };
   const a = await start(t, { ebay, affiliate: { hasKeys: true, search: async (q) => near(q) } }); await a.call('POST', '/agent/run'); await a.done(); check((await a.items())[0]); assert.deepEqual(refs, ['v1|300000000001|7']);
   const b = await start(t, { ebay, affiliate: { hasKeys: false } }); await b.call('POST', '/agent/run'); const { ask } = await b.done(); assert.equal(ask.length, 1);
@@ -133,4 +133,11 @@ test('harga purata Shopee dan butiran listing terisi sendiri, dengan dan tanpa k
 
 test('kondom: amaran peranti perubatan, dan AI tak pilih sendiri', () => {
   assert.equal(checkKind('Durex Close Fit Condoms 12').care[0].policy, 'medical'); assert.equal(checkKind('Batik sarong cotton').care.length, 0);
+});
+
+test('peraturan ROI lama ditukar sekali, dan barang yang ditolak kerananya ditimbang semula', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); const at = new Date().toISOString();
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ items: [], agent: { on: false, hour: 7, maxCost: 70, minRoi: 50, perDay: 100, ask: [], runs: [], lastDay: null, seen: { 1: { at, why: 'roi' }, 2: { at, why: 'skip' } } } }));
+  const a = await start(t, { dataDir }); const r = (await a.call('GET', '/agent')).body;
+  assert.equal(r.minProfit, 30); assert.equal(r.aimProfit, 50); assert.equal(r.maxCost, 70); assert.equal(r.minRoi, undefined); assert.equal(r.postRm, 10);
 });

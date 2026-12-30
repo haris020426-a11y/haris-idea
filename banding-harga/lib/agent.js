@@ -5,8 +5,9 @@ import { averageOf, pickPrice } from './average.js';
 import { closest, daysAgo, shopWords, timesFor, unitsIn } from './sold.js';
 import { checkKind } from './safety.js';
 import { nowLocal } from './ledger.js';
+import { GOAL } from './pricing.js';
 
-export const DEFAULTS = { on: false, hour: 7, maxCost: 30, minRoi: 50, perDay: 100 };
+export const DEFAULTS = { on: false, hour: 7, maxCost: 30, ...GOAL, perDay: 100 };
 const LOOK = 400; // barang yang ditimbang setiap hari
 const ASK = 300; // barang yang perlu harga Shopee daripada kau
 export const FULL = 500; // draf AI yang belum diluluskan; lebih dari ni, ia berhenti menambah
@@ -15,16 +16,19 @@ const NOT_GOODS = /(?<![a-z])(?:(?:carry|boost(?:ing)?|piloting) service|shippin
 const HEALTH = ['drugs', 'medical']; // barang kesihatan dibenarkan atas permintaan pemilik: amarannya kekal pada draf. Ubat preskripsi dan produk seks (tainted) tetap dilangkau.
 const WAVE = 20; // dikerjakan sekumpulan demi sekumpulan, supaya draf yang siap terus tersimpan
 const PAGES = 9; // halaman carian eBay paling jauh, 100 listing setiap halaman
-const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minRoi: [1, 1000, 'Lowest ROI'], perDay: [1, 100, 'Listings a day'] };
+const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minProfit: [1, 10000, 'Lowest profit'], aimProfit: [1, 10000, 'Profit to aim for'], perDay: [1, 100, 'Listings a day'] };
 
 export function createAgent({ db, save, tools, ebay, affiliate, reader, now = nowLocal }) {
   const a = () => { const s = (db.agent ??= {}); for (const [k, v] of Object.entries({ ...DEFAULTS, seen: {}, ask: [], runs: [] })) s[k] ??= v; return s; }; // objek yang sama setiap kali
   const today = () => now().slice(0, 10);
   let running = null;
+  // Barang yang ditolak kerana untungnya ditimbang semula sebaik peraturan untung atau had harga berubah.
+  const again = (...why) => { const s = a(); s.seen = Object.fromEntries(Object.entries(s.seen).filter(([, v]) => !why.includes(v.why))); };
+  if (db.agent && 'minRoi' in db.agent) { delete db.agent.minRoi; again('roi', 'check', 'cost'); save(); } // peraturan lama: ROI minimum. Sekarang: untung minimum dalam RM
 
   // Harga Shopee paling tinggi ikut peraturan dan anggaran berat sekarang, bukan masa barang mula masuk senarai. false = terlalu berat atau besar.
-  const cap = (row) => { const n = tools.limit(row, a().minRoi); return typeof n === 'number' ? Math.min(n, a().maxCost) : n; };
-  const bad = (row) => { const k = checkKind(row.title); return k.stop.length || k.care.some((x) => !HEALTH.includes(x.policy)) || NOT_GOODS.test(row.title) ? 'rules' : row.totalUsd * db.settings.usdMyr > a().maxCost * DEAR ? 'dear' : !('limit' in row) ? null : cap(row) === false ? 'weight' : cap(row) < 1 ? 'roi' : null; };
+  const cap = (row) => { const n = tools.limit(row); return typeof n === 'number' ? Math.min(n, a().maxCost) : n; };
+  const bad = (row) => { const k = checkKind(row.title); return k.stop.length || k.care.some((x) => !HEALTH.includes(x.policy)) || NOT_GOODS.test(row.title) ? 'rules' : row.totalUsd * db.settings.usdMyr > a().maxCost * DEAR ? 'dear' : !('limit' in row) ? null : cap(row) === false ? 'weight' : cap(row) < 1 ? 'profit' : null; };
   const drafts = () => db.items.filter((i) => i.agent && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status));
   const mark = (id, why) => { a().seen[id] = { day: today(), why }; };
   const tidy = () => { const s = a(); s.seen = Object.fromEntries(Object.entries(s.seen).filter(([, v]) => daysAgo(v.day, today()) <= 60).slice(-3000)); s.ask = s.ask.filter((r) => daysAgo(r.day, today()) <= 7); s.runs = s.runs.slice(0, 14); };
@@ -32,15 +36,15 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   // Yang ditolak kerana peraturan atau had harga ditimbang setiap kali, sebab kau boleh tukar had dan semakannya percuma.
   const fresh = (id) => { const v = a().seen[id]; return !v || ['rules', 'dear'].includes(v.why) || (!['made', 'skip'].includes(v.why) && daysAgo(v.day, today()) >= 7); };
 
-  // Satu tempat sahaja yang memutuskan: kos di bawah had, dan ROI cukup pada harga yang masih bersaing di eBay.
+  // Satu tempat sahaja yang memutuskan: kos di bawah had, dan untung cukup pada harga yang masih bersaing di eBay.
   async function consider(row, offer, pieces, title, kg = null) {
     const s = a(); const costRm = Math.round(offer.priceRm * pieces * 100) / 100;
     if (!(costRm < s.maxCost)) return { no: 'cost' };
-    const p = tools.priceFor({ ...row, title: title || row.title }, costRm, s.minRoi, kg);
+    const p = tools.priceFor({ ...row, title: title || row.title }, costRm, kg);
     if (!p) return { no: 'weight' };
-    if (!p.fits) return { no: 'roi', roi: p.atTop };
+    if (!p.fits) return { no: 'profit', profitRm: p.atTop };
     if (!p.check?.pass) return { no: 'check', why: p.check?.notes[0]?.text || '' }; // pengiraan untung rugi kau sendiri
-    const it = await tools.make(row, offer, { costRm: pieces > 1 ? costRm : null, title, kg, note: { at: new Date().toISOString(), minRoi: s.minRoi, costRm, pieces, auto: Boolean(offer.auto), shops: offer.from?.length || 1, sold: row.sold } });
+    const it = await tools.make(row, offer, { costRm: pieces > 1 ? costRm : null, title, kg, note: { at: new Date().toISOString(), costRm, pieces, auto: Boolean(offer.auto), shops: offer.from?.length || 1, sold: row.sold } });
     mark(row.id, 'made'); a().ask = a().ask.filter((r) => r.id !== row.id); save();
     return { it };
   }
@@ -66,7 +70,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
       if (closest(row.title, names, 0.6)) { skip(row, 'have'); continue; }
       const limit = cap(row);
       if (limit === false) { skip(row, 'weight'); continue; }
-      if (limit < 1) { skip(row, 'roi'); continue; }
+      if (limit < 1) { skip(row, 'profit'); continue; }
       names.push({ title: row.title }); list.push({ row, limit });
     }
     const known = (row) => { const x = db.shopeeSeen?.[row.id]; return x && daysAgo(x.at.slice(0, 10), today()) <= 7 ? x : null; };
@@ -113,7 +117,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const t = s.tries; return !(t?.day === today() && (t.n >= 3 || Date.now() - t.at < 36e5));
   }
 
-  const show = () => { const { on, hour, maxCost, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minRoi, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
+  const show = () => { const { on, hour, maxCost, minProfit, aimProfit, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minProfit, aimProfit, postRm: db.settings.shopeePostRm || 0, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
   return {
     show,
     state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).filter((r) => !bad(r)).length }),
@@ -125,10 +129,12 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
       if (p === '/api/agent' && m === 'POST') {
         const next = {};
         for (const [k, [min, max, name]] of Object.entries(LIMITS)) if (k in b) {
-          const n = b[k] === '' || b[k] === null ? NaN : Number(b[k]); if (!Number.isFinite(n) || n < min || n > max || (k !== 'maxCost' && k !== 'minRoi' && !Number.isInteger(n))) throw new UserError(`${name} must be from ${min} to ${max}.`);
+          const n = b[k] === '' || b[k] === null ? NaN : Number(b[k]); if (!Number.isFinite(n) || n < min || n > max || (['hour', 'perDay'].includes(k) && !Number.isInteger(n))) throw new UserError(`${name} must be from ${min} to ${max}.`);
           next[k] = n;
         }
         if ('on' in b) { if (b.on === true && !ebay.hasKeys) throw new UserError('Connect eBay in Settings first.'); next.on = b.on === true; }
+        const rule = { ...a(), ...next }; if (rule.aimProfit < rule.minProfit) throw new UserError('The profit to aim for can\'t be lower than the lowest profit.');
+        if (['maxCost', 'minProfit', 'aimProfit'].some((k) => k in next && next[k] !== a()[k])) again('profit', 'check', 'cost');
         Object.assign(a(), next); save(); return show();
       }
       if (p === '/api/agent/run' && m === 'POST') {
@@ -144,7 +150,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
         db.shopeeSeen = { ...db.shopeeSeen, [row.id]: got };
         const r = await consider(row, got, 1, '', kg);
         if (!r.it) { mark(row.id, r.no); a().ask = a().ask.filter((x) => x.id !== row.id); save(); }
-        return { ...show(), result: { priceRm: got.priceRm, from: got.from || null, left: got.left || 0, ...(r.it ? { made: r.it.id, name: r.it.name } : { no: r.no, roi: r.roi ?? null, why: r.why || '' }) } };
+        return { ...show(), result: { priceRm: got.priceRm, from: got.from || null, left: got.left || 0, ...(r.it ? { made: r.it.id, name: r.it.name } : { no: r.no, profitRm: r.profitRm ?? null, why: r.why || '' }) } };
       }
       throw new UserError('Not found.', 404);
     },
