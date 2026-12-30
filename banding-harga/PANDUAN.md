@@ -121,6 +121,7 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - Stok, duit, resit, mesej, listing, gambar, tetapan dan Daily AI setiap orang disimpan berasingan (`people/<id>/` dalam folder data).
 - Yang dikongsi hanya API key eBay dan Shopee Affiliate pemilik. Key tu tak ditunjuk kepada sesiapa. Key Claude dan Gemini tak dikongsi sebab ada kos.
 - Setiap rakan dapat 700 carian eBay sehari, supaya had harian API key tak dihabiskan oleh seorang.
+- Daily AI tak beri barang yang sama kepada dua akaun. Barang dikira diambil bila ia ada dalam draf, listing atau senarai **Needs a Shopee price** orang lain (sama listing eBay, atau tajuknya hampir sama). Ia bebas semula bila orang tu tekan **Not this one**, **Disapprove** atau padam. Setiap rakan juga mula dari halaman carian yang berlainan. Barang yang kau tambah sendiri tak dihalang.
 - **Turn off** melog keluar orang tu dan menghentikan Daily AI dia; rekodnya kekal. **Delete** hanya boleh selepas dimatikan, dan memadam semua rekodnya di laman ni. Listing di eBay tak disentuh.
 - Lupa kata laluan: tekan **Reset password** dan hantar link baru.
 

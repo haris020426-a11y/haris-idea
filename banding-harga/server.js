@@ -13,7 +13,7 @@ import { MIN, createAuth } from './lib/auth.js';
 import { createAffiliate } from './lib/affiliate.js';
 import { createReader } from './lib/receipts.js';
 import { createReports } from './lib/reports.js';
-import { createAgent } from './lib/agent.js';
+import { createAgent, goodsOf } from './lib/agent.js';
 import { createDesk } from './lib/desk.js';
 import { SHARED, createPeople } from './lib/people.js';
 import { createPhotos } from './lib/photos.js';
@@ -65,10 +65,11 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const core = createCore({ db, save, photos, ebay, shopee, affiliate, isLive, reader, isImage: store.isImage, readImage: store.readImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
   const auth = createAuth({ env, dataDir, hosted });
   const reports = createReports({ db, save });
-  const agent = createAgent({ db, save, tools: core.tools, ebay, affiliate, reader });
+  const agent = createAgent({ db, save, tools: core.tools, ebay, affiliate, reader, others: () => (member ? member.others() : people?.others() || []), light: Boolean(member), from: () => (member ? member.place() * 5 : 0) });
+  const goods = () => { if (!busy) store.refresh(); return goodsOf(db); };
   const desk = createDesk({ db, save, tools: core.tools, ebay, reader, isLive });
   const tick = () => Promise.all([agent.tick(), desk.tick()]);
-  const people = member || !hosted ? null : createPeople({ db, save, dataDir, open: (p, dir) => createApp({ env: {}, dataDir: dir, hosted, member: { id: p.id, get name() { return p.name; }, user: p.user, cfg }, ...wire[p.user] }) });
+  const people = member || !hosted ? null : createPeople({ db, save, dataDir, own: goods, open: (p, dir) => createApp({ env: {}, dataDir: dir, hosted, member: { id: p.id, get name() { return p.name; }, user: p.user, cfg, others: () => people.others(p.id), place: () => people.place(p.id) }, ...wire[p.user] }) });
   const clock = setInterval(tick, 10 * 60000).unref(); // di PC. Di hosting, app ditidurkan bila tiada pelawat, jadi setiap permintaan pun menyemak
   if (hosted && !member && !db.noticeToken) { db.noticeToken = crypto.randomBytes(24).toString('hex'); save(); } // eBay: 32 hingga 80 aksara
   const noticeUrl = (req) => `https://${req.headers.host}${NOTICE}`;
@@ -300,8 +301,8 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       json(e.status && e instanceof UserError ? e.status : 502, { error: e.message });
     }
   });
-  // Pintu untuk server utama: log masuk, kerja harian dan status sahaja. Tiada jalan untuk membaca rekod rakan.
-  app.door = { auth, welcome, loggedIn, tick, holds: reports.holds, stop: () => clearInterval(clock), status: () => { if (!busy) store.refresh(); return { ready: Boolean(auth.secret()), waiting: !auth.secret() && auth.canCreate(), ebay: Boolean(ebay.connected) }; } };
+  // Pintu untuk server utama: log masuk, kerja harian, status, dan nama barang untuk semakan Daily AI. Nama tu tak pernah dihantar ke skrin orang lain.
+  app.door = { auth, welcome, loggedIn, tick, goods, holds: reports.holds, stop: () => clearInterval(clock), status: () => { if (!busy) store.refresh(); return { ready: Boolean(auth.secret()), waiting: !auth.secret() && auth.canCreate(), ebay: Boolean(ebay.connected) }; } };
   return app;
 }
 

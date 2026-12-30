@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { goodsOf } from './agent.js';
 import { UserError, str } from './core.js';
 
 export const MAX_PEOPLE = 5;
@@ -10,7 +11,7 @@ export const SHARED = ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME', 'E
 const ID = /^m[0-9a-f]{12}$/; const DAYS = 7;
 const PERSONAL = ['ebay', 'live', 'listingNote']; // tetapan pemilik yang tak disalin
 
-export function createPeople({ db, save, dataDir, open }) {
+export function createPeople({ db, save, dataDir, open, own }) {
   const list = () => (db.people ??= []); const apps = new Map();
   const dir = (id) => { if (!ID.test(id)) throw new Error('Unknown account.'); return path.join(dataDir, 'people', id); };
   const on = (p) => Boolean(p) && !p.off;
@@ -30,6 +31,13 @@ export function createPeople({ db, save, dataDir, open }) {
     byUser(name) { const p = list().find((x) => x.user === String(name ?? '').trim().toLowerCase()); return on(p) ? app(p).door : null; },
     byCode(full) { const m = /^(m[0-9a-f]{12})-([\w-]{20,})$/.exec(String(full ?? '')); const p = m && list().find((x) => x.id === m[1]); return on(p) ? { door: app(p).door, code: m[2] } : null; },
     byTeamKey(header) { for (const p of list()) if (on(p) && app(p).door.holds(header)) return app(p); return null; },
+    // Barang yang dipegang akaun lain, untuk Daily AI sahaja. id = siapa yang bertanya; tanpa id, pemilik yang bertanya.
+    // Akaun yang dimatikan masih dikira, sebab listingnya mungkin masih ada di eBay.
+    others(id) {
+      const saved = (p) => { try { return { ...goodsOf(JSON.parse(fs.readFileSync(path.join(dir(p.id), 'db.json'), 'utf8'))), waiting: [] }; } catch { return { items: [], waiting: [] }; } };
+      return [...(id ? [own()] : []), ...list().filter((p) => p.id !== id).map((p) => (on(p) ? app(p).door.goods() : saved(p)))];
+    },
+    place: (id) => Math.max(0, list().findIndex((p) => p.id === id)),
     tick: () => Promise.all(list().filter(on).map((p) => app(p).door.tick())),
     state: () => ({ max: MAX_PEOPLE, days: DAYS, rows: list().map((p) => ({ id: p.id, name: p.name, user: p.user, off: Boolean(p.off), ...(on(p) ? app(p).door.status() : {}) })) }),
     route(m, p, b) {

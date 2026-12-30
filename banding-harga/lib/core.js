@@ -161,14 +161,14 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     },
     stock: (id) => stockOf(db.ledger, id).onHand,
     seenOf,
-    async gather(opts) {
-      const parts = await everyCategory(100, opts); const rows = rankActive(parts.flatMap((x) => x.rows)); const rank = new Map(rows.map((r) => [r.id, dress(r).push.score]));
+    async gather({ take = 100, ...opts }) {
+      const parts = await everyCategory(take, opts); const rows = rankActive(parts.flatMap((x) => x.rows)); const rank = new Map(rows.map((r) => [r.id, dress(r).push.score]));
       return { checked: parts.reduce((n, x) => n + x.checked, 0), rows: rows.sort((x, y) => rank.get(y.id) - rank.get(x.id) || (y.monthly ?? 0) - (x.monthly ?? 0) || y.sold - x.sold) };
     },
-    // Semak semula barang yang dah ada dalam app, untuk tahu bila ia terjual lagi. Paling banyak 300 sehari.
-    async watch(extra = []) {
+    // Semak semula barang yang dah ada dalam app, untuk tahu bila ia terjual lagi. Kalau melebihi had, yang paling lama tak disemak didahulukan.
+    async watch(extra = [], most = 700) {
       if (!ebay.soldNow) return 0; const today = nowLocal().slice(0, 10); const log = (db.soldLog ??= {});
-      const ids = [...new Set([...db.items.filter((i) => i.fromSold?.live && i.decision !== 'skipped').map((i) => idIn(i.ebayResults[0]?.url)), ...extra])].filter((id) => id && !log[id]?.ended && !(log[id] && nowLocal(new Date(log[id].at)).slice(0, 10) === today)).slice(0, 700);
+      const ids = [...new Set([...db.items.filter((i) => i.fromSold?.live && i.decision !== 'skipped').map((i) => idIn(i.ebayResults[0]?.url)), ...extra])].filter((id) => id && !log[id]?.ended && !(log[id] && nowLocal(new Date(log[id].at)).slice(0, 10) === today)).sort((x, y) => (log[x]?.at || '').localeCompare(log[y]?.at || '')).slice(0, most);
       if (!ids.length) return 0; const { rows, ended } = await ebay.soldNow(ids.map((id) => ({ id, ref: log[id]?.ref }))); const n = track(rows);
       for (const id of ended) if (log[id]) log[id].ended = true;
       for (const i of db.items) if (i.fromSold?.live) Object.assign(i.fromSold, heft({ id: idIn(i.ebayResults[0]?.url) }));

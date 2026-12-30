@@ -103,6 +103,12 @@ export function closest(title, found, least = 0.3) {
   return best?.f || null;
 }
 
+// Semak satu tajuk dengan banyak tajuk sekali gus. Perkataannya dipecahkan sekali sahaja, supaya beribu semakan tetap laju.
+export function alikeTo(titles) {
+  const all = titles.map(tokens);
+  return (title, least) => { const t = tokens(title); return all.some((x) => Math.min(t.size, x.size) >= least * Math.max(t.size, x.size) && alike(t, x) >= least); };
+}
+
 // Kumpulkan jualan barang yang sama. Paling banyak terjual di atas.
 export function groupSold(rows, today) {
   const groups = [];

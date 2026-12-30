@@ -70,3 +70,39 @@ test('akaun rakan: kekal selepas restart, kunci staff AI masuk ke pemiliknya, da
   assert.equal((await s2.raw('GET', '/agent/wake')).status, 200);
   assert.equal((await call('POST', '/api/logout')).status, 200);
 });
+
+const item = (n, title) => ({ id: String(400000000000 + n), title, url: `https://www.ebay.com/itm/${400000000000 + n}`, img: null, priceUsd: 60, shippingUsd: 0, totalUsd: 60, sold: 90 - n, listed: null });
+const GOODS = [item(1, 'Batik sarong cotton Malaysia 2m'), item(2, 'Steel lunch box 1.4L three tier'), item(3, 'Wau bulan mini Kelantan')];
+const fake = (rows, seen = []) => ({ hasKeys: true, canConnect: true, connected: true, publish: async () => { throw new Error('tak boleh publish'); }, categories: async () => [], aspects: async () => [], fromMalaysia: async (o) => { seen.push(o); return { rows: o.category === 6028 ? structuredClone(rows) : [], checked: 1, missed: 0 }; } });
+const work = async (call) => { await call('POST', '/api/agent/run'); for (let i = 0; i < 200; i++) { const r = (await call('GET', '/api/agent')).body; if (!r.running) return r; await new Promise((x) => setTimeout(x, 15)); } throw new Error('lama sangat'); };
+const none = { hasKeys: false }; const shopee = { hasKeys: true, search: async (q) => { await new Promise((r) => setTimeout(r, 5)); return [{ title: q, url: 'https://shopee.com.my/x', image: null, priceRm: 25 }]; } };
+
+test('Daily AI: barang yang dipegang seorang tak diberi kepada orang lain', async (t) => {
+  const near = [item(1, 'Tajuk lain langsung untuk listing sama'), item(12, 'Steel lunch box 1.4L three tier new'), item(13, 'Rattan basket handmade large')]; const seen = [];
+  const s = await start(t, null, { ebay: fake(GOODS), affiliate: none, wire: { ali: { ebay: fake(near, seen), affiliate: none }, siti: { ebay: fake(near), affiliate: none } } });
+  assert.equal((await work(s.owner)).ask.length, 3); assert.equal((await s.owner('GET', '/api/agent')).body.team, false, 'seorang diri: tiada apa untuk disemak');
+  const a = await join(s, 'ali'); let r = await work(a.call); assert.deepEqual(r.ask.map((x) => x.id), [near[2].id], 'sama nombor listing, dan sama tajuk'); assert.equal(r.runs[0].skipped.taken, 2); assert.equal(r.team, true);
+  assert.doesNotMatch(JSON.stringify([r, (await a.call('GET', '/api/state')).body]), /Batik sarong|Wau bulan/, 'rakan tak nampak barang pemilik');
+  assert.ok(seen.every((o) => o.take === 40), 'muat dalam had 700 sehari');
+  // Pemilik buat draf: masih dipegang. Pemilik tolak barang dari senarai: bebas untuk rakan.
+  const made = (await s.owner('POST', '/api/agent/price', { id: GOODS[1].id, price: 20 })).body.result.made; assert.ok(made); assert.equal((await work(a.call)).ask.length, 1);
+  await s.owner('POST', '/api/agent/skip', { id: GOODS[0].id }); r = await work(a.call); assert.deepEqual(r.ask.map((x) => x.id).sort(), [near[0].id, near[2].id].sort());
+  await s.owner('POST', `/api/items/${made}/skip`); r = await work(a.call); assert.equal(r.ask.length, 3, 'draf yang ditolak pun bebas semula');
+  // Akaun yang dimatikan: drafnya masih dikira, senarai menunggunya tidak.
+  assert.ok((await a.call('POST', '/api/agent/price', { id: near[2].id, price: 20 })).body.result.made); const id = (await s.owner('GET', '/api/state')).body.people.rows[0].id; await s.owner('POST', `/api/people/${id}/off`);
+  const b = await join(s, 'siti'); r = await work(b.call); assert.deepEqual(r.ask.map((x) => x.id).sort(), [near[0].id, near[1].id].sort());
+});
+
+test('Daily AI: semua akaun berjalan serentak, tiada draf yang sama, dan setiap rakan mula dari halaman berlainan', async (t) => {
+  const pa = []; const pb = []; const s = await start(t, null, { ebay: fake(GOODS), affiliate: shopee, wire: { ali: { ebay: fake(GOODS, pa), affiliate: shopee }, siti: { ebay: fake(GOODS, pb), affiliate: shopee } } });
+  const a = await join(s, 'ali'); const b = await join(s, 'siti'); const all = [s.owner, a.call, b.call]; await Promise.all(all.map(work));
+  const names = (await Promise.all(all.map(async (c) => (await c('GET', '/api/state')).body.items))).flat().map((i) => i.ebayResults[0].url); assert.equal(names.length, 3); assert.equal(new Set(names).size, 3, 'setiap barang pada seorang sahaja');
+  assert.equal(pa[0].page || 0, 0); assert.equal(pb[0].page, 5);
+});
+
+test('Daily AI: barang dalam senarai yang sempat diambil orang lain ditolak semasa harga dimasukkan', async (t) => {
+  const s = await start(t, null, { ebay: fake(GOODS), affiliate: none, wire: { ali: { ebay: fake(GOODS), affiliate: none } } }); await work(s.owner);
+  const a = await join(s, 'ali'); const file = path.join(s.dir, 'people', fs.readdirSync(path.join(s.dir, 'people'))[0], 'db.json'); const db = JSON.parse(fs.readFileSync(file)); const mine = JSON.parse(fs.readFileSync(path.join(s.dir, 'db.json')));
+  db.agent = { ...(db.agent || {}), ask: mine.agent.ask }; fs.writeFileSync(file, JSON.stringify(db)); assert.equal((await a.call('GET', '/api/agent')).body.ask.length, 3, 'dua orang memegang senarai yang sama');
+  const [x] = mine.agent.ask; assert.ok((await a.call('POST', '/api/agent/price', { id: x.id, price: 20 })).body.result.made); const r = (await s.owner('POST', '/api/agent/price', { id: x.id, price: 20 })).body; assert.equal(r.result.no, 'taken'); assert.ok(!r.ask.some((y) => y.id === x.id));
+});

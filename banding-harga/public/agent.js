@@ -3,7 +3,7 @@ import { bones, checkTag, HOWTO, ofItem, ofRow, pushTag, recall, remember, saleL
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const hourName = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 const s = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const WHY = { rules: 'risky brand or eBay rule', dear: 'priced far above your Shopee limit', have: 'like something you already have', weight: 'too heavy or too big to ship', cost: 'too expensive on Shopee', profit: 'profit too low', roi: 'ROI too low', check: 'failed your profit check', match: 'no sure match on Shopee' };
+const WHY = { rules: 'risky brand or eBay rule', dear: 'priced far above your Shopee limit', have: 'like something you already have', taken: 'already with someone else on your team', weight: 'too heavy or too big to ship', cost: 'too expensive on Shopee', profit: 'profit too low', roi: 'ROI too low', check: 'failed your profit check', match: 'no sure match on Shopee' };
 
 export function createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState, BOX }) {
   const main = $('#main'); let data = null; let timer = 0;
@@ -39,7 +39,7 @@ export function createAgentPage({ $, head, esc, money, api, run, refresh, toast,
     const d = data; const mine = drafts();
     const next = !d.on ? '' : d.running ? 'Working now. This can take a few minutes.' : d.ranToday ? `Done for today. Next check tomorrow after ${hourName(d.hour)}.` : `Next check after ${hourName(d.hour)}.`;
     main.innerHTML = `<section><div class="bar"><h3>${d.on ? '<span class="tag ok">✓ On</span>' : '<span class="tag">Off</span>'} Finds products and sets prices every day</h3><button class="${d.on ? '' : 'primary'}" data-ai-on="${d.on ? 'off' : 'on'}" ${d.hasEbay ? '' : 'disabled'}>${d.on ? 'Turn off' : 'Turn on'}</button></div>
-        <p>It looks for items selling well from Malaysia, keeps those under <strong>${money(d.maxCost)}</strong> on Shopee${d.postRm > 0 ? `, adds ${money(d.postRm)} for delivery in Malaysia` : ''}, and sets the lowest price that still keeps <strong>${money(d.minProfit)}</strong> profit and <strong>${d.minRoi}% ROI</strong> after fees and shipping. Up to <strong>${d.perDay}</strong> listings a day. It never publishes. You approve every listing.</p>
+        <p>It looks for items selling well from Malaysia, keeps those under <strong>${money(d.maxCost)}</strong> on Shopee${d.postRm > 0 ? `, adds ${money(d.postRm)} for delivery in Malaysia` : ''}, and sets the lowest price that still keeps <strong>${money(d.minProfit)}</strong> profit and <strong>${d.minRoi}% ROI</strong> after fees and shipping. Up to <strong>${d.perDay}</strong> listings a day. It never publishes. You approve every listing.${d.team ? ' It leaves out items that someone else on your team already has.' : ''}</p>
         ${next ? `<p class="mute" role="status">${next}</p>` : ''}
         ${d.hasEbay ? '' : '<p class="note">Connect eBay in <button class="link" data-tab="tetapan">Settings</button> first.</p>'}
         ${st.settings.usDutyPct == null ? '<p class="note">US import duty isn\'t in these numbers yet, so your real ROI will be lower. <button class="link" data-tab="tetapan">Add your rate</button></p>' : ''}
@@ -61,7 +61,7 @@ export function createAgentPage({ $, head, esc, money, api, run, refresh, toast,
     const f = e.target.closest('[data-ask]'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation();
     run(async () => {
       const { result: r, ...next } = await api('POST', '/agent/price', { id: f.dataset.ask, ...shopPrice(f) }); data = next; await refresh();
-      toast((r.from?.length > 1 ? `Average ${money(r.priceRm)} from ${r.from.length} shops. ` : r.from ? `Shopee ${money(r.priceRm)}, from one shop. ` : '') + (r.made ? 'Listing made. Add your photos to finish it.' : r.no === 'cost' ? `Skipped. It isn't below ${money(data.maxCost)}.` : r.no === 'profit' ? (r.profitRm > 0 ? `Skipped. At eBay's price you would only keep ${money(r.profitRm)}.` : 'Skipped. At eBay\'s price you would lose money.') : r.no === 'check' ? `Skipped. ${r.why}` : 'Skipped. It\'s too heavy or too big for SpeedPAK.'));
+      toast((r.from?.length > 1 ? `Average ${money(r.priceRm)} from ${r.from.length} shops. ` : r.from ? `Shopee ${money(r.priceRm)}, from one shop. ` : '') + (r.made ? 'Listing made. Add your photos to finish it.' : r.no === 'cost' ? `Skipped. It isn't below ${money(data.maxCost)}.` : r.no === 'profit' ? (r.profitRm > 0 ? `Skipped. At eBay's price you would only keep ${money(r.profitRm)}.` : 'Skipped. At eBay\'s price you would lose money.') : r.no === 'taken' ? 'Skipped. Someone else on your team already has this item.' : r.no === 'check' ? `Skipped. ${r.why}` : 'Skipped. It\'s too heavy or too big for SpeedPAK.'));
     }, e.submitter);
   }, true);
   main.addEventListener('change', (e) => { const k = e.target.dataset?.sort; if (k !== 'ai' && k !== 'ask') return; sort[k] = e.target.value; remember(k, sort[k]); shown[k] = STEP; $(`#${k}-list`).innerHTML = listOf(k); });
