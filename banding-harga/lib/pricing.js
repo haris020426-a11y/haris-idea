@@ -38,9 +38,10 @@ export function median(nums) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-// Purata harga penjual lain. Bila ada tiga atau lebih, yang jauh sangat dari harga tengah (1.5 kali) tak dikira.
+// Purata harga penjual lain. Bila ada tiga atau lebih, yang jauh sangat dari harga tengah (1.5 kali) tak dikira. Dua harga sahaja dan berbeza lebih 25%: puratanya tak bermakna, jadi guna yang lebih murah.
 export function averageUsd(nums) {
   const all = nums.filter((n) => Number.isFinite(n) && n > 0); if (!all.length) return null;
+  if (all.length === 2 && Math.max(...all) > Math.min(...all) * 1.25) return Math.min(...all);
   const m = median(all); const near = all.length < 3 ? all : all.filter((n) => n <= m * 1.5 && n >= m / 1.5);
   return near.reduce((a, n) => a + n, 0) / near.length;
 }

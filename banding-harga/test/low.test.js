@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
 import { averageUsd } from '../lib/pricing.js';
-import { packs, searches, sellersOf, similar } from '../lib/rivals.js';
+import { packs, searches, sellersOf, similar, sizes } from '../lib/rivals.js';
 import { noteSold, saleInfo } from '../lib/sales.js';
 import { sumsOf } from '../public/low.js';
 import { ofRow, sortBy } from '../public/ui.js';
@@ -60,8 +60,9 @@ test('barang yang dah terbuang dulu dipulihkan dari eBay, sekali sahaja', async 
 });
 
 test('harga listing baru ikut purata penjual lain, bukan pek lain atau harga pelik', async (t) => {
-  assert.equal(averageUsd([10, 11, 12, 90]), 11); assert.equal(averageUsd([10, 20]), 15); assert.equal(averageUsd([]), null);
+  assert.equal(averageUsd([10, 11, 12, 90]), 11); assert.equal(averageUsd([10, 20]), 10, 'dua harga yang jauh: ambil yang murah'); assert.equal(averageUsd([10, 12]), 11); assert.equal(averageUsd([]), null);
   assert.equal(packs('3Pcs Dumpling Mold'), '3'); assert.equal(packs('Soap x 3 bars'), '3'); assert.equal(packs('Viartril 1500mg 30 Sachets'), '30'); assert.equal(packs('1x Honda C50 25.4mm x 400mm'), ''); assert.equal(packs('Pack of 12 candles'), '12');
+  assert.deepEqual(sizes('6X Geliga Muscular Balm 20g'), ['20g']); assert.deepEqual(sizes('Rice 1.5kg and 500 ml oil, 1L, 25.4mm, G-Shock'), ['1500g', '500ml', '1000ml']); assert.equal(similar('Geliga Muscular Balm 20g', await near([['Geliga Muscular Balm 40g', 65], ['Geliga Muscular Balm 20 g', 40], ['Geliga Muscular Balm', 41]])()).length, 2);
   const list = [['Batik sarong cotton Malaysia 2m', 66], ['Batik sarong cotton Malaysia 2m new', 69], ['3Pcs Batik sarong cotton Malaysia 2m', 120], ['Batik sarong cotton 2m Malaysia', 300], ['Steel lunch box', 9]]; const found = await near(list)(); assert.equal(similar('Batik sarong cotton Malaysia 2m', found).length, 3); assert.equal(similar('Batik sarong cotton Malaysia 2m', found, new Set(['400000000000'])).length, 2);
   const a = await start(t, { rows: [ROWS[0]], ebay: { search: near(list) } }); await a.run(); const [it] = await a.items(); assert.equal(it.listing.price, 65, '(60 + 66 + 69) / 3'); assert.equal(it.analysis.market, 65); assert.equal(it.ebayResults[0].url, ROWS[0].url, 'listing asal kekal pertama');
   const b = await start(t, { rows: [ROWS[0]], price: 27, ebay: { search: near([['Batik sarong cotton Malaysia 2m', 20], ['Batik sarong cotton Malaysia 2m', 22], ['Batik sarong cotton Malaysia 2m', 24]]) } }); await b.run(); assert.equal((await b.items()).length, 0, 'purata terlalu rendah'); const r = (await b.low()).rows[0]; assert.equal(r.avg, 22); assert.equal(r.sellers, 4); assert.equal(sumsOf(r, { way: 'market', value: 0 }, (await b.low()).rates).price, 22);

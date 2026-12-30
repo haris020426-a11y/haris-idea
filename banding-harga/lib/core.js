@@ -12,7 +12,7 @@ import { checkKind, checkSafety, POLICY, VOUCH } from './safety.js';
 import { GUIDE, STEPS } from './guide.js';
 import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
-import { itemNo, sellersOf } from './rivals.js';
+import { itemNo, sellersOf, similar } from './rivals.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', shipFlatRm: 'Extra per parcel', shopeePostRm: 'Shopee delivery in Malaysia', promoPct: 'Promoted Listings fee', minProfitRm: 'Minimum profit', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const DAYS = 21; // eBay: jadual paling jauh tiga minggu
@@ -195,6 +195,11 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       return { found, rows: rows.slice(0, 20).map((x) => ({ ...x, url: itemNo(x.url) ? `https://www.ebay.com/itm/${itemNo(x.url)}` : null })) };
     },
     // Draf automatik yang belum live: ambil semula harga penjual lain seminggu sekali (esok kalau tiada yang serupa), kemudian harganya ikut purata yang baru. Hasilnya dicatat.
+    // Bila app bermula: harga draf dikira semula ikut peraturan semasa, dan perbandingan yang tak sepadan lagi dibuang. Tiada panggilan ke eBay.
+    recheck() {
+      let cut = 0; for (const i of db.items) { if (!i.comparedAt || i.autoPrice == null || ['published', 'publishing'].includes(i.status) || i.ebayResults.length < 2) continue; const [first, ...rest] = i.ebayResults; const keep = rest.filter((x) => x.manual || similar(first.title, [x]).length); if (keep.length < rest.length) { cut += rest.length - keep.length; i.ebayResults = [first, ...keep]; } }
+      if (this.repriceAll() + cut) save();
+    },
     async compare(most = 150) {
       if (!ebay.search) return 0; const free = (i) => i.autoPrice != null && !['published', 'publishing'].includes(i.status) && i.ebayResults.length > 0;
       const old = db.items.filter((i) => i.target === 'ebay' && i.fromSold?.live && i.decision === 'proceed' && free(i) && !(Date.now() - Date.parse(i.comparedAt || 0) < (i.ebayResults.length > 1 ? 7 : 1) * 864e5)).slice(0, most); if (!old.length) return 0;

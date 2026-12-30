@@ -171,8 +171,9 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   }
 
   // Draf yang belum dibanding dengan penjual lain tak tunggu sampai esok. Dicuba sekali sejam.
-  let comparing = null;
+  let comparing = null; let booted = false;
   function check() {
+    if (!booted && db.agent && !running) { booted = true; tools.recheck(); }
     if (!db.agent || comparing || running || !ebay.hasKeys || Date.now() - (db.agent.compareAt || 0) < 36e5) return null;
     db.agent.compareAt = Date.now(); comparing = tools.compare(light ? 30 : 150).catch(() => {}).then(() => { comparing = null; }); return comparing;
   }
