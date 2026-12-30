@@ -160,7 +160,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     // Semak semula barang yang dah ada dalam app, untuk tahu bila ia terjual lagi. Paling banyak 300 sehari.
     async watch(extra = []) {
       if (!ebay.soldNow) return 0; const today = nowLocal().slice(0, 10); const log = (db.soldLog ??= {});
-      const ids = [...new Set([...db.items.filter((i) => i.fromSold?.live && i.decision !== 'skipped').map((i) => idIn(i.ebayResults[0]?.url)), ...extra])].filter((id) => id && !log[id]?.ended && !(log[id] && nowLocal(new Date(log[id].at)).slice(0, 10) === today)).slice(0, 300);
+      const ids = [...new Set([...db.items.filter((i) => i.fromSold?.live && i.decision !== 'skipped').map((i) => idIn(i.ebayResults[0]?.url)), ...extra])].filter((id) => id && !log[id]?.ended && !(log[id] && nowLocal(new Date(log[id].at)).slice(0, 10) === today)).slice(0, 700);
       if (!ids.length) return 0; const { rows, ended } = await ebay.soldNow(ids.map((id) => ({ id, ref: log[id]?.ref }))); const n = track(rows);
       for (const id of ended) if (log[id]) log[id].ended = true;
       for (const i of db.items) if (i.fromSold?.live) Object.assign(i.fromSold, heft({ id: idIn(i.ebayResults[0]?.url) }));

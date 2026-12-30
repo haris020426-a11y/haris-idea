@@ -9,7 +9,7 @@ import { GOAL } from './pricing.js';
 
 export const DEFAULTS = { on: false, hour: 7, maxCost: 30, ...GOAL, perDay: 100 };
 const LOOK = 400; // barang yang ditimbang setiap hari
-const ASK = 300; // barang yang perlu harga Shopee daripada kau
+const ASK = 600; // barang yang perlu harga Shopee daripada kau
 export const FULL = 500; // draf AI yang belum diluluskan; lebih dari ni, ia berhenti menambah
 const DEAR = 8; // barang yang dijual lebih 8 kali had harga Shopee hampir pasti bukan barang murah
 const NOT_GOODS = /(?<![a-z])(?:(?:carry|boost(?:ing)?|piloting) service|shipping upgrade|upgrade shipping|extra shipping|digital (?:code|download|item)|gift card|top-? ?up|in-?game|account for sale)(?![a-z])|^\s*\d\s*[⭐★]/iu; // perkhidmatan, bukan barang

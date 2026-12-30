@@ -2,6 +2,9 @@
 // Berat, gambar dan tiga pengesahan mesti datang daripada kau sendiri. Tiada butang untuk tanda semua sekali gus.
 import { bones, checkTag, pushTag, saleLine } from './ui.js';
 
+// Gambar kedai milik kedai. Dengan izin bertulis, ia boleh dimuat naik dan latarnya dikemaskan seperti gambar sendiri.
+const ASK_SHOP = 'Hi, saya nak beli barang dari kedai ni dan jual semula di eBay. Boleh tak saya guna gambar produk kedai ni dalam listing eBay saya, termasuk buang latar belakang? Kalau boleh, tolong balas "Ya, boleh guna" dan hantar gambar asal tanpa watermark kalau ada. Terima kasih.';
+
 export function createFinish({ $, esc, money, api, run, refresh, toast, getState, pic, keep, addPhotos }) {
   const dialog = $('#dialog'); let it = null; let queue = []; let asked = []; let saving = Promise.resolve(); let changed = false;
   const HANDLED = /image|packed weight|^Fill in "/i;
@@ -31,7 +34,7 @@ export function createFinish({ $, esc, money, api, run, refresh, toast, getState
     dialog.innerHTML = `<div class="bar"><h2>Finish this listing</h2><span class="mute">${queue.length ? `${queue.length} more after this` : 'Last one'}</span></div>
       <div class="finish"><div><figure class="fin-pic">${ref ? `<img src="${esc(ref)}" alt="">` : pic(it)}${ref ? '<figcaption>For reference only. This is another seller\'s photo and won\'t be used.</figcaption>' : ''}</figure><h3>${esc(l.title)}</h3><div id="fin-money"></div><p>${pushTag(it.sale?.push)}</p>${saleLine(it.sale)}</div>
       <ol class="setup">
-        <li data-part="photo" data-n="${++n}"><span class="num"></span><div><h4>Your photos</h4><div id="fin-pics" class="listing-more"></div><label class="drop small"><input type="file" id="fin-files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Taken by you, of the item you will ship</small></label></div></li>
+        <li data-part="photo" data-n="${++n}"><span class="num"></span><div><h4>Your photos</h4><div id="fin-pics" class="listing-more"></div><label class="drop small"><input type="file" id="fin-files" accept="image/jpeg,image/png,image/webp" multiple><strong>Add photos</strong><small>Taken by you, or sent by the shop with permission</small></label><small>No photo yet? Ask the Shopee shop once, and use its photos for everything you buy there. <button type="button" class="link" id="fin-ask">Copy message to the shop</button></small></div></li>
         <li data-part="weight" data-n="${++n}"><span class="num"></span><div><h4>Packed weight</h4><div class="search"><input id="fin-kg" type="number" step="any" min="0" inputmode="decimal" aria-label="Packed weight in kg" value="${it.packedKg ?? ''}" placeholder="${g ? `About ${g.kg} kg` : 'Weight in kg'}">${g && !it.packedKg && !it.analysis.ship.safe ? `<button type="button" id="fin-guess">Confirm ${g.kg} kg</button>` : ''}</div><small id="fin-ship"></small>${g && !it.packedKg ? `<small>${esc(g.why)}</small>` : ''}</div></li>
         ${asked.length ? `<li data-part="facts" data-n="${++n}"><span class="num"></span><div><h4>Details eBay requires</h4><div class="grid two">${asked.map((d, i) => `<label>${esc(d.name)}${d.only ? `<select data-fact="${esc(d.name)}"><option value=""></option>${d.values.map((x) => `<option ${x === l.aspects[d.name] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<input data-fact="${esc(d.name)}" maxlength="50" value="${esc(l.aspects[d.name])}" list="ff${i}"><datalist id="ff${i}">${d.values.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`}</label>`).join('')}</div></div></li>` : ''}
         ${getState().live ? `<li data-part="vouch" data-n="${++n}"><span class="num"></span><div><h4>Only you can confirm these</h4>${Object.entries(v).map(([k, t]) => `<label class="check"><input type="checkbox" data-vouch="${k}"><span>${esc(t)}</span></label>`).join('')}</div></li>` : ''}
@@ -39,6 +42,7 @@ export function createFinish({ $, esc, money, api, run, refresh, toast, getState
       <div class="actions"><button id="fin-next"></button><button id="fin-skip" class="danger">Disapprove</button><button id="fin-open">Open full page</button><button id="fin-close">Close</button></div>`;
     paint();
     $('#fin-files').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) save((now) => addPhotos(now, f)); };
+    $('#fin-ask').onclick = () => run(async () => { try { await navigator.clipboard.writeText(ASK_SHOP); } catch { throw new Error('Couldn\'t copy. Allow the clipboard and try again.'); } toast('Copied. Paste it in the shop\'s Shopee chat and keep the reply.'); });
     $('#fin-kg').onchange = (e) => patch({ packedKg: e.target.value });
     if ($('#fin-guess')) $('#fin-guess').onclick = (e) => { $('#fin-kg').value = g.kg; e.currentTarget.hidden = true; patch({ packedKg: g.kg }); };
     for (const f of dialog.querySelectorAll('[data-fact]')) f.onchange = () => save((now) => api('PATCH', `/items/${now.id}`, { listing: { aspects: { ...now.listing.aspects, [f.dataset.fact]: f.value } } }));
