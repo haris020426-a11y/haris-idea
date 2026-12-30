@@ -117,6 +117,15 @@ const OUTSIDE = /(?<![a-z])(?:(?:outside|off) (?:of )?ebay|bank transfer|duitnow
 const OTHERS = [[/(?:^|\.)(?:susercontent\.com|shopee\.[a-z.]+|shopeemobile\.com)$/, 'Shopee'], [/(?:^|\.)(?:ebayimg\.com|ebaystatic\.com)$/, 'another eBay listing'], [/(?:^|\.)(?:media-amazon\.com|ssl-images-amazon\.com|amazon\.[a-z.]+)$/, 'Amazon'], [/(?:^|\.)(?:alicdn\.com|aliexpress\.com|alibaba\.com|temu\.com|kwcdn\.com|slatic\.net|lazada\.[a-z.]+)$/, 'another marketplace']];
 const photoFrom = (u) => { try { const h = new URL(u).hostname; return OTHERS.find(([re]) => re.test(h))?.[1] || null; } catch { return null; } };
 
+// Mesej kepada pembeli: eBay larang bawa pembeli keluar dari eBay. Beri sebabnya, atau null kalau selamat.
+export function offEbay(text) {
+  const t = String(text ?? '');
+  if (MAIL.test(t)) return 'an email address'; if (PHONE.test(t)) return 'a phone number';
+  if ((t.match(SITE) || []).some((u) => !/^(?:https?:\/\/)?(?:[\w-]+\.)*ebay\.com(?:[/?#]|$)/i.test(u))) return 'a link outside eBay';
+  if (REACH.test(t)) return 'an invitation to talk outside eBay'; if (OUTSIDE.test(t)) return 'an offer to pay outside eBay';
+  return null;
+}
+
 const tokens = (s) => new Set(String(s ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 1));
 export function alike(a, b) { const x = tokens(a); const y = tokens(b); if (!x.size || !y.size) return 0; const n = [...x].filter((t) => y.has(t)).length; return n / (x.size + y.size - n); }
 const flat = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

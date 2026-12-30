@@ -11,7 +11,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NS = 'http://www.w3.org/2000/svg';
 
-export function createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, books }) {
+export function createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, books, desk }) {
   const main = $('#main');
   const dialog = $('#dialog');
   let filter = 'all'; let more = 8; // baris stok listing yang ditunjuk
@@ -137,8 +137,6 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     const late = s.report.payouts.waiting.filter((e) => e.overdue);
     if (late.length) out.push([`${count(late.length, 'payout')} waiting more than 7 days`, '<button data-tab="duit">View</button>']);
     const fresh = orders?.rows.length; if (fresh) out.push([`${count(fresh, 'eBay order')} not in your records yet`, '<button data-tab="duit">View</button>']);
-    const due = (orders?.health?.ship || []); const late2 = due.filter((o) => o.late).length; const soon = due.filter((o) => o.soon).length;
-    if (late2 || soon) out.unshift([late2 ? `${count(late2, 'eBay order')} past the shipping date` : `${count(soon, 'eBay order')} to ship within 2 days`, '<button data-tab="panduan">View</button>']);
     const risky = s.items.filter((i) => i.status === 'published' && i.safety?.level === 'stop').length; if (risky) out.push([`${count(risky, 'live listing')} may break an eBay rule`, '<button data-tab="panduan">View</button>']);
     if (s.agent?.waiting) out.push([`${count(s.agent.waiting, 'listing')} from your daily AI`, '<button data-tab="ai">View</button>']);
     if (s.agent?.asks) out.push([`${count(s.agent.asks, 'product')} need${s.agent.asks === 1 ? 's' : ''} a Shopee price`, '<button data-tab="ai">Check</button>']);
@@ -173,6 +171,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     charts = [];
     head('Dashboard', `${spans()}${s.phone ? '' : '<button data-scan>Scan receipt</button>'}${recordBtn}`);
     main.innerHTML = `${s.ledgerCount ? '' : '<section class="start"><div><strong>Start here</strong><p class="mute">Your numbers fill in as you record what you buy and sell.</p></div><div class="actions"><button class="primary" data-record="purchase">Add stock you have</button><button data-record="sale">Record a sale</button><button data-tab="barang">Check a price</button></div></section>'}
+    ${desk.board()}
     <section class="tiles">${tile('Money in', money(c.moneyIn), vs(p.moneyIn))}${tile('Money out', money(c.moneyOut), vs(p.moneyOut))}${tile('Net cash', signed(c.net), c.net < 0 ? 'More out than in' : 'Money in minus money out', c.net < 0 ? 'bad' : '')}${tile('Upcoming payouts', money(r.payouts.totalRm), wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting')}</section>
     ${chartCard('c-money', 'Money in and out (RM)', ['moneyIn', 'moneyOut'], money, 'No money moved in this period.', 200, true)}
     <section class="tiles small">${tile('Orders', c.orders, vs(p.orders, String))}${tile('Average order', c.avgOrder === null ? '–' : money(c.avgOrder), c.orders ? 'Before fees' : 'No orders yet')}${tile('Stock in', count(c.unitsIn, 'unit'), vs(p.unitsIn, String))}${tile('Stock out', count(c.unitsOut, 'unit'), vs(p.unitsOut, String))}</section>
@@ -198,8 +197,9 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
   function stockView() {
     const s = getState(); const value = s.items.reduce((n, i) => n + (i.stock.valueRm || 0), 0);
     const units = s.items.reduce((n, i) => n + i.stock.onHand, 0);
-    head('Stock', '<button class="primary" data-record="purchase">+ Stock in</button><button data-record="sale">+ Sale</button><button data-record="adjust">Adjust count</button>');
+    head('Products and stock', '<button class="primary" data-record="purchase">+ Stock in</button><button data-record="sale">+ Sale</button><button data-record="adjust">Adjust count</button>');
     main.innerHTML = `<section class="tiles small two">${tile('Units on hand', units.toLocaleString('en-MY'), `Across ${count(s.items.filter((i) => i.stock.moves).length, 'product')}`)}${tile('Stock value', money(value), 'At average purchase cost')}</section>
+    ${desk.stockPart()}
     <section><h3>Products</h3>${s.items.length ? `<div class="scroll"><table><thead><tr><th>Product</th><th class="n">In</th><th class="n">Out</th><th class="n">On hand</th><th class="n">Avg cost</th><th>Value</th></tr></thead><tbody>${s.items.map((i) => { const k = i.stock; return `<tr><td>${esc(i.name)}${k.moves && k.onHand <= s.settings.lowStock ? ` <span class="tag late">! ${k.onHand ? 'Low' : 'Out of stock'}</span>` : ''}</td><td class="n">${k.unitsIn}</td><td class="n">${k.unitsOut}</td><td class="n"><strong>${k.onHand}</strong></td><td class="n">${money(k.avgCostRm)}</td><td>${money(k.valueRm)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="mute empty">No products yet. Press "Stock in" and type a new product name.</p>'}</section>
     <section><h3>Stock movements</h3>${entryRows(s.ledger.filter((e) => e.itemId))}${older(s)}</section>`;
   }

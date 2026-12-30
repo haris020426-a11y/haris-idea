@@ -17,6 +17,7 @@ const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Convers
 const DAYS = 21; // eBay: jadual paling jauh tiga minggu
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 
+const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 export class UserError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
 
 const num = (v, name, { min = 0, max = 1e7 } = {}) => {
@@ -153,6 +154,12 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   }
   // Apa yang AI harian boleh guna. Tiada jalan ke publish di sini.
   const tools = {
+    // Untung satu listing pada harga pesaing yang dijumpai, dan harga paling rendah yang masih ikut peraturan kau.
+    quote(it, totals) {
+      const a = analyse({ ...it, ebayResults: totals.map((totalUsd) => ({ totalUsd })) }, rules(), db.items);
+      return { ready: Boolean(a.ready), market: a.market, now: a.chosen || null, breakEven: a.breakEven ?? null, costRm: a.ready ? a.totalCostRm : null, buyRm: a.ready ? round2(a.costRm + (a.postRm || 0)) : null, low: a.ready ? agentPrice(a, goal(), 'ebay', rules(), true) : null, goal: goal() };
+    },
+    stock: (id) => stockOf(db.ledger, id).onHand,
     seenOf,
     async gather(opts) {
       const parts = await everyCategory(100, opts); const rows = rankActive(parts.flatMap((x) => x.rows)); const rank = new Map(rows.map((r) => [r.id, dress(r).push.score]));

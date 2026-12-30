@@ -6,6 +6,7 @@ import { createBooks } from './books.js';
 import { createGuide } from './guide.js';
 import { createReports } from './reports.js';
 import { createAgentPage } from './agent.js';
+import { DESK_MENU, createDeskPages } from './desk.js';
 
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
@@ -28,8 +29,10 @@ const MENU = [
   ['laku', 'Best sellers', 'M4 17l5-5 4 4 7-8M15 8h5v5', 'Sold'],
   ['ai', 'Daily AI', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', 'AI'],
   ['lulus', 'Approvals', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5', 'Approve'],
+  'eBay',
+  ...DESK_MENU,
   'Track',
-  ['stok', 'Stock', 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10'],
+  ['stok', 'Products and stock', 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10', 'Stock'],
   ['duit', 'Money', 'M3 7h18v12H3zM3 11h18M7 15h4'],
   ['resit', 'Receipts', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
   ['dokumen', 'Documents', 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],
@@ -75,7 +78,7 @@ async function quiet() { const was = tab + products.wanted(); if (await load() &
 function visit() { if (!state) return run(refresh); render(); scrollTo(0, 0); run(quiet); }
 
 // Setiap halaman ada alamat sendiri, supaya butang Back dan bookmark berfungsi.
-const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', lulus: 'approvals', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tetapan: 'settings' };
+const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', lulus: 'approvals', mesej: 'messages', order: 'orders', analitik: 'analytics', harga: 'price-monitor', iklan: 'marketing', bayaran: 'payouts', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tetapan: 'settings' };
 let shownAt = null;
 const route = () => { const id = tab === 'barang' && products.opened(); return SLUG[tab] + (id ? `/${id}` : ''); };
 function read() { const [slug, id] = location.hash.slice(1).split('/'); const t = Object.keys(SLUG).find((k) => SLUG[k] === slug) || 'papan'; tab = t; products.show(t === 'barang' && /^[\w-]{1,40}$/.test(id || '') ? id : null); }
@@ -89,7 +92,8 @@ addEventListener('popstate', () => { if (backend.phone || !state || setupCode() 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state && Date.now() - loadedAt > 6e4 && !typing() && !document.body.classList.contains('locked')) run(quiet); });
 
 const BRAND = '<div class="brand"><svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5"/><circle cx="24" cy="24" r="19.5" class="fine"/><path d="M24 11.5v22M17.5 35.5h13M20 33.5h8M12.5 16.5h23M24 11.5a1.6 1.6 0 1 0 0-.01M13.5 16.5l-3.6 9.5h7.2zM34.5 16.5l-3.6 9.5h7.2zM9.9 26a3.6 3 0 0 0 7.2 0M30.9 26a3.6 3 0 0 0 7.2 0"/></svg><div><strong>Price Compare</strong><small>Buy well. Sell well.</small></div></div>';
-const HIDE = ['panduan', 'laporan', 'ai']; // di phone, halaman ni dibuka dari Dashboard atau Settings
+const EBAY = DESK_MENU.map((m) => m[0]);
+const HIDE = ['panduan', 'laporan', 'ai', ...EBAY]; // di phone, halaman ni dibuka dari Dashboard atau Settings
 const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
 // Link sekali guna: pemilik cipta kata laluan sendiri.
@@ -115,14 +119,14 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && m === 'Team' ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'lulus', 'laku', 'resit', 'dokumen', 'laporan'].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : ''}</button>`)).join('');
+  const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && ['Team', 'eBay'].includes(m) ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'lulus', 'laku', 'resit', 'dokumen', 'laporan', ...EBAY].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : desk.badge(m[0])}</button>`)).join('');
   if (menu !== drawn) { const at = document.activeElement?.closest('#nav button')?.dataset.tab; $('#nav').innerHTML = drawn = menu; if (at) $(`#nav [data-tab="${at}"]`)?.focus(); }
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
-  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || agent.views[tab] || settings)();
+  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || agent.views[tab] || desk.views[tab] || settings)();
   sync();
 }
 let drawn = '';
@@ -134,13 +138,13 @@ const KEY = { EBAY_CLIENT_ID: 'App ID (Client ID)', EBAY_CLIENT_SECRET: 'Cert ID
 const site = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`;
 const keyForm = (group, names) => `<form data-keys="${group}" class="grid">${names.map((k) => `<label>${KEY[k]}<input name="${k}" type="password" autocomplete="off" placeholder="${state.keys[k] ? 'Saved. Paste to replace.' : ''}"></label>`).join('')}<div class="actions wide"><button>Save keys</button>${names.some((k) => state.keys[k]) ? `<button type="button" class="danger" data-forget="${group}">Remove keys</button>` : ''}</div></form>`;
 const copyRow = (label, value) => `<div class="line"><span><small>${label}</small><code>${esc(value)}</code></span><button type="button" data-clip="${esc(value)}">Copy</button></div>`;
-const finish = (k) => `<div class="actions"><button data-connect="${k}">Log in to ${PLATFORM[k]}</button></div>${k === 'ebay' && state.ebay.notice ? '<details><summary>Didn\'t come back here after logging in?</summary>' : ''}<form data-finish="${k}" class="search"><input name="url" required autocomplete="off" aria-label="Address after logging in" placeholder="Paste the full address you land on after logging in"><button>Connect</button></form>${k === 'ebay' && state.ebay.notice ? '</details>' : ''}`;
+const finish = (k) => `<div class="actions"><button data-connect="${k}">Log in to ${PLATFORM[k]}</button>${k === 'ebay' ? '<button class="link" data-connect="ebay" data-basic>Log in for listings only</button>' : ''}</div>${k === 'ebay' && state.ebay.notice ? '<details><summary>Didn\'t come back here after logging in?</summary>' : ''}<form data-finish="${k}" class="search"><input name="url" required autocomplete="off" aria-label="Address after logging in" placeholder="Paste the full address you land on after logging in"><button>Connect</button></form>${k === 'ebay' && state.ebay.notice ? '</details>' : ''}`;
 // Kembali dari eBay: sambung terus, tanpa perlu salin alamat.
 async function land() {
   if (shared) { const t = shared; shared = ''; tab = 'barang'; products.close(); render(); await products.incoming(t); return; }
   if (!landed) return;
   const url = landed; landed = null; tab = 'tetapan';
-  try { await api('POST', '/connect/ebay', { url }); toast('eBay account connected. Now choose your policies.'); } catch (e) { toast(e.message); }
+  try { await api('POST', '/connect/ebay', { url }); toast(Object.values(state.settings.ebay || {}).filter(Boolean).length >= 4 ? 'eBay account connected.' : 'eBay account connected. Now choose your policies.'); } catch (e) { toast(e.message); }
   await refresh();
 }
 
@@ -157,7 +161,7 @@ function ebaySetup() {
   return `<section><h3>Connect eBay</h3><p class="mute">Turns on automatic eBay prices, listing after you approve, and eBay orders in Stock and Money.</p><ol class="setup">
     ${n ? step(1, 'Unlock your Production keys', e.hasKeys, `<p class="mute">Create a Production keyset at ${keysPage}. eBay keeps it disabled until you set up account deletion notices. Press Notifications next to the App ID, choose Marketplace Account Deletion, enter your email and paste these two:</p>${copyRow('Notification endpoint', e.notice.url)}${copyRow('Verification token', e.notice.token)}`) : ''}
     ${step(n + 1, 'Add your eBay keys', e.hasKeys, `<p class="mute">Paste the App ID and Cert ID from ${keysPage}. For the RuName, press User Tokens next to the App ID, then Get a Token from eBay via Your Application.</p>${n ? copyRow('Your auth accepted URL', location.origin + '/') : ''}${keyForm('ebay', ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME'])}${e.hasKeys ? `${result}<div class="actions"><button data-test>Test keys</button></div>` : ''}`)}
-    ${step(n + 2, 'Connect your seller account', e.connected, e.canConnect ? (e.connected ? '<p class="good">Connected.</p>' : '') + finish('ebay') : '<p class="mute">Add all three keys first.</p>')}
+    ${step(n + 2, 'Connect your seller account', e.connected, e.canConnect ? (e.connected ? `<p class="good">Connected.</p>${e.extra ? '' : '<p class="hint">Log in once more to turn on buyer messages, tracking, analytics, ads and payouts. If eBay shows an error about access, use "Log in for listings only".</p>'}` : '') + finish('ebay') : '<p class="mute">Add all three keys first.</p>')}
     ${step(n + 3, 'Choose policies and location', ready, policies)}
     ${step(n + 4, 'Turn on live publishing', state.live, `<p class="mute">${state.live ? 'On. Listings go to your store after you approve each one.' : 'Off. Approving only runs a simulation.'}</p><div class="actions"><button data-live="${state.live ? 'off' : 'on'}" ${state.liveFixed ? 'disabled' : ''}>${state.live ? 'Turn off' : 'Turn on'}</button></div>`)}</ol></section>`;
 }
@@ -204,8 +208,10 @@ function confirmBox(title, text, yes, fn) {
   dialog.showModal();
 }
 
+const desk = createDeskPages({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, BOX, now: () => tab });
+desk.onBadges(() => { for (const k of EBAY) { const b = $(`#nav [data-tab="${k}"]`); if (!b) continue; b.querySelector('i')?.remove(); b.insertAdjacentHTML('beforeend', desk.badge(k)); } });
 const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, visit });
-const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books });
+const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books, desk });
 const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, visit });
 const agent = createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState: () => state, BOX });
 const reports = createReports({ $, head, api, run, refresh, toast, confirmBox, getState: () => state });
@@ -214,10 +220,10 @@ const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirm
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
+  if (desk.click(b) || agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
   if (d.period) { period = d.period; for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); run(refresh); }
-  else if (d.tab) { tab = d.tab; reports.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); visit(); }
+  else if (d.tab) { tab = d.tab; reports.leave(); desk.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); visit(); }
   else if ('export' in d) run(backend.exportCsv, b);
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Rate updated.'); }, b);
   else if ('setup' in d) run(async () => { setup = await api('GET', '/ebay/setup'); render(); }, b);
@@ -227,8 +233,8 @@ document.addEventListener('click', (e) => {
   else if ('note' in d) { const n = $('[name=listingNote]'); if (n.value.trim()) toast('There is already text here. Clear it first if you want the suggestion.'); else { n.value = 'Ships from Malaysia with tracking.\nPlease check the photos, size and details before you buy. If you have a question, send me a message on eBay and I will reply within one business day.'; toast('Check the text, then press Save settings.'); } }
   else if ('test' in d) run(async () => { tested = await api('POST', '/ebay/check'); render(); }, b);
   else if (d.clip) run(async () => { try { await navigator.clipboard.writeText(d.clip); } catch { throw new Error('Couldn\'t copy. Select the text and copy it yourself.'); } toast('Copied.'); });
-  else if (d.connect === 'ebay' && state.ebay.notice) run(async () => { location.assign((await api('GET', '/connect/ebay')).url); }, b);
-  else if (d.connect) { const w = open('', '_blank'); if (w) w.opener = null; run(async () => { try { const { url } = await api('GET', `/connect/${d.connect}`); if (w) w.location = url; else location = url; } catch (x) { w?.close(); throw x; } }, b); }
+  else if (d.connect === 'ebay' && state.ebay.notice) run(async () => { location.assign((await api('GET', `/connect/ebay${'basic' in d ? '?basic=1' : ''}`)).url); }, b);
+  else if (d.connect) { const w = open('', '_blank'); if (w) w.opener = null; run(async () => { try { const { url } = await api('GET', `/connect/${d.connect}${'basic' in d ? '?basic=1' : ''}`); if (w) w.location = url; else location = url; } catch (x) { w?.close(); throw x; } }, b); }
 });
 
 // Gambar yang tak dapat dibuka diganti dengan kotak.

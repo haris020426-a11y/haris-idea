@@ -14,6 +14,7 @@ import { createAffiliate } from './lib/affiliate.js';
 import { createReader } from './lib/receipts.js';
 import { createReports } from './lib/reports.js';
 import { createAgent } from './lib/agent.js';
+import { createDesk } from './lib/desk.js';
 import { createPhotos } from './lib/photos.js';
 import { createEbay, runameProblem } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
@@ -56,7 +57,8 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const auth = createAuth({ env, dataDir, hosted });
   const reports = createReports({ db, save });
   const agent = createAgent({ db, save, tools: core.tools, ebay, affiliate, reader });
-  setInterval(() => agent.tick(), 10 * 60000).unref(); // di PC. Di hosting, app ditidurkan bila tiada pelawat, jadi setiap permintaan pun menyemak
+  const desk = createDesk({ db, save, tools: core.tools, ebay, reader, isLive });
+  setInterval(() => { agent.tick(); desk.tick(); }, 10 * 60000).unref(); // di PC. Di hosting, app ditidurkan bila tiada pelawat, jadi setiap permintaan pun menyemak
   if (hosted && !db.noticeToken) { db.noticeToken = crypto.randomBytes(24).toString('hex'); save(); } // eBay: 32 hingga 80 aksara
   const noticeUrl = (req) => `https://${req.headers.host}${NOTICE}`;
   let fails = [];
@@ -138,7 +140,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       return {
         ...core.state(url.searchParams.get('period'), url.searchParams.get('open')), reports: reports.state(), agent: agent.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), canChangePassword: auth.canChange(),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys }, reader: { hasKey: reader.hasKey }, photos: photos.state(),
-        ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
+        ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, extra: Boolean(ebay.extra), notice: hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
       };
     }
@@ -155,17 +157,18 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       if (m === 'GET') {
         const wrong = c === ebay && runameProblem(cfg('EBAY_RUNAME'), cfg('EBAY_CLIENT_ID'), cfg('EBAY_CLIENT_SECRET')); if (wrong) throw new UserError(wrong);
         const state = crypto.randomBytes(16).toString('hex');
-        if (c === ebay) { db.login = { state, until: Date.now() + 30 * 60000 }; save(); }
-        return { url: c.connectUrl(state) };
+        if (c === ebay) { db.login = { state, until: Date.now() + 30 * 60000, full: url.searchParams.get('basic') !== '1' }; save(); }
+        return { url: c.connectUrl(state, c === ebay && db.login.full) };
       }
-      let params;
+      let params; let full = false;
       try { params = new URL(str(b.url, 8000)).searchParams; } catch { throw new UserError('Paste the full URL from the address bar.'); }
       if (c === ebay && params.has('state')) { // pautan orang lain tak boleh sambungkan akaun mereka ke app kau
-        const ok = db.login && db.login.until > Date.now() && db.login.state === params.get('state');
+        const ok = db.login && db.login.until > Date.now() && db.login.state === params.get('state'); full = db.login?.full === true;
         delete db.login; save();
         if (!ok) throw new UserError('That eBay login has expired. Press Log in to eBay again.');
       }
-      await c.finishConnect(params);
+      if (c === ebay && !params.get('code')) throw new UserError(`eBay didn't finish the login${params.get('error') ? ` (${str(params.get('error'), 60)})` : ''}. Try again, or use "Log in for listings only" in Settings.`);
+      await c.finishConnect(params, full); desk.forget();
       return { ok: true };
     }
     const keys = /^\/api\/keys\/(ebay|affiliate|claude|gemini)$/.exec(p);
@@ -217,7 +220,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       db.settings.ebay = { ...db.settings.ebay, location: await ebay.addLocation({ name: city, city, state, postcode }) }; save();
       return { ok: true };
     }
-    return reports.route(m, p, b) ?? await agent.route(m, p, b) ?? core.route(m, p, b);
+    return reports.route(m, p, b) ?? await agent.route(m, p, b) ?? await desk.route(m, p, b) ?? core.route(m, p, b);
   }
 
   return http.createServer(async (req, res) => {
@@ -240,7 +243,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
         return json(200, { challengeResponse: crypto.createHash('sha256').update(code).update(db.noticeToken).update(noticeUrl(req)).digest('hex') });
       }
       // Jadual hosting mengetuk di sini setiap jam. Ia cuma memulakan kerja harian kalau dah tiba masa, dan tak memulangkan apa-apa maklumat.
-      const work = agent.tick();
+      const work = Promise.all([agent.tick(), desk.tick()]);
       if (url.pathname === '/agent/wake') { if (req.method !== 'GET') return json(405, { error: 'Use GET.' }); await work; return json(200, { ok: true }); }
       if (hosted && !auth.secret() && !auth.canCreate()) { // di internet, terkunci terus selagi tiada kata laluan atau link
         res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(LOCKED);

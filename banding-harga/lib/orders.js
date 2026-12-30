@@ -2,12 +2,12 @@
 import { nowLocal } from './ledger.js';
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
-const PAID = ['PAID', 'PARTIALLY_REFUNDED'];
-const cancelled = (o) => o.cancelStatus?.cancelState === 'CANCELED' || o.orderPaymentStatus === 'FULLY_REFUNDED';
+export const PAID = ['PAID', 'PARTIALLY_REFUNDED'];
+export const cancelled = (o) => o.cancelStatus?.cancelState === 'CANCELED' || o.orderPaymentStatus === 'FULLY_REFUNDED';
 export const lineKey = (o, l) => `${o.orderId}/${l.lineItemId}`;
 
 // eBay mungkin dah tukar mata wang. Ambil RM atau USD; selain tu null, supaya tak silap kira.
-function toRm(a, usdMyr) {
+export function toRm(a, usdMyr) {
   if (!a) return null;
   for (const [v, c] of [[a.value, a.currency], [a.convertedFromValue, a.convertedFromCurrency]]) {
     const n = Number(v); if (v === undefined || !Number.isFinite(n)) continue;
@@ -17,7 +17,7 @@ function toRm(a, usdMyr) {
   return null;
 }
 
-function amount(l, rate) {
+export function amount(l, rate) {
   const total = toRm(l.total, rate); if (total !== null) return total;
   const cost = toRm(l.discountedLineItemCost || l.lineItemCost, rate);
   return cost === null ? null : cost + (toRm(l.deliveryCost?.shippingCost, rate) || 0);

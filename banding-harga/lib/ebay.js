@@ -10,6 +10,8 @@ const heft = (d) => {
 };
 
 export const SELL_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.account.readonly https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly';
+// Akses tambahan untuk mesej pembeli, hantar tracking, payout, trafik dan iklan. Login lama tak ada akses ni, jadi ia disimpan bersama token.
+export const FULL_SCOPES = SELL_SCOPES + ['sell.fulfillment', 'sell.finances', 'sell.analytics.readonly', 'sell.marketing', 'commerce.message'].map((x) => ` https://api.ebay.com/oauth/api_scope/${x}`).join('');
 
 // Kenapa key ditolak, diteka daripada bentuknya sahaja. Nilai key tak pernah keluar dari sini.
 export function keyProblem(id, secret) {
@@ -42,6 +44,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
   const api = sandbox ? 'https://api.sandbox.ebay.com' : 'https://api.ebay.com';
   const auth = sandbox ? 'https://auth.sandbox.ebay.com' : 'https://auth.ebay.com';
   const media = sandbox ? 'https://apim.sandbox.ebay.com' : 'https://apim.ebay.com';
+  const apiz = sandbox ? 'https://apiz.sandbox.ebay.com' : 'https://apiz.ebay.com';
   const hasKeys = () => Boolean(cfg('EBAY_CLIENT_ID') && cfg('EBAY_CLIENT_SECRET'));
   const market = 'EBAY_US'; // ebay.com sahaja, bukan ebay.com.my. Seluruh kiraan app pun dalam USD.
   let appToken = null;
@@ -87,14 +90,71 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     const t = store.db.tokens.ebay;
     if (!t) throw new Error('eBay account not connected. Connect it in Settings first.');
     if (t.expires > Date.now()) return t.access;
-    const r = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, scope: SELL_SCOPES });
+    const r = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, scope: t.full ? FULL_SCOPES : SELL_SCOPES });
     t.access = r.access_token;
     t.expires = Date.now() + (r.expires_in - 120) * 1000;
     store.save();
     return t.access;
   }
 
+  // Panggilan bagi pihak akaun seller.
+  async function mine(label, url, { method = 'GET', body, headers } = {}) {
+    try { return await requestJson(label, url, { method, headers: { Authorization: `Bearer ${await getUserToken()}`, ...(body && { 'Content-Type': 'application/json', 'Content-Language': 'en-US' }), ...headers }, ...(body && { body: JSON.stringify(body) }) }); } catch (e) {
+      if (e.status === 403 && /access|permission|scope/i.test(e.message)) throw Object.assign(new Error(`${label}: eBay hasn't given this app access. Log in to eBay again in Settings.`), { status: 403 });
+      throw e;
+    }
+  }
+  const talk = `${api}/commerce/message/v1`; const ads = `${api}/sell/marketing/v1/ad_campaign`;
+
   return {
+    get extra() { return Boolean(store.db.tokens.ebay?.full); },
+
+    // Mesej pembeli: dibaca terus dari eBay setiap kali, tak pernah disimpan dalam app.
+    async conversations() { return (await mine('eBay messages', `${talk}/conversation?conversation_type=FROM_MEMBERS&limit=50`)).conversations || []; },
+    async conversation(id) { return (await mine('eBay messages', `${talk}/conversation/${encodeURIComponent(id)}?conversation_type=FROM_MEMBERS&limit=50`)).messages || []; },
+    async sendMessage(id, text) { return mine('Send eBay message', `${talk}/send_message`, { method: 'POST', body: { conversationId: id, messageText: text } }); },
+    async markRead(id) { await mine('eBay messages', `${talk}/update_conversation`, { method: 'POST', body: { conversationId: id, conversationType: 'FROM_MEMBERS', read: true } }); },
+
+    async ship(orderId, { lines, carrier, tracking }) {
+      await mine('Send tracking to eBay', `${api}/sell/fulfillment/v1/order/${encodeURIComponent(orderId)}/shipping_fulfillment`, { method: 'POST', body: { lineItems: lines, shippedDate: new Date().toISOString(), shippingCarrierCode: carrier, trackingNumber: tracking } });
+    },
+    async funds() { return mine('eBay balance', `${apiz}/sell/finances/v1/seller_funds_summary`, { headers: { 'X-EBAY-C-MARKETPLACE-ID': market } }); },
+    async payouts() { return (await mine('eBay payouts', `${apiz}/sell/finances/v1/payout?limit=20`, { headers: { 'X-EBAY-C-MARKETPLACE-ID': market } })).payouts || []; },
+    async standards() { return (await mine('eBay seller level', `${api}/sell/analytics/v1/seller_standards_profile`)).standardsProfiles || []; },
+    // Berapa kali listing dilihat dalam 30 hari lepas. Hari eBay ikut waktu Los Angeles.
+    async traffic(ids) {
+      const la = (n) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles', dateStyle: 'short' }).format(new Date(Date.now() - n * 864e5)).replaceAll('-', ''); const out = {};
+      const r = await mine('eBay traffic', `${api}/sell/analytics/v1/traffic_report?` + new URLSearchParams({ dimension: 'LISTING', metric: 'LISTING_IMPRESSION_TOTAL,LISTING_VIEWS_TOTAL,TRANSACTION', filter: `marketplace_ids:{${market}},listing_ids:{${ids.slice(0, 200).join('|')}},date_range:[${la(30)}..${la(1)}]` }));
+      const keys = (r.header?.metrics || []).map((x) => x.key); const at = (row, k) => Number(row.metricValues?.[keys.indexOf(k)]?.value) || 0;
+      for (const row of r.records || []) out[String(row.dimensionValues?.[0]?.value)] = { shown: at(row, 'LISTING_IMPRESSION_TOTAL'), views: at(row, 'LISTING_VIEWS_TOTAL'), sold: at(row, 'TRANSACTION') };
+      return out;
+    },
+
+    // Keadaan sebenar satu listing di eBay: harga, baki unit dan sama ada ia masih hidup.
+    async offer(id) {
+      const o = await mine('eBay listing', `${api}/sell/inventory/v1/offer/${encodeURIComponent(id)}`);
+      return { price: o.pricingSummary?.price?.currency === 'USD' ? Number(o.pricingSummary.price.value) : null, quantity: Number.isFinite(o.availableQuantity) ? o.availableQuantity : null, sold: o.listing?.soldQuantity ?? null, live: o.status === 'PUBLISHED' && !/ENDED$/.test(o.listing?.listingStatus || ''), site: o.marketplaceId };
+    },
+    async setOffer({ sku, offerId, price = null, quantity = null }) {
+      const now = await this.offer(offerId); if (now.site !== market) throw new Error('This listing isn\'t on ebay.com. Nothing was changed.');
+      const r = await mine('Update eBay listing', `${api}/sell/inventory/v1/bulk_update_price_quantity`, { method: 'POST', body: { requests: [{ sku, ...(quantity !== null && { shipToLocationAvailability: { quantity } }), offers: [{ offerId, ...(quantity !== null && { availableQuantity: quantity }), ...(price !== null && { price: { currency: 'USD', value: price.toFixed(2) } }) }] }] } });
+      const bad = (r.responses || []).find((x) => x.statusCode >= 400 || x.errors?.length); if (bad) throw new Error(`Update eBay listing: ${bad.errors?.[0]?.longMessage || bad.errors?.[0]?.message || `error ${bad.statusCode}`}`);
+    },
+
+    // Promoted Listings General: satu kempen bagi setiap listing, supaya ia boleh dihentikan sendiri-sendiri.
+    async promote(listingId, pct, name) {
+      const headers = { Authorization: `Bearer ${await getUserToken()}`, 'Content-Type': 'application/json', 'Accept-Language': 'en-US' }; const bidPercentage = pct.toFixed(1); let res;
+      try { res = await fetch(ads, { method: 'POST', headers, signal: AbortSignal.timeout(30000), body: JSON.stringify({ campaignName: name, marketplaceId: market, startDate: new Date().toISOString(), fundingStrategy: { fundingModel: 'COST_PER_SALE', bidPercentage } }) }); } catch { throw new Error('Promote on eBay: no response. Check Seller Hub, Marketing, before you try again.'); }
+      const body = await res.json().catch(() => ({})); if (!res.ok) throw new Error(`Promote on eBay: ${body.errors?.[0]?.longMessage || body.errors?.[0]?.message || `HTTP ${res.status}`}`);
+      const id = /\/ad_campaign\/([^/?]+)$/.exec(res.headers.get('location') || '')?.[1] || body.campaignId; if (!id) throw new Error('Promote on eBay: eBay didn\'t return the campaign. Check Seller Hub, Marketing.');
+      try {
+        const r = await mine('Promote on eBay', `${ads}/${id}/bulk_create_ads_by_listing_id`, { method: 'POST', body: { requests: [{ listingId, bidPercentage }] } });
+        const bad = (r.responses || []).find((x) => x.statusCode >= 400 || x.errors?.length); if (bad) throw new Error(`Promote on eBay: ${bad.errors?.[0]?.longMessage || bad.errors?.[0]?.message || `error ${bad.statusCode}`}`);
+      } catch (e) { await this.unpromote(id).catch(() => {}); throw e; } // kempen kosong tak ditinggalkan
+      return id;
+    },
+    async unpromote(id) { await mine('Stop promoting', `${ads}/${encodeURIComponent(id)}/end`, { method: 'POST' }); },
+
     get hasKeys() { return hasKeys(); },
     get canConnect() { return hasKeys() && Boolean(cfg('EBAY_RUNAME')); },
     get connected() { return Boolean(store.db.tokens.ebay); },
@@ -202,15 +262,15 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       return key;
     },
 
-    connectUrl(state) {
-      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: cfg('EBAY_CLIENT_ID'), redirect_uri: cfg('EBAY_RUNAME'), response_type: 'code', scope: SELL_SCOPES, state });
+    connectUrl(state, full = false) {
+      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: cfg('EBAY_CLIENT_ID'), redirect_uri: cfg('EBAY_RUNAME'), response_type: 'code', scope: full ? FULL_SCOPES : SELL_SCOPES, state });
     },
 
-    async finishConnect(params) {
+    async finishConnect(params, full = false) {
       const code = params.get('code');
       if (!code) throw new Error('That URL doesn\'t contain an eBay code.');
       const t = await tokenCall({ grant_type: 'authorization_code', code, redirect_uri: cfg('EBAY_RUNAME') });
-      store.db.tokens.ebay = { access: t.access_token, refresh: t.refresh_token, expires: Date.now() + (t.expires_in - 120) * 1000 };
+      store.db.tokens.ebay = { access: t.access_token, refresh: t.refresh_token, expires: Date.now() + (t.expires_in - 120) * 1000, full };
       store.save();
     },
 
