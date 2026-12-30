@@ -271,6 +271,7 @@ Buka **Themes** di menu, atau **Settings → Choose a theme** di phone. Tekan sa
 | Tema | Rupa |
 | --- | --- |
 | Stardust | Yang asal: navy, champagne dan bintang |
+| Burgundy | Logam satin burgundy atas hitam, macam telefon premium: bingkai bercahaya dan logo dalam lensa |
 | Nebula | Angkasa: planet bercincin, panel bulat terapung |
 | Clear | Minimalis cerah: putih, tiada kotak, menu teks |
 | Midnight | Minimalis gelap: hitam pekat, menu kecil supaya ruang kerja luas |

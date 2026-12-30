@@ -12,8 +12,8 @@ const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):([^;]+
 const first = vars(/:root, \[data-theme\] \{([\s\S]*?)\n\* \{/.exec(base)[1]);
 const own = Object.fromEntries([...extra.matchAll(/^\[data-theme="(\w+)"\] \{([\s\S]*?)\}\n/gm)].map((m) => [m[1], vars(m[2])]));
 
-test('tema: sepuluh nama yang sama di skrin, CSS dan server', () => {
-  assert.equal(THEMES.length, 10); assert.deepEqual(THEMES.map((t) => t.id), LOOKS); assert.equal(new Set(THEMES.map((t) => t.name)).size, 10);
+test('tema: sebelas nama yang sama di skrin, CSS dan server', () => {
+  assert.equal(THEMES.length, 11); assert.deepEqual(THEMES.map((t) => t.id), LOOKS); assert.equal(new Set(THEMES.map((t) => t.name)).size, 11);
   assert.deepEqual(Object.keys(own).toSorted(), LOOKS.filter((x) => x !== 'stardust').toSorted());
   for (const [id, v] of Object.entries(own)) for (const k of Object.keys(v)) assert.ok(k in first, `${id}: --${k} tak wujud dalam style.css`);
   assert.equal(known('nebula'), 'nebula'); for (const x of [undefined, null, '', 'NEBULA', '<b>']) assert.equal(known(x), 'stardust');
@@ -22,7 +22,7 @@ test('tema: sepuluh nama yang sama di skrin, CSS dan server', () => {
 test('tema: semua pemboleh ubah ada nilai, dan fail gambar tema ada di server sendiri', () => {
   for (const css of [base, extra]) for (const [, k] of css.matchAll(/var\(--([\w-]+)\)/g)) assert.ok(k in first, `--${k}`);
   for (const [, f] of (base + extra).matchAll(/url\(([^)]+)\)/g)) { assert.match(f, /^[\w-]+\.(svg|png)$/); assert.ok(fs.existsSync(new URL(`../public/${f}`, import.meta.url)), f); }
-  for (const f of ['planet.svg', 'batik.svg', 'rebung.svg']) assert.doesNotMatch(read(f), /<script|style=|on\w+=|href=/i);
+  for (const f of ['planet.svg', 'batik.svg', 'rebung.svg', 'satin.svg']) assert.doesNotMatch(read(f), /<script|style=|on\w+=|href=/i);
 });
 
 // Kontras minimum WCAG AA. Warna lut sinar dicampur dengan latar halaman dulu.
@@ -35,6 +35,11 @@ test('tema: teks, butang dan carta cukup jelas dalam setiap tema', () => {
   for (const { id } of THEMES) {
     const v = { ...first, ...own[id] }; const get = (k) => { let x = v[k]; while (/^var\(/.test(x)) x = v[/--([\w-]+)/.exec(x)[1]]; return hex(x); }; const solid = (k) => over(get(k), get('bg'));
     for (const [list, min] of [[WORDS, 4.5], [MARKS, 3]]) for (const [f, backs] of Object.entries(list)) for (const b of backs) { const r = ratio(over(get(f), solid(b)), solid(b)); assert.ok(r >= min, `${id}: ${f} atas ${b} hanya ${r.toFixed(2)}`); }
+  }
+  // Menu Kopitiam ada warna teks sendiri. Logam Burgundy bergradien, jadi teks disemak pada bahagian yang paling cerah.
+  const menu = vars(/^html\[data-theme="kopitiam"\] :is\([^{]*\{([^}]*)\}/m.exec(extra)[1]); const metal = own.burgundy;
+  for (const [name, f, b] of [...['ink', 'mute'].map((k) => ['kopitiam', menu[k], '#0f4a35']), ...['#4e1b29', '#561e2d', '#752c3f'].flatMap((b) => ['ink', 'mute'].map((k) => ['burgundy', metal[k], b])), ['burgundy', '#ffffff', '#8c3a50'], ['burgundy', metal.seal, '#e6a3b1']]) {
+    assert.ok(extra.includes(b), `${name}: ${b} tak diguna lagi`); const r = ratio(hex(f), hex(b)); assert.ok(r >= 4.5, `${name}: ${f} atas ${b} hanya ${r.toFixed(2)}`);
   }
 });
 

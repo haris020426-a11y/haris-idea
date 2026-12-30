@@ -14,7 +14,7 @@ import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
 import { itemNo, sellersOf, similar } from './rivals.js';
 
-export const LOOKS = ['stardust', 'nebula', 'clear', 'midnight', 'broadsheet', 'terminal', 'batik', 'pop', 'cotton', 'kopitiam']; // tema; sama dengan public/themes.js
+export const LOOKS = ['stardust', 'burgundy', 'nebula', 'clear', 'midnight', 'broadsheet', 'terminal', 'batik', 'pop', 'cotton', 'kopitiam']; // tema; sama dengan public/themes.js
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', shipFlatRm: 'Extra per parcel', shopeePostRm: 'Shopee delivery in Malaysia', promoPct: 'Promoted Listings fee', minProfitRm: 'Minimum profit', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const DAYS = 21; // eBay: jadual paling jauh tiga minggu
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
