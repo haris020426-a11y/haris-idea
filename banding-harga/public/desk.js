@@ -1,6 +1,7 @@
 // Pusat kawalan eBay: mesej pembeli, order, analitik, harga pesaing, iklan dan payout. Semua tindakan ke eBay perlu ditekan.
+import { trend } from './chart.js';
+import { beforeOf, datesOf, labelOf, lastOf, nameOf } from './span.js';
 import { bones, fullDay } from './ui.js';
-const NS = 'http://www.w3.org/2000/svg';
 const PATH = { mesej: '/desk/messages', order: '/desk/orders', analitik: '/desk/analytics', harga: '/desk/prices', iklan: '/desk/marketing', bayaran: '/desk/payouts', stok: '/desk/stock', papan: '/desk' };
 const LEVEL = { bad: ['late', '! Act now'], lower: ['late', 'Lower the price'], raise: ['late', 'Room to raise'], care: ['late', '! Check'], ok: ['ok', '✓ Good'], own: ['', 'Your choice'], none: ['', 'No advice yet'] };
 const STATE = { ship: ['late', 'To ship'], sent: ['ok', '✓ Shipped'], cancelled: ['', 'Cancelled'], unpaid: ['', 'Waiting for payment'] };
@@ -10,7 +11,7 @@ const ICON = {
 };
 export const DESK_MENU = [['mesej', 'Customer service', 'Messages'], ['order', 'Orders'], ['analitik', 'Sales analytics', 'Analytics'], ['harga', 'Price monitor', 'Prices'], ['iklan', 'Marketing'], ['bayaran', 'Payouts']].map(([k, name, brief]) => [k, name, ICON[k], brief]);
 
-export function createDeskPages({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, BOX, now: tabNow, visit }) {
+export function createDeskPages({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, BOX, spans, now: tabNow, visit }) {
   const main = $('#main'); const got = {}; const fail = {}; const last = {}; const typed = {}; let talk = null; let editing = ''; let writing = false; let claudeError = ''; let sift = 'all'; let pend = '';
   const s = (n, one, many = one + 's') => `${n.toLocaleString('en-MY')} ${n === 1 ? one : many}`;
   const signed = (n) => (n < 0 ? '−' : '') + money(Math.abs(n));
@@ -109,24 +110,37 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   }
 
   // ---- Analitik
+  // Jualan eBay ikut tempoh yang dipilih. Yang dah diambil disimpan, jadi tukar balik terus nampak.
+  const sold = {}; const soldNow = () => (getState().ebay.connected ? sold[spans.of('ebay')] : null);
+  async function loadSales() {
+    const p = spans.of('ebay'); const c = sold[p]; if (!getState().ebay.connected || (c && Date.now() - c.tried < 6e4)) return false; sold[p] = { d: c?.d, tried: Date.now() };
+    try { sold[p] = { d: await api('GET', `/desk/sales/${p}`), tried: Date.now() }; } catch (e) { sold[p] = { d: c?.d, tried: Date.now(), fail: e.message }; }
+    return p === spans.of('ebay') && JSON.stringify(sold[p]) !== JSON.stringify(c && { ...c, tried: sold[p].tried });
+  }
+  function drawSales() {
+    const box = $('#c-ebay'); const d = soldNow()?.d; if (!box || !d) return;
+    trend(box, { rows: d.buckets, now: d.at, label: (b) => labelOf(b.at, d), each: d.period === 'week' ? 72 : 56, rm: money, last: lastOf(d), note: (b) => `${money(b.rm)}, ${s(b.n, 'order')}` });
+  }
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(drawSales, 120); });
+  const showSales = () => { if (tabNow() === 'papan') { fill('desk', boardHtml()); drawSales(); } else if (tabNow() === 'analitik') views.analitik(); };
+  const pickSales = async () => { showSales(); if (await loadSales()) showSales(); };
+  function salesCard(full) {
+    const c = soldNow(); const d = c?.d; const n = d?.now; const old = d?.buckets.some((b) => b.before); const used = d?.buckets.filter((b) => b.n) || [];
+    return `<section id="ebay-sales"><div class="bar"><h3>eBay sales (RM)</h3>${spans.pick('ebay')}</div>${c?.fail ? `<p class="hint">${esc(c.fail)}</p>` : ''}${d ? `<p class="mute span-line"><span>${datesOf(d)}</span>${old ? `<span class="legend"><i class="trace"></i>Sales <i class="was"></i>${lastOf(d)}</span>` : ''}</p>` : ''}
+      <div class="chart" id="c-ebay" data-empty="No eBay sales in this period.">${d || c?.fail ? '' : bones(3)}</div>
+      ${d ? `<p class="mute">${n.orders ? `${full ? '' : `Estimated profit ${signed(n.profitRm)}${n.unknown ? `, ${s(n.unknown, 'order')} without a known cost` : ''}. `}Average order ${money(n.salesRm / n.orders)}. ` : ''}Order totals before fees, straight from eBay.${d.since ? (d.since > d.to ? ' eBay only keeps orders for two years.' : ` eBay keeps orders for two years, so this starts on ${fullDay(d.since)}.`) : ''}</p>` : ''}
+      ${used.length ? `<details><summary>Show as table</summary><table><thead><tr><th>${d.unit === 'hour' ? 'Time' : d.unit === 'month' ? 'Month' : 'Day'}</th><th class="n">Orders</th><th class="n">Sales</th></tr></thead><tbody>${used.map((x) => `<tr><td>${labelOf(x.at, d)}</td><td class="n">${x.n}</td><td class="n">${money(x.rm)}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>`;
+  }
   function analytics(d) {
-    const n = d.now; const b = d.before; const vs = (x, y, f = String) => (y ? `${x >= y ? '▲' : '▼'} ${Math.abs(Math.round((x / y - 1) * 100))}% on the 30 days before` : `${f(y)} in the 30 days before`);
-    return `<section class="tiles small">${tile('Sales, 30 days', money(n.salesRm), vs(n.salesRm, b.salesRm, money))}${tile('Orders', n.orders, vs(n.orders, b.orders))}${tile('Estimated profit', signed(n.profitRm), n.unknown ? `${s(n.unknown, 'order')} without a known cost` : 'After fees, cost and shipping', n.profitRm < 0 ? 'bad' : '')}${tile('This week\'s pace', money(d.paceRm), 'A month at this speed')}</section>
-      <section><h3>Sales each day (RM)</h3><div class="chart" id="day-chart"></div>${n.orders ? `<details><summary>Show as table</summary><table><thead><tr><th>Day</th><th class="n">Orders</th><th class="n">Sales</th></tr></thead><tbody>${d.days.filter((x) => x.n).map((x) => `<tr><td>${fullDay(x.d)}</td><td class="n">${x.n}</td><td class="n">${money(x.rm)}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>
-      <div class="cols"><section><h3>Best sellers, 90 days</h3>${d.best.length ? d.best.map((x) => `<div class="line"><span>${esc(x.title)}</span><strong>${s(x.units, 'unit')}</strong></div>`).join('') : '<p class="mute empty">No sales yet.</p>'}</section>
+    const c = soldNow(); const x = c?.d; const n = x?.now; const b = x?.before; const wait = c?.fail ? '–' : '…'; const low = spans.low('ebay');
+    const vs = (now, old, f = String) => (!b ? '' : old ? `${now >= old ? '▲' : '▼'} ${Math.abs(Math.round((now / old - 1) * 100))}% on ${beforeOf(x).replace(/^in /, '')}` : `${f(0)} ${beforeOf(x)}`);
+    return `<section class="tiles small">${tile(spans.pick('ebay', `Sales, ${low}`), n ? money(n.salesRm) : wait, n ? vs(n.salesRm, b?.salesRm, money) : '')}${tile('Orders', n ? n.orders : wait, n ? vs(n.orders, b?.orders) : '')}${tile('Estimated profit', n ? signed(n.profitRm) : wait, !n ? '' : n.unknown ? `${s(n.unknown, 'order')} without a known cost` : 'After fees, cost and shipping', n?.profitRm < 0 ? 'bad' : '')}${tile('This week\'s pace', x ? money(x.paceRm) : wait, 'A month at this speed')}</section>
+      ${salesCard(true)}
+      <div class="cols"><section><div class="bar"><h3>Best sellers</h3><small>${nameOf(spans.of('ebay'))}</small></div>${x?.best.length ? x.best.map((i) => `<div class="line"><span>${esc(i.title)}</span><strong>${s(i.units, 'unit')}</strong></div>`).join('') : `<p class="mute empty">${x ? 'No sales in this period.' : c?.fail ? 'Not available now.' : 'Checking eBay…'}</p>`}</section>
       <section><h3>Seller level</h3>${d.level ? `<p class="big">${esc(d.level)}</p><p class="mute">eBay checks this monthly. Late shipping, unsolved cases and cancelling orders bring it down.</p>` : `<p class="mute">${d.extra ? 'eBay hasn\'t rated your account yet.' : 'Log in to eBay again in Settings to see it.'}</p>`}</section></div>
       <section><h3>How each listing is doing, 30 days</h3>${d.listings ? (d.listings.length ? d.listings.map((x) => `<div class="line"><span><button class="link plan-name" data-open="${x.id}">${esc(x.title)}</button><small>Shown ${x.shown.toLocaleString('en-MY')} times · opened ${x.views.toLocaleString('en-MY')} · sold ${x.sold}</small><small>${x.say}</small></span>${tag(LEVEL[x.level])}</div>`).join('') : '<p class="mute empty">No live listings.</p>') : d.trafficError ? `<p class="hint">${esc(d.trafficError)}</p>` : '<p class="mute">Log in to eBay again in <button class="link" data-tab="tetapan">Settings</button> to see how many people view each listing.</p>'}</section>`;
   }
-  const svg = (t, a, p) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); p?.append(n); return n; };
-  function chart() {
-    const box = $('#day-chart'); const d = got.analitik; if (!box || !d) return; const w = box.clientWidth || 600; const h = 210; const L = 48; const T = 10; const B = 26; const max0 = Math.max(...d.days.map((x) => x.rm)); const step = [25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000].find((k) => k * 4 >= max0) || Math.ceil(max0 / 4); const max = step * 4; const band = (w - L - 8) / d.days.length; const y = (v) => T + (h - T - B) * (1 - v / max);
-    const root = svg('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, role: 'img', 'aria-label': `Sales each day for 30 days, ${money(d.now.salesRm)} in total` });
-    for (let i = 0; i <= 4; i++) { svg('line', { x1: L, x2: w - 8, y1: y(step * i), y2: y(step * i), class: 'gridline' }, root); svg('text', { x: L - 8, y: y(step * i) + 4, 'text-anchor': 'end' }, root).textContent = (step * i).toLocaleString('en-MY'); }
-    const every = Math.ceil(d.days.length / Math.max(2, Math.floor(w / 70)));
-    d.days.forEach((x, i) => { const cx = L + band * (i + 0.5); const bw = Math.min(24, band - 2); const g = svg('g', { class: 'band' }, root); svg('rect', { x: cx - band / 2, y: T, width: band, height: h - T - B, class: 'hit' }, g); if (x.rm) { const top = Math.min(y(x.rm), y(0) - 2); const r = Math.min(4, bw / 2, y(0) - top); svg('path', { class: 'in', d: `M${cx - bw / 2} ${y(0)}V${top + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y(0)}z` }, g); } svg('title', {}, g).textContent = `${fullDay(x.d)}: ${money(x.rm)}, ${s(x.n, 'order')}`; if (i % every === 0) svg('text', { x: cx, y: h - 6, 'text-anchor': 'middle' }, root).textContent = fullDay(x.d).replace(/ \d{4}$/, ''); });
-    box.replaceChildren(root); if (!max0) { const p = document.createElement('p'); p.className = 'nothing'; p.textContent = 'No sales in the last 30 days.'; box.append(p); }
-  }
-  after.analitik = chart; let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(chart, 120); });
+  after.analitik = () => { drawSales(); loadSales().then((ok) => { if (ok && tabNow() === 'analitik') views.analitik(); }); };
 
   // ---- Harga pesaing
   // Untung pada harga yang sedang ditaip. Maklumat sahaja: harga apa pun boleh dihantar.
@@ -169,14 +183,15 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   // Atas Dashboard: empat angka, apa yang perlu dibuat dulu, dan menu sistem.
   function board() {
     if (getState().phone) return '';
-    load('papan').then(() => { fill('desk', boardHtml()); badges(); }); return `<div id="desk">${boardHtml()}</div>`;
+    load('papan').then(() => { badges(); showSales(); }); loadSales().then((ok) => { if (ok) showSales(); }); return `<div id="desk">${boardHtml()}</div>`;
   }
   function boardHtml() {
     const d = got.papan; const e = getState().ebay; const wait = '…'; const v = (x, f = String) => (!d ? wait : x === null || x === undefined ? '–' : f(x)); const later = !e.connected ? 'Connect eBay' : 'Not available now';
+    const c = soldNow(); const x = c?.d; const n = x?.now; const low = spans.low('ebay'); const hold = e.connected && !c?.fail ? wait : '–'; const shut = hold === wait ? 'Checking eBay…' : later; const vs = (y, f = String) => (!x.before ? 'Before fees' : y ? `${f(y)} ${beforeOf(x)}` : `None ${beforeOf(x)}`);
     const note = { mesej: !e.extra ? 'Needs a new eBay login' : d?.replies ? `${d.replies} to approve` : 'Suggested replies', stok: d?.stock ? `${s(d.stock, 'listing')} to check` : `${s(getState().items.length, 'product')}`, order: d?.late ? `${d.late} late` : d?.ship ? `${d.ship} to ship` : 'Ship and send tracking', analitik: d?.sales ? `${money(d.sales)} in 30 days` : 'Sales, views and seller level', harga: d?.prices ? `${d.prices} to review` : 'Compare with other sellers', iklan: d?.ads ? `${d.ads} promoted` : 'Tips and ads', bayaran: !e.extra ? 'Needs a new eBay login' : 'Balance and payouts' };
     const hot = { mesej: d?.replies, stok: d?.stock, order: d?.late, harga: d?.prices };
-    return `<section class="tiles">${tile('eBay sales, 30 days', v(d?.sales, money), d?.sales == null && d ? later : 'Before fees', d?.sales ? 'good' : '')}${tile('Orders', v(d?.orders), d?.ship ? `${d.ship} to ship` : d?.orders == null && d ? later : 'In 30 days')}${tile('Active listings', v(d?.active), 'Published from this app')}${tile('Unread messages', v(d?.unread), d?.unread == null && d ? (e.connected && !e.extra ? '<button class="link" data-tab="mesej">Turn on</button>' : later) : d?.unread ? 'Waiting for you' : 'All read', d?.unread ? 'hot' : '')}</section>
-      <div class="cols"><section><h3>Do this first</h3>${d?.error ? `<p class="hint">${esc(d.error)}</p>` : ''}${d?.todo.length ? d.todo.map((t) => `<div class="line"><span>${esc(t.text)}</span><button data-tab="${t.tab}">Open</button></div>`).join('') : `<p class="mute empty">${d ? 'Nothing urgent on eBay.' : 'Checking eBay…'}</p>`}</section>
+    return `<section class="tiles">${tile(spans.pick('ebay', `eBay sales, ${low}`), n ? money(n.salesRm) : hold, n ? vs(x.before?.salesRm, money) : shut, n?.salesRm ? 'good' : '')}${tile(`Orders, ${low}`, n ? n.orders : hold, d?.ship ? `${d.ship} to ship` : n ? vs(x.before?.orders) : shut)}${tile('Active listings', v(d?.active), 'Published from this app')}${tile('Unread messages', v(d?.unread), d?.unread == null && d ? (e.connected && !e.extra ? '<button class="link" data-tab="mesej">Turn on</button>' : later) : d?.unread ? 'Waiting for you' : 'All read', d?.unread ? 'hot' : '')}</section>
+      <div class="cols"><div><section><h3>Do this first</h3>${d?.error ? `<p class="hint">${esc(d.error)}</p>` : ''}${d?.todo.length ? d.todo.map((t) => `<div class="line"><span>${esc(t.text)}</span><button data-tab="${t.tab}">Open</button></div>`).join('') : `<p class="mute empty">${d ? 'Nothing urgent on eBay.' : 'Checking eBay…'}</p>`}</section>${e.connected ? salesCard() : ''}</div>
       <section><h3>eBay manager</h3><div class="sys">${[DESK_MENU[0], ['stok', 'Products and stock', ICON.stok], ...DESK_MENU.slice(1)].map(([k, name, path]) => `<button data-tab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span><strong>${name}</strong><small class="${hot[k] ? 'warm' : ''}">${note[k]}</small></span><i aria-hidden="true">›</i></button>`).join('')}</div></section></div>`;
   }
   const badge = (k) => { const d = got.papan; const n = k === 'mesej' ? d?.replies : k === 'order' ? d?.ship : 0; return n ? `<i>${n}</i>` : ''; };
@@ -199,7 +214,7 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   });
   function click(b) {
     const d = b.dataset;
-    if ('deskFresh' in d) run(async () => { const k = tabNow(); await api('POST', '/desk/refresh'); await load(k, true); views[k]?.(); }, b);
+    if ('deskFresh' in d) run(async () => { const k = tabNow(); await api('POST', '/desk/refresh'); for (const p in sold) delete sold[p]; await load(k, true); views[k]?.(); }, b);
     else if ('deskClose' in d) $('#dialog').close();
     else if ('deskStock' in d) run(async () => { await api('POST', '/desk/refresh'); await load('stok', true); fill('desk-stock', stockRows()); }, b);
     else if (d.talk) run(async () => { pend = d.talk; const c = await api('GET', `/desk/messages/${encodeURIComponent(d.talk)}`); if (pend !== d.talk || tabNow() !== 'mesej') return; talk = c; views.mesej(); scrollTo(0, 0); }, b);
@@ -218,5 +233,5 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
     else return false;
     return true;
   }
-  return { views, click, board, stockPart, badge, onBadges: (fn) => { badges = fn; }, leave: () => { talk = null; editing = ''; } };
+  return { views, click, board, drawSales, pickSales, stockPart, badge, onBadges: (fn) => { badges = fn; }, leave: () => { talk = null; editing = ''; } };
 }

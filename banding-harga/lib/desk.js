@@ -3,7 +3,7 @@
 // Mesej dan nama pembeli dibaca terus dari eBay dan tak pernah ditulis ke fail.
 import { UserError, str } from './core.js';
 import { PAID, amount, cancelled, toRm } from './orders.js';
-import { nowLocal } from './ledger.js';
+import { nowLocal, slotsOf, spanDates, spanOf } from './ledger.js';
 import { draftReply, plain, understand } from './reply.js';
 import { offEbay } from './safety.js';
 import { sellersOf } from './rivals.js';
@@ -20,7 +20,7 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
     const old = kept.get(key); if (old && Date.now() - old.at < FRESH) return old.value;
     const value = await get(); kept.set(key, { at: Date.now(), value }); return value;
   }
-  const forget = (...keys) => { if (keys.length) keys.forEach((k) => kept.delete(k)); else kept.clear(); };
+  const forget = (...keys) => { if (keys.length) keys.forEach((k) => kept.delete(k)); else { kept.clear(); past = null; } };
   const quietly = async (get) => { try { return { value: await get() }; } catch (e) { return { error: e.message }; } };
   const once = async (key, fn) => { if (doing.has(key)) throw new UserError('That is already being sent. Wait a moment.', 409); doing.add(key); try { return await fn(); } finally { doing.delete(key); } };
 
@@ -143,15 +143,28 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
 
   // ---- Analitik
   const traffic = () => keep('traffic', async () => (live().length ? ebay.traffic(live().map((i) => String(i.listingId))) : {}));
+  const DAY = 864e5; const KL = 8 * 36e5; const HISTORY = 729; // hari: sejauh mana eBay simpan order
+  // 90 hari terakhir sentiasa segar. Yang lebih lama jarang berubah, jadi disimpan 30 minit dan hanya diambil sejauh yang diperlukan.
+  let past = null;
+  async function ordersFrom(ms) {
+    const recent = await orders(); const line = Date.now() - 89 * DAY; if (ms >= line) return recent;
+    if (!past || past.from > ms || Date.now() - past.at > 6 * FRESH) past = { from: ms, at: Date.now(), list: await ebay.orders(ms, line) };
+    const seen = new Set(recent.map((o) => o.orderId)); return [...recent, ...past.list.filter((o) => !seen.has(o.orderId))];
+  }
+  const paidList = (list) => list.filter((o) => PAID.includes(o.orderPaymentStatus) && !cancelled(o)).map(orderOf).map((o) => ({ ...o, local: nowLocal(new Date(o.at)) }));
+  const sum = (xs) => ({ orders: xs.length, salesRm: round2(xs.reduce((n, o) => n + o.totalRm, 0)), units: xs.reduce((n, o) => n + o.lines.reduce((m, l) => m + l.qty, 0), 0), profitRm: round2(xs.reduce((n, o) => n + (o.profitRm || 0), 0)), unknown: xs.filter((o) => o.profitRm === null).length });
+  // Jualan eBay untuk mana-mana tempoh, berbanding tempoh sebelumnya sampai tahap yang sama.
+  async function sales(text) {
+    const now = nowLocal(); const r = spanOf(text, now); const today = spanOf('today', now).start; const first = today - HISTORY * DAY; const s = slotsOf(r, { rm: 0, n: 0 }); const whole = r.prev >= first;
+    const list = paidList(await ordersFrom((whole ? r.prev : Math.max(r.start, first)) - KL)); const mine = []; const old = []; const limit = new Date(s.prevEnd).toISOString().slice(0, 16);
+    for (const o of list) { const b = s.now(o.local); const w = s.was(o.local); if (b) { mine.push(o); b.rm = round2(b.rm + o.totalRm); b.n++; } else if (w && whole) { w.before = round2(w.before + o.totalRm); if (o.local <= limit) old.push(o); } }
+    const best = new Map(); for (const o of mine) for (const l of o.lines) { const b = best.get(l.title) || { title: l.title, itemId: l.itemId, units: 0 }; b.units += l.qty; best.set(l.title, b); }
+    const week = new Date(today - 6 * DAY).toISOString().slice(0, 16);
+    return { ...spanDates(r), at: now, buckets: s.buckets, now: sum(mine), before: whole ? sum(old) : null, since: r.start < first ? new Date(first).toISOString().slice(0, 10) : null, best: [...best.values()].sort((a, b) => b.units - a.units).slice(0, 8), paceRm: round2((list.filter((o) => o.local >= week).reduce((n, o) => n + o.totalRm, 0) / 7) * 30) };
+  }
   async function analytics() {
-    const list = (await orders()).filter((o) => PAID.includes(o.orderPaymentStatus) && !cancelled(o)).map(orderOf); const day = (iso) => nowLocal(new Date(iso)).slice(0, 10);
-    const days = Array.from({ length: 30 }, (_, i) => day(Date.now() - (29 - i) * 864e5)); const old = new Set(Array.from({ length: 30 }, (_, i) => day(Date.now() - (30 + i) * 864e5))); const by = Object.fromEntries(days.map((d) => [d, { rm: 0, n: 0 }]));
-    const sum = (xs) => ({ orders: xs.length, salesRm: round2(xs.reduce((n, o) => n + o.totalRm, 0)), units: xs.reduce((n, o) => n + o.lines.reduce((m, l) => m + l.qty, 0), 0), profitRm: round2(xs.reduce((n, o) => n + (o.profitRm || 0), 0)), unknown: xs.filter((o) => o.profitRm === null).length });
-    const now = list.filter((o) => by[day(o.at)]); for (const o of now) { by[day(o.at)].rm = round2(by[day(o.at)].rm + o.totalRm); by[day(o.at)].n++; }
-    const best = new Map(); for (const o of list) for (const l of o.lines) { const b = best.get(l.title) || { title: l.title, itemId: l.itemId, units: 0 }; b.units += l.qty; best.set(l.title, b); }
-    const week = now.filter((o) => days.slice(-7).includes(day(o.at))).reduce((n, o) => n + o.totalRm, 0);
     const [t, lv] = ebay.extra ? await Promise.all([quietly(traffic), quietly(() => keep('level', () => ebay.standards()))]) : [{}, {}]; const p = (lv.value || []).filter((x) => x.program === 'PROGRAM_US' || x.defaultProgram).find((x) => x.cycle?.cycleType === 'CURRENT') || lv.value?.[0];
-    return { extra: Boolean(ebay.extra), days: days.map((d) => ({ d, ...by[d] })), now: sum(now), before: sum(list.filter((o) => old.has(day(o.at)))), paceRm: round2((week / 7) * 30), best: [...best.values()].sort((a, b) => b.units - a.units).slice(0, 8), level: p ? LEVEL[p.standardsLevel] || p.standardsLevel : null, trafficError: t.error || null,
+    return { extra: Boolean(ebay.extra), level: p ? LEVEL[p.standardsLevel] || p.standardsLevel : null, trafficError: t.error || null,
       listings: t.value ? live().map((i) => { const x = t.value[i.listingId] || { shown: 0, views: 0, sold: 0 }; return { id: i.id, title: i.listing.title, ...x, ...reading(x, i) }; }).sort((a, b) => b.views - a.views) : null };
   }
   function reading(x, it) {
@@ -246,6 +259,7 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
       });
     }
     if (p === '/api/desk/analytics' && get) { need(); return analytics(); }
+    const sp = /^\/api\/desk\/sales\/([\w~-]{3,24})$/.exec(p); if (sp && get) { need(); return sales(sp[1]); }
     if (p === '/api/desk/prices' && get) return { hasKeys: Boolean(ebay.hasKeys), rates: tools.rates(), rows: live().map(advise).sort((x, y) => ORDER.indexOf(x.level) - ORDER.indexOf(y.level)) };
     if (p === '/api/desk/prices/check' && post) { if (!ebay.hasKeys) throw new UserError('Add your eBay keys in Settings first.'); await checking; const n = await lookAll(b.id ? [find(b.id)] : live()); return { n }; }
     if (p === '/api/desk/prices/set' && post) {

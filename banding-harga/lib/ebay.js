@@ -230,12 +230,13 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       try { await this.search('lunch box'); return { ok: true, search: true }; } catch (e) { return { ok: true, search: false, reason: e.message }; }
     },
 
-    // Order 90 hari lepas. Baca sahaja.
-    async orders() {
+    // Order 90 hari lepas, atau dari tarikh yang diminta. eBay simpan order sampai dua tahun. Baca sahaja.
+    async orders(from, to) {
       const headers = { Authorization: `Bearer ${await getUserToken()}` };
-      const filter = `creationdate:[${new Date(Date.now() - 90 * 864e5).toISOString()}..]`;
+      const filter = `creationdate:[${new Date(from ?? Date.now() - 90 * 864e5).toISOString()}..${to ? new Date(to).toISOString() : ''}]`; const most = from === undefined ? 1000 : 5000;
       const all = [];
-      for (let offset = 0; offset < 1000; offset += 200) {
+      for (let offset = 0; ; offset += 200) {
+        if (offset >= most) { if (from === undefined) break; throw new Error('There are more than 5,000 orders in this period. Pick a shorter one.'); }
         const r = await requestJson('eBay orders', `${api}/sell/fulfillment/v1/order?` + new URLSearchParams({ filter, limit: '200', offset: String(offset) }), { headers });
         all.push(...(r.orders || []));
         if (!r.next) break;

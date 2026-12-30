@@ -226,6 +226,8 @@ Pengiraan ni datang daripada buku kau, dan digunakan di halaman barang, Approval
 
 **Profit and loss** di Dashboard dan Money tunjuk untung sebenar: jualan, tolak yuran, tolak kos barang yang terjual, tolak belanja. Stok yang belum terjual tak dikira sebagai rugi.
 
+**Tengok jualan lama:** kad **eBay sales**, **Money in and out** dan **Profit and loss** masing-masing ada butang tempoh. Tekan dan pilih Today, This week, This month, This year, Last 30 days atau **Custom range**. Dalam Custom range ada pintasan Yesterday, Last week, Last month dan Last year, atau isi tarikh sendiri. Setiap kad berubah sendiri; butang tempoh di atas Dashboard mengubah semuanya sekali. Garis putus-putus ialah tempoh sebelumnya. eBay simpan order sampai dua tahun sahaja, jadi jualan eBay yang lebih lama tak boleh ditunjuk.
+
 ## ROI dan General
 
 - **ROI** = untung dibanding duit yang kau keluarkan (barang, pos, kos lain). ROI 60% bermaksud belanja RM100, untung RM60 selepas yuran. **Margin** = untung dibanding harga jual.

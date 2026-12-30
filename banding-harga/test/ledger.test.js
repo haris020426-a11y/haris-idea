@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { nowLocal, report, stockOf, toCsv, validAt } from '../lib/ledger.js';
+import { nowLocal, periodOf, readSpan, report, stockOf, toCsv, validAt } from '../lib/ledger.js';
 import { createApp } from '../server.js';
 
 const L = [
@@ -86,4 +86,26 @@ test('garis tempoh sebelumnya jatuh pada petak yang sama', () => {
   const m = at('month', '2026-02-10T10:00', [inc('2026-01-03T10:00', 20), inc('2026-01-31T10:00', 30)]);
   assert.equal(m[2], 20); assert.equal(m.at(-1), 30);
   assert.equal(at('year', '2026-02-10T10:00', [inc('2025-06-03T10:00', 12)])[5], 12);
+});
+
+test('tempoh sendiri: petak, tempoh sebelumnya dan jumlah sama', () => {
+  const now = '2026-12-24T03:47'; const sum = (r, k) => r.buckets.reduce((s, b) => s + b[k], 0); const inc = (at, amountRm) => ({ type: 'income', at, amountRm });
+  const X = [inc('2026-10-31T23:59', 7), inc('2026-11-01T00:00', 10), inc('2026-11-30T23:59', 20), inc('2026-12-01T00:00', 40)];
+  const nov = periodOf(X, '2026-11-01~2026-11-30', now); assert.deepEqual([nov.current.moneyIn, nov.previous.moneyIn, nov.unit, nov.buckets.length, nov.days, nov.from, nov.to], [30, 7, 'day', 30, 30, '2026-11-01', '2026-11-30']); assert.equal(nov.buckets.at(-1).moneyIn, 20); assert.equal(nov.buckets.at(-1).before, 7);
+  for (const [p, n, unit] of [['30d', 30, 'day'], ['2026-12-23~2026-12-23', 24, 'hour'], ['2026-01-15~2026-12-24', 12, 'month'], ['2025-11-20~2026-02-03', 76, 'day']]) { const r = periodOf(L, p, now); assert.deepEqual([r.buckets.length, r.unit], [n, unit], p); for (const k of ['moneyIn', 'moneyOut', 'unitsIn', 'unitsOut']) assert.equal(sum(r, k), r.current[k], `${p} ${k}`); }
+  assert.equal(periodOf([inc('2026-01-14T10:00', 5), inc('2026-01-15T10:00', 6)], '2026-01-15~2026-12-24', now).current.moneyIn, 6);
+});
+
+test('tempoh sendiri: tarikh pelik tak merosakkan kiraan', () => {
+  const now = '2026-12-24T03:47'; const r = (x) => readSpan(x, now);
+  assert.equal(r('2026-11-30~2026-11-01'), '2026-11-01~2026-11-30'); assert.equal(r('2026-12-20~2027-05-01'), '2026-12-20~2026-12-24'); assert.equal(r('0001-01-01~2026-12-24'), '2016-01-01~2026-12-24');
+  for (const x of [null, '', 'x', '2026-02-30~2026-03-01', '__proto__', '2026-01-01']) assert.equal(r(x), 'today', String(x));
+});
+
+test('API: Money dan Profit and loss ada tempoh sendiri, dan tak dihantar dua kali', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const app = createApp({ env: {}, dataDir }); await new Promise((r) => app.listen(0, '127.0.0.1', r)); t.after(() => { app.closeAllConnections(); app.close(); });
+  const get = async (q) => (await fetch(`http://127.0.0.1:${app.address().port}/api/state?${q}`)).json();
+  const a = await get('period=month&money=year&profit=2026-01-01~2026-01-31'); assert.deepEqual([a.report.period, a.cards.money.period, a.cards.profit.period], ['month', 'year', '2026-01-01~2026-01-31']); assert.equal(a.cards.money.payouts, undefined);
+  assert.deepEqual((await get('period=week&money=week&profit=week')).cards, {}); assert.deepEqual((await get('')).cards, {});
 });

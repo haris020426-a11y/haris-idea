@@ -5,6 +5,7 @@ import { createSold } from './sold.js';
 import { createBooks } from './books.js';
 import { createGuide } from './guide.js';
 import { createReports } from './reports.js';
+import { createSpans } from './span.js';
 import { remember } from './ui.js';
 import { createThemes, THEMES } from './themes.js';
 import { createAgentPage } from './agent.js';
@@ -17,7 +18,6 @@ const main = $('#main');
 const dialog = $('#dialog');
 let state = null;
 let tab = 'papan';
-let period = 'today';
 let setup = null; // polisi dan lokasi eBay yang dah dimuat
 let tested = null; // keputusan uji key eBay
 let landed = null; // alamat selepas log masuk eBay
@@ -74,7 +74,7 @@ async function run(fn, btn) {
 // Jawapan lama yang lambat sampai tak boleh timpa yang baru.
 let asked = 0; let applied = 0; let print = ''; let loadedAt = 0;
 async function load() {
-  const mine = ++asked; const next = await api('GET', `/state?period=${period}&open=${encodeURIComponent(products.wanted() || '')}`); if (mine < applied) return false;
+  const mine = ++asked; const next = await api('GET', `/state?${spans.query()}&open=${encodeURIComponent(products.wanted() || '')}`); if (mine < applied) return false;
   applied = mine; loadedAt = Date.now(); state = next; themes.follow(); const now = JSON.stringify(next); const same = now === print; print = now; state = next; return !same;
 }
 async function refresh() { await load(); render(); }
@@ -218,10 +218,11 @@ function confirmBox(title, text, yes, fn) {
 }
 
 const people = createPeople({ $, esc, api, run, refresh, toast, confirmBox, getState: () => state });
-const desk = createDeskPages({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, BOX, now: () => tab });
+const spans = createSpans({ $, esc, getState: () => state, today: () => new Date(Date.now() + 288e5).toISOString().slice(0, 10) });
+const desk = createDeskPages({ spans, $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, BOX, now: () => tab });
 desk.onBadges(() => { for (const k of EBAY) { const b = $(`#nav [data-tab="${k}"]`); if (!b) continue; b.querySelector('i')?.remove(); b.insertAdjacentHTML('beforeend', desk.badge(k)); } });
 const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, visit });
-const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books, desk });
+const track = createTrack({ spans, $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books, desk });
 const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, visit });
 const agent = createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState: () => state, BOX });
 const low = createLowPage({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, BOX });
@@ -232,9 +233,9 @@ const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirm
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (people.click(b) || desk.click(b) || low.click(b) || agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
+  if (spans.click(b) || people.click(b) || desk.click(b) || low.click(b) || agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
-  if (d.period) { period = d.period; for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); run(refresh); }
+  if (d.period) { spans.page(d.period); for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); run(refresh); }
   else if (d.tab) { tab = d.tab; reports.leave(); desk.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); visit(); }
   else if ('export' in d) run(backend.exportCsv, b);
   else if ('rate' in d) run(async () => { await api('POST', '/rate'); await refresh(); toast('Rate updated.'); }, b);
@@ -249,6 +250,9 @@ document.addEventListener('click', (e) => {
   else if (d.connect) { const w = open('', '_blank'); if (w) w.opener = null; run(async () => { try { const { url } = await api('GET', `/connect/${d.connect}${'basic' in d ? '?basic=1' : ''}`); if (w) w.location = url; else location = url; } catch (x) { w?.close(); throw x; } }, b); }
 });
 
+// Tempoh satu kad berubah: eBay dibaca berasingan, yang lain datang bersama data halaman.
+spans.onChange((k) => (k === 'ebay' ? desk.pickSales() : run(refresh)));
+
 // Gambar yang tak dapat dibuka diganti dengan kotak.
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.outerHTML = BOX; }, true);
 
@@ -262,12 +266,12 @@ const boot = (was) => run(async () => {
   if (back.has('state') && (back.has('code') || back.has('error'))) { landed = location.href; history.replaceState(null, '', '/'); }
   shared = [...new Set(['share_title', 'share_text', 'share_url'].map((k) => back.get(k)).filter(Boolean))].join(' ');
   if (shared) history.replaceState(null, '', '/');
-  if (was?.tab) { tab = was.tab; period = was.period; products.show(was.open); }
+  if (was?.tab) { tab = was.tab; spans.put(was.spans); products.show(was.open); }
   if (!was?.tab && !backend.phone && !landed && !shared) read();
   try { await backend.start(changed); } catch (e) { main.textContent = e.message; return; }
   await refresh(); await land();
   if (was?.q && $('#q')) $('#q').value = was.q;
 });
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ tab, period, open: products.opened(), q: $('#q')?.value || '' }));
+hot?.snapshot?.(() => ({ tab, spans: spans.all(), open: products.opened(), q: $('#q')?.value || '' }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

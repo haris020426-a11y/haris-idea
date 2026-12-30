@@ -83,7 +83,7 @@ test('stok dan iklan: amaran, had untung, sekali sahaja', async (t) => {
 });
 
 test('analitik, payout dan ringkasan; mod simulasi dan login lama tak boleh mengubah eBay', async (t) => {
-  const call = await start(t); const a = (await call('GET', '/api/desk/analytics')).body; assert.equal(a.now.orders, 2); assert.equal(a.now.salesRm, 320); assert.equal(a.days.length, 30); assert.equal(a.level, 'Above Standard'); assert.equal(a.listings[0].views, 40);
+  const call = await start(t); const a = (await call('GET', '/api/desk/analytics')).body; assert.equal(a.level, 'Above Standard'); assert.equal(a.listings[0].views, 40);
   assert.equal((await call('GET', '/api/desk/payouts')).body.funds.hold.value, 20); const d = (await call('GET', '/api/desk')).body; assert.deepEqual([d.unread, d.orders, d.ship, d.active], [1, 2, 1, 1]); assert.match(d.todo[0].text, /don't have in hand|problem/);
   const sim = await start(t, { live: false }); for (const [p, b] of [['/prices/set', { id: ID, price: 39 }], ['/stock', { id: ID, quantity: 1 }], ['/ads', { id: ID, pct: 3 }], ['/orders/O-1/ship', { carrier: 'DHL', tracking: 'AB1234567' }], ['/messages/C2/send', { text: 'Hi' }]]) assert.equal((await sim('POST', '/api/desk' + p, b)).status, 409, p); assert.equal(sim.log.length, 0);
   const old = await start(t, { extra: false }); assert.equal((await old('GET', '/api/desk/messages')).status, 409); assert.equal((await old('GET', '/api/desk/orders')).status, 200); assert.equal((await old('GET', '/api/desk')).body.unread, null);
@@ -128,4 +128,16 @@ test('cadangan balasan: nama kedai tak diketahui, jadi mesej kau sendiri tak dij
 test('Claude automatik: boleh dimatikan', async (t) => {
   const call = await start(t, { reader: { hasKey: true, reply: async () => 'Hi' } }); assert.equal((await call('GET', '/api/desk/messages')).body.auto, true);
   await call('POST', '/api/desk/replies/auto', { on: false }); assert.equal((await call('GET', '/api/desk/messages')).body.auto, false);
+});
+
+test('jualan eBay ikut tempoh: 90 hari dari order biasa, tarikh lama diambil sampai dua tahun', async (t) => {
+  const day = (d) => ago(d * 24); const asked = []; const all = [order('N1', { creationDate: ago(0) }), order('N2', { creationDate: day(20) }), order('N3', { creationDate: day(40) }), order('X1', { creationDate: day(10), orderPaymentStatus: 'FULLY_REFUNDED' }), order('T1', { creationDate: day(200) }), order('T2', { creationDate: day(400) })];
+  const call = await start(t, { ebay: { orders: async (from, to) => { asked.push(from); const lo = from ?? Date.now() - 90 * 864e5; return all.filter((o) => Date.parse(o.creationDate) >= lo && Date.parse(o.creationDate) <= (to ?? Date.now())); } } });
+  const get = async (p) => (await call('GET', '/api/desk/sales/' + p)).body; const d = (n) => new Date(Date.now() - n * 864e5 + 288e5).toISOString().slice(0, 10);
+  const m = await get('30d'); assert.deepEqual([m.now.orders, m.now.salesRm, m.now.units, m.before.orders, m.buckets.length], [2, 320, 2, 1, 30]); assert.equal(m.buckets.at(-1).rm, 160); assert.equal(m.best[0].units, 2); assert.deepEqual(asked, [undefined], 'tempoh dekat tak minta order lama');
+  assert.equal((await get('today')).now.orders, 1);
+  const old = await get(`${d(210)}~${d(190)}`); assert.deepEqual([old.now.orders, old.unit, old.since, old.from], [1, 'day', null, d(210)]); assert.ok(asked.at(-1) > 0);
+  const n = asked.length; await get(`${d(205)}~${d(195)}`); assert.equal(asked.length, n, 'yang dah diambil dipakai semula');
+  const far = await get(`${d(900)}~${d(0)}`); assert.deepEqual([far.now.orders, far.unit, far.since, far.before], [5, 'month', d(729), null]); assert.ok(asked.at(-1) > Date.now() - 731 * 864e5, 'tak melebihi dua tahun');
+  assert.ok(!JSON.stringify([m, old, far]).includes('pembeli-rahsia')); assert.equal((await call('GET', '/api/desk/sales/a%2Fb')).status, 404);
 });

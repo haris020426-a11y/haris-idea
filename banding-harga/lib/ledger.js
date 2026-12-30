@@ -38,16 +38,35 @@ export function stockOf(ledger, itemId) {
   return { onHand, unitsIn, unitsOut, moves, avgCostRm, valueRm: boughtQty ? round2((boughtRm / boughtQty) * Math.max(onHand, 0)) : null };
 }
 
-function range(period, now) {
-  const d = new Date(toMs(now));
-  const [y, m, day] = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
-  const at = (...a) => Date.UTC(...a);
-  if (period === 'week') { const s = at(y, m, day) - ((d.getUTCDay() + 6) % 7) * DAY; return { start: s, prev: s - 7 * DAY, n: 7, edge: (i) => s + i * DAY, was: (i) => s + (i - 7) * DAY }; }
-  if (period === 'month') return { start: at(y, m, 1), prev: at(y, m - 1, 1), n: new Date(at(y, m + 1, 0)).getUTCDate(), edge: (i) => at(y, m, 1 + i), was: (i) => at(y, m - 1, 1 + i) };
-  if (period === 'year') return { start: at(y, 0, 1), prev: at(y - 1, 0, 1), n: 12, edge: (i) => at(y, i, 1), was: (i) => at(y - 1, i, 1) };
-  const s = at(y, m, day);
-  return { start: s, prev: s - DAY, n: 24, edge: (i) => s + i * 36e5, was: (i) => s - DAY + i * 36e5 };
+// Tempoh yang boleh dipilih: nama di bawah, atau tarikh sendiri 'YYYY-MM-DD~YYYY-MM-DD'.
+const SPANS = ['today', 'week', '30d', 'month', 'year'];
+export function readSpan(text, now) {
+  const m = /^(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/.exec(text || ''); if (!m) return SPANS.includes(text) ? text : 'today';
+  const today = now.slice(0, 10); let [a, b] = [m[1], m[2]].sort().map((d) => (d > today ? today : d)); if (!validAt(a + 'T00:00') || !validAt(b + 'T00:00')) return 'today';
+  const oldest = `${b.slice(0, 4) - 10}-01-01`; if (a < oldest) a = oldest; return `${a}~${b}`;
 }
+export function spanOf(text, now) {
+  const span = readSpan(text, now); const d = new Date(toMs(now)); const [y, m, day] = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
+  const at = (...a) => Date.UTC(...a); const today = at(y, m, day); const over = toMs(now);
+  // Tempoh sebelumnya sama panjang dan bersambung, kecuali bulan dan tahun yang ikut kalendar.
+  const fixed = (start, days, end, unit, n, edge) => ({ span, unit, days, n, start, end: Math.min(end, over), prev: start - days * DAY, edge, was: (i) => edge(i) - days * DAY });
+  const hourly = (s) => fixed(s, 1, s + DAY - 6e4, 'hour', 24, (i) => s + i * 36e5); const daily = (s, n, end = over) => fixed(s, n, end, 'day', n, (i) => s + i * DAY);
+  if (span === 'week') return daily(today - ((d.getUTCDay() + 6) % 7) * DAY, 7);
+  if (span === '30d') return daily(today - 29 * DAY, 30);
+  if (span === 'month') { const n = new Date(at(y, m + 1, 0)).getUTCDate(); return { span, unit: 'day', days: n, n, start: at(y, m, 1), end: over, prev: at(y, m - 1, 1), edge: (i) => at(y, m, 1 + i), was: (i) => at(y, m - 1, 1 + i) }; }
+  if (span === 'year') return { span, unit: 'month', days: 365, n: 12, start: at(y, 0, 1), end: over, prev: at(y - 1, 0, 1), edge: (i) => at(y, i, 1), was: (i) => at(y - 1, i, 1) };
+  if (span === 'today') return hourly(today);
+  const [a, b] = span.split('~').map((x) => toMs(x + 'T00:00')); const days = (b - a) / DAY + 1; const end = b + DAY - 6e4;
+  if (days === 1) return hourly(a); if (days <= 92) return daily(a, days, end);
+  const [y0, m0, y1, m1] = [a, b].flatMap((x) => [new Date(x).getUTCFullYear(), new Date(x).getUTCMonth()]);
+  return fixed(a, days, end, 'month', (y1 - y0) * 12 + m1 - m0 + 1, (i) => (i ? at(y0, m0 + i, 1) : a));
+}
+// Petak carta, dan petak mana yang kena untuk sesuatu masa: dalam tempoh ini, atau dalam tempoh sebelumnya.
+export function slotsOf(r, blank) {
+  const buckets = Array.from({ length: r.n }, (_, i) => ({ at: fromMs(r.edge(i)), ...blank, before: 0 })); const find = (edge, ms) => { let i = r.n - 1; while (i > 0 && edge(i) > ms) i--; return buckets[i]; };
+  return { buckets, prevEnd: Math.min(r.prev + (r.end - r.start), r.start - 60000), now: (s) => { const ms = toMs(s); return ms < r.start || ms > r.end ? null : find(r.edge, ms); }, was: (s) => { const ms = toMs(s); return ms < r.prev || ms >= r.start ? null : find(r.was, ms); } };
+}
+export const spanDates = (r) => ({ period: r.span, unit: r.unit, days: r.days, from: fromMs(r.start).slice(0, 10), to: fromMs(r.end).slice(0, 10) });
 
 function totals(ledger, from, to) {
   const t = { moneyIn: 0, moneyOut: 0, orders: 0, sales: 0, unitsIn: 0, unitsOut: 0, channels: {} };
@@ -84,27 +103,23 @@ function profitOf(ledger, from, to) {
   return { ...t, grossRm, netRm, marginPct: t.salesRm > 0 ? round2((grossRm / t.salesRm) * 100) : null, roiPct: t.goodsRm > 0 ? round2((grossRm / t.goodsRm) * 100) : null };
 }
 
-export function report(ledger, period, now) {
-  const r = range(period, now);
-  const end = toMs(now);
-  const prevEnd = Math.min(r.prev + (end - r.start), r.start - 60000);
-  const buckets = Array.from({ length: r.n }, (_, i) => ({ at: fromMs(r.edge(i)), moneyIn: 0, moneyOut: 0, unitsIn: 0, unitsOut: 0, before: 0 }));
-  const find = (edge, ms) => { let i = r.n - 1; while (i > 0 && edge(i) > ms) i--; return buckets[i]; };
-  const slot = (s) => { const ms = toMs(s); return ms < r.start || ms > end ? null : find(r.edge, ms); };
+// Angka untuk satu tempoh, berbanding tempoh sebelumnya sampai tahap yang sama.
+export function periodOf(ledger, period, now) {
+  const r = spanOf(period, now); const s = slotsOf(r, { moneyIn: 0, moneyOut: 0, unitsIn: 0, unitsOut: 0 });
   for (const e of ledger) {
-    const c = cash(e);
-    const b = c && slot(c.at);
-    const ago = c && toMs(c.at);
-    if (c && ago >= r.prev && ago < r.start) { const w = find(r.was, ago); w.before = round2(w.before + c.in); } // garis putus-putus: tempoh sebelumnya
+    const c = cash(e); const w = c && s.was(c.at); const b = c && s.now(c.at);
+    if (w) w.before = round2(w.before + c.in); // garis putus-putus: tempoh sebelumnya
     if (b) { b.moneyIn = round2(b.moneyIn + c.in); b.moneyOut = round2(b.moneyOut + c.out); }
-    const u = units(e);
-    const s = u && slot(e.at);
-    if (s) { if (u > 0) s.unitsIn += u; else s.unitsOut -= u; }
+    const u = units(e); const x = u && s.now(e.at); if (x) { if (u > 0) x.unitsIn += u; else x.unitsOut -= u; }
   }
+  return { ...spanDates(r), now, current: totals(ledger, r.start, r.end), previous: totals(ledger, r.prev, s.prevEnd), buckets: s.buckets, profit: { now: profitOf(ledger, r.start, r.end), before: profitOf(ledger, r.prev, s.prevEnd) } };
+}
+
+export function report(ledger, period, now) {
+  const end = toMs(now);
   const waiting = ledger.filter((e) => e.type === 'sale' && !e.receivedAt).sort((a, b) => a.at.localeCompare(b.at));
   return {
-    period, now, current: totals(ledger, r.start, end), previous: totals(ledger, r.prev, prevEnd), buckets,
-    profit: { now: profitOf(ledger, r.start, end), before: profitOf(ledger, r.prev, prevEnd) },
+    ...periodOf(ledger, period, now),
     payouts: {
       totalRm: round2(waiting.reduce((n, e) => n + net(e), 0)),
       waiting: waiting.map((e) => ({ ...e, netRm: net(e), overdue: end - toMs(e.at) > OVERDUE_DAYS * DAY })),

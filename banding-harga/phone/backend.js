@@ -86,7 +86,7 @@ function dropImages(urls) { for (const u of urls) if (isImage(u)) assets?.delete
 
 export async function call(method, path, body) {
   const url = new URL('https://x/api' + path);
-  if (url.pathname === '/api/state') return structuredClone({ ...core.state(url.searchParams.get('period')), phone: true, saves: ready, keys: {}, ebay: none, shopee: none, affiliate: none });
+  if (url.pathname === '/api/state') return structuredClone({ ...core.state(url.searchParams.get('period'), null, Object.fromEntries(url.searchParams)), phone: true, saves: ready, keys: {}, ebay: none, shopee: none, affiliate: none });
   if (url.pathname === '/api/images') {
     if (!assets) throw new Error('Photos can\'t be uploaded in this view.');
     try { return { url: '/_blob/' + (await assets.upload(body)).id }; } catch (e) { throw new Error(e?.message || 'The photo couldn\'t be uploaded.'); }

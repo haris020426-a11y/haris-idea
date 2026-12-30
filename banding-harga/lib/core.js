@@ -3,7 +3,7 @@ import { GOAL, agentPrice, analyse, channel, costLimit, newPrice, decide, enough
 import { noteSold, pushRank, saleInfo } from './sales.js';
 import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWords, shopeeKey } from './listing.js';
 import { CATEGORIES, DOCS, EARN, makeDoc, nextNo, sameReceipt, suggestDeductions, tidyFound, yearOf } from './books.js';
-import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledger.js';
+import { TYPES as ENTRY_TYPES, nowLocal, periodOf, readSpan, report, stockOf, validAt } from './ledger.js';
 import { averageName, averageOf, pickPrice } from './average.js';
 import { demoSearch } from './demo.js';
 import { orderHealth, orderRows } from './orders.js';
@@ -361,10 +361,12 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   const paidBy = (d) => { const ids = new Set(docs().filter((x) => x === d || x.fromId === d.id || x.id === d.fromId || (d.fromId && x.fromId === d.fromId)).filter((x) => x === d || (DOCS[x.type].money && DOCS[x.type].money === DOCS[d.type].money)).map((x) => x.entryId).filter(Boolean)); return db.ledger.find((e) => ids.has(e.id)) || null; };
   const viewDoc = (d) => { const e = DOCS[d.type].money ? paidBy(d) : null; return { ...d, paid: e ? { at: e.at, own: e.id === d.entryId } : null }; };
 
-  const state = (period, open = null) => { const sales = mySales(); const items = db.items.map((it) => view(it, open === null || it.id === open, sales)); return {
+  // Money dan Profit and loss boleh ada tempoh sendiri. Kalau sama dengan tempoh halaman, tak dihantar dua kali.
+  const cardsOf = (page, picks, now) => Object.fromEntries(['money', 'profit'].map((k) => [k, picks[k] ? readSpan(picks[k], now) : page]).filter(([, p]) => p !== page).map(([k, p]) => [k, periodOf(db.ledger, p, now)]));
+  const state = (period, open = null, picks = {}) => { const now = nowLocal(); const page = readSpan(period, now); const sales = mySales(); const items = db.items.map((it) => view(it, open === null || it.id === open, sales)); return {
     items, plan: planOf(items, db.ledger),
     categories: CATEGORIES, business: db.business || {},
-    report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
+    report: report(db.ledger, page, now), cards: cardsOf(page, picks, now),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
     settings: db.settings, policy: POLICY, vouch: VOUCH, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
   }; };
