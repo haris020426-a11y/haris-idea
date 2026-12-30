@@ -11,7 +11,7 @@ const ICON = {
 export const DESK_MENU = [['mesej', 'Customer service'], ['order', 'Orders'], ['analitik', 'Sales analytics'], ['harga', 'Price monitor'], ['iklan', 'Marketing'], ['bayaran', 'Payouts']].map(([k, name]) => [k, name, ICON[k]]);
 
 export function createDeskPages({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, BOX, now: tabNow, visit }) {
-  const main = $('#main'); const got = {}; const fail = {}; const last = {}; const typed = {}; let talk = null; let sift = 'all'; let pend = '';
+  const main = $('#main'); const got = {}; const fail = {}; const last = {}; const typed = {}; let talk = null; let editing = ''; let writing = false; let claudeError = ''; let sift = 'all'; let pend = '';
   const s = (n, one, many = one + 's') => `${n.toLocaleString('en-MY')} ${n === 1 ? one : many}`;
   const signed = (n) => (n < 0 ? '−' : '') + money(Math.abs(n));
   const cash = (a) => (!a ? '–' : a.currency === 'MYR' ? money(a.value) : a.currency === 'USD' ? money(a.value, 'USD') : `${a.currency} ${a.value.toFixed(2)}`);
@@ -39,22 +39,60 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   const after = {};
 
   // ---- Mesej
+  // Cadangan Claude disimpan dalam browser ni sahaja, supaya tak ditulis (dan dibayar) semula setiap kali halaman dibuka.
+  const shelf = () => 'pc.reply.' + (getState().me?.user || 'owner');
+  const wrote = () => { try { return JSON.parse(localStorage.getItem(shelf())) || {}; } catch { return {}; } }; const put = (o) => { try { localStorage.setItem(shelf(), JSON.stringify(o)); } catch { mem = o; } }; let mem = {};
+  const claude = (r) => { const x = wrote()[r.id] || mem[r.id]; return x?.last === r.last ? x : null; };
+  const textOf = (r) => typed[r.id] ?? claude(r)?.text ?? r.draft;
+  const due = (r) => got.mesej?.auto && r.recent && !claudeError && !claude(r) && !(r.id in typed);
+  const waited = (h) => (h < 1 ? 'Just now' : h < 48 ? `Waiting ${s(h, 'hour')}` : `Waiting ${s(Math.round(h / 24), 'day')}`);
+  function card(r) {
+    const mine = claude(r); const busy = due(r); const risky = mine?.warn && !(r.id in typed); const sure = mine ? !risky : r.sure; const open = editing === r.id;
+    const buttons = `<button class="${sure ? 'primary' : ''}" data-reply-ok="${esc(r.id)}" ${risky ? 'disabled' : ''}>Approve and send</button><button class="${sure ? '' : 'primary'}" data-reply-edit="${esc(r.id)}">Edit</button>`;
+    return `<article class="reply" data-card="${esc(r.id)}"><div class="tags"><span class="tag ${r.urgency === 3 ? 'late' : ''}">${r.label}</span><span class="tag ${r.hours >= 24 && r.urgency ? 'late' : 'quiet'}">${waited(r.hours)}</span>${r.order ? tag(STATE[r.order]) : ''}</div>
+      <p><strong>${esc(r.who)}</strong>${r.title ? `<br><small>${esc(r.title)}</small>` : ''}</p>
+      <ol class="talk">${r.asked.map((m) => `<li><p>${esc(m.text)}</p>${m.files ? `<small>${s(m.files, 'attachment')}. Open eBay to see ${m.files === 1 ? 'it' : 'them'}.</small>` : ''}</li>`).join('')}${open ? '' : `<li class="me"><small>${busy ? 'Claude is writing a reply…' : mine ? 'Suggested by Claude' : 'Suggested reply'}</small>${busy ? '' : `<p>${esc(textOf(r))}</p>`}</li>`}</ol>
+      ${open ? `<form class="stack" data-reply-form="${esc(r.id)}"><label>Your reply<textarea name="text" rows="8" maxlength="2000" required>${esc(textOf(r))}</textarea></label><div class="actions"><button class="primary">Send to buyer</button><button type="button" data-reply-stop>Cancel</button></div></form>`
+        : `${busy ? '' : risky ? `<p class="hint">This contains ${esc(mine.warn)}, which eBay doesn't allow. Take it out before you send.</p>` : sure ? '' : '<p class="hint">The app isn\'t sure this answers the question. Edit it first, or send it to buy some time.</p>'}<div class="actions">${busy ? '' : buttons}<button class="link" data-talk="${esc(r.id)}">See conversation</button><button class="link" data-reply-done="${esc(r.id)}">No reply needed</button></div>`}</article>`;
+  }
+  const redraw = (id) => { const r = got.mesej?.ready.find((x) => x.id === id); const el = main.querySelector(`[data-card="${CSS.escape(id)}"]`); if (r && el) el.outerHTML = card(r); };
+  // Satu demi satu, dan hanya untuk mesej yang belum ada cadangan. Kalau Claude gagal, jawapan biasa dipakai.
+  async function writeAll() {
+    if (writing || talk || !got.mesej) return; writing = true; // sebelum data sampai, jangan sentuh cadangan yang disimpan
+    try {
+      const keep = new Set((got.mesej?.ready || []).map((r) => r.id)); const all = wrote(); if (Object.keys(all).some((k) => !keep.has(k))) put(Object.fromEntries(Object.entries(all).filter(([k]) => keep.has(k))));
+      for (let r; tabNow() === 'mesej' && (r = got.mesej.ready.find(due));) {
+        try { const x = await api('POST', `/desk/messages/${encodeURIComponent(r.id)}/write`); const v = { last: r.last, text: x.text, warn: x.warn }; if (x.last !== r.last) { typed[r.id] = r.draft; await load('mesej', true).catch(() => {}); } else put({ ...wrote(), [r.id]: v }); } catch (e) { claudeError = e.message; }
+        if (claudeError) { if (!talk && tabNow() === 'mesej' && !editing) views.mesej(); } else if (editing !== r.id) redraw(r.id);
+      }
+    } finally { writing = false; }
+  }
+  function waiting(d) {
+    const about = d.auto ? `Claude writes a suggestion for each new message. This sends the conversation to Anthropic, the company behind Claude, and each one is billed to your key. <button class="link" data-reply-auto="off">Turn off</button>` : d.hasClaude ? 'These come from ready-made answers. <button class="link" data-reply-auto="on">Let Claude write them</button> to answer each question properly. That sends the conversation to Anthropic, and each one is billed to your key.' : 'These come from ready-made answers and what the app knows about the order. For replies written for each question, add a Claude API key in <button class="link" data-tab="tetapan">Settings</button>.';
+    return `<section id="replies"><div class="bar"><h3>Replies to approve${d.ready.length ? ` (${d.ready.length + d.more})` : ''}</h3></div>${claudeError ? `<p class="hint">${esc(claudeError)} Ready-made answers are shown instead.</p>` : ''}${d.ready.length ? d.ready.map(card).join('') : '<p class="mute empty">No buyer is waiting for a reply.</p>'}${d.more ? `<p class="mute">${s(d.more, 'more conversation')} below. They move up here as you answer.</p>` : ''}<p class="mute">Nothing is sent until you press Approve or Send. ${about}</p></section>`;
+  }
+  const count = () => load('papan', true).then(() => badges()).catch(() => {}); // nombor di menu
+  async function send(id, text, last) {
+    try { await api('POST', `/desk/messages/${encodeURIComponent(id)}/send`, { text, last }); } catch (e) { if (/newer message/.test(e.message)) { delete typed[id]; editing = ''; await load('mesej', true).catch(() => {}); views.mesej(); } throw e; }
+    delete typed[id]; editing = ''; talk = null; await load('mesej', true).catch(() => {}); views.mesej(); toast('Reply sent.'); count();
+  }
   function messages(d) {
     if (talk) return thread(talk);
     const n = d.rows.reduce((x, r) => x + r.unread, 0);
-    return `<section class="tiles small">${tile('Unread', n, n ? 'Problems are shown first' : 'All read')}${tile('Waiting for your reply', d.rows.filter((r) => !r.answered).length, 'The buyer wrote last')}${tile('Problems', d.rows.filter((r) => !r.answered && r.urgency === 3).length, 'Returns, damage, not received')}</section>
-      <section><div class="bar"><h3>Conversations</h3></div>${d.rows.length ? d.rows.map((r) => `<div class="line"><span><span class="tags">${r.unread ? `<span class="tag push">${r.unread} new</span>` : ''}${r.answered ? '<span class="tag quiet">You replied</span>' : `<span class="tag ${r.urgency === 3 ? 'late' : ''}">${r.label}</span>`}</span><strong>${esc(r.who)}</strong><small>${esc(r.text)}</small><small>${when(r.at)}${r.title ? ` · ${esc(r.title)}` : ''}</small></span><button data-talk="${esc(r.id)}">${r.answered ? 'Open' : 'Reply'}</button></div>`).join('') : '<p class="mute empty">No messages from buyers yet.</p>'}
+    return `<section class="tiles small">${tile('Unread', n, n ? 'Problems are shown first' : 'All read')}${tile('Waiting for your reply', d.rows.filter((r) => r.waiting).length, 'Suggested replies are ready')}${tile('Problems', d.rows.filter((r) => r.waiting && r.urgency === 3).length, 'Returns, damage, not received')}</section>
+      ${waiting(d)}
+      <section><div class="bar"><h3>All conversations</h3></div>${d.rows.length ? d.rows.map((r) => `<div class="line"><span><span class="tags">${r.unread ? `<span class="tag push">${r.unread} new</span>` : ''}${r.answered ? '<span class="tag quiet">You replied</span>' : r.waiting ? `<span class="tag ${r.urgency === 3 ? 'late' : ''}">${r.label}</span>` : '<span class="tag quiet">No reply needed</span>'}</span><strong>${esc(r.who)}</strong><small>${esc(r.text)}</small><small>${when(r.at)}${r.title ? ` · ${esc(r.title)}` : ''}</small></span><button data-talk="${esc(r.id)}">${r.answered ? 'Open' : 'Reply'}</button></div>`).join('') : '<p class="mute empty">No messages from buyers yet.</p>'}
       <p class="mute">Messages come straight from eBay and aren't saved in this app.</p></section>`;
   }
   function thread(c) {
-    const o = c.order; const text = typed[c.id] ?? (c.messages.at(-1)?.me ? '' : c.draft);
+    const o = c.order; const text = typed[c.id] ?? (c.messages.at(-1)?.me ? '' : claude(c)?.text ?? c.draft);
     return `<div class="actions top"><button data-talk-back>← All conversations</button>${c.unread ? '<button data-talk-read>Mark as read</button>' : ''}</div><div class="board"><div><section><div class="bar"><h3>${esc(c.who)}</h3><span class="tag ${c.urgency === 3 ? 'late' : ''}">${c.label}</span></div>
       <ol class="talk">${c.messages.map((m) => `<li class="${m.me ? 'me' : ''}"><small>${m.me ? 'You' : esc(m.from || 'Buyer')} · ${when(m.at)}</small><p>${esc(m.text)}</p>${m.files ? `<small>${s(m.files, 'attachment')}. Open eBay to see ${m.files === 1 ? 'it' : 'them'}.</small>` : ''}</li>`).join('')}</ol>
       <form id="reply" class="stack"><label>Your reply<textarea name="text" rows="9" maxlength="2000" required>${esc(text)}</textarea></label><p class="mute">Suggested from what the buyer asked and the order status. Read it and change it before you send.</p><div class="actions"><button class="primary">Send to buyer</button>${getState().reader?.hasKey ? '<button type="button" data-talk-write>Write with Claude</button>' : ''}</div>${getState().reader?.hasKey ? '<p class="mute">Write with Claude sends this conversation to Anthropic, the company behind Claude. Each use is billed to your key.</p>' : '<p class="mute">Add a Claude API key in <button type="button" class="link" data-tab="tetapan">Settings</button> to have Claude write replies for each question.</p>'}</form></section></div>
       <div>${o ? `<section><h3>Their order</h3><p>${tag(STATE[o.state])}</p>${o.lines.map((l) => `<p><strong>${esc(l.title)}</strong><br><small>${s(l.qty, 'unit')}</small></p>`).join('')}<small>${money(o.totalRm)}${o.state === 'ship' && o.due ? ` · ship by ${when(o.due)}` : ''}</small></section>` : ''}${c.item ? `<section><h3>Listing</h3><p><button class="link plan-name" data-open="${c.item.id}">${esc(c.item.title)}</button></p><small>${money(c.item.price, 'USD')}</small></section>` : ''}
       <section><h3>Keep your account safe</h3><p class="mute">Reply within 24 hours. Never move the buyer to WhatsApp or take payment outside eBay. The app stops replies with links, emails or phone numbers.</p></section></div></div>`;
   }
-  after.mesej = () => { const f = $('#reply'); if (!f) return; f.oninput = () => { typed[talk.id] = f.text.value; }; f.onsubmit = (e) => { e.preventDefault(); const id = talk.id; run(async () => { await api('POST', `/desk/messages/${encodeURIComponent(id)}/send`, { text: f.text.value }); delete typed[id]; talk = null; await load('mesej', true).catch(() => {}); views.mesej(); toast('Reply sent.'); }, e.submitter); }; };
+  after.mesej = () => { const e = main.querySelector('[data-reply-form]'); if (e) e.oninput = () => { typed[e.dataset.replyForm] = e.text.value; }; writeAll(); const f = $('#reply'); if (!f) return; f.oninput = () => { typed[talk.id] = f.text.value; }; f.onsubmit = (e) => { e.preventDefault(); const { id, last } = talk; run(() => send(id, f.text.value, last), e.submitter); }; };
 
   // ---- Order
   function orders(d) {
@@ -132,13 +170,13 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   }
   function boardHtml() {
     const d = got.papan; const e = getState().ebay; const wait = '…'; const v = (x, f = String) => (!d ? wait : x === null || x === undefined ? '–' : f(x)); const later = !e.connected ? 'Connect eBay' : 'Not available now';
-    const note = { mesej: !e.extra ? 'Needs a new eBay login' : d?.unread ? `${d.unread} unread` : 'Replies ready to edit', stok: d?.stock ? `${s(d.stock, 'listing')} to check` : `${s(getState().items.length, 'product')}`, order: d?.late ? `${d.late} late` : d?.ship ? `${d.ship} to ship` : 'Ship and send tracking', analitik: d?.sales ? `${money(d.sales)} in 30 days` : 'Sales, views and seller level', harga: d?.prices ? `${d.prices} to review` : 'Compare with other sellers', iklan: d?.ads ? `${d.ads} promoted` : 'Tips and ads', bayaran: !e.extra ? 'Needs a new eBay login' : 'Balance and payouts' };
-    const hot = { mesej: d?.unread, stok: d?.stock, order: d?.late, harga: d?.prices };
+    const note = { mesej: !e.extra ? 'Needs a new eBay login' : d?.replies ? `${d.replies} to approve` : 'Suggested replies', stok: d?.stock ? `${s(d.stock, 'listing')} to check` : `${s(getState().items.length, 'product')}`, order: d?.late ? `${d.late} late` : d?.ship ? `${d.ship} to ship` : 'Ship and send tracking', analitik: d?.sales ? `${money(d.sales)} in 30 days` : 'Sales, views and seller level', harga: d?.prices ? `${d.prices} to review` : 'Compare with other sellers', iklan: d?.ads ? `${d.ads} promoted` : 'Tips and ads', bayaran: !e.extra ? 'Needs a new eBay login' : 'Balance and payouts' };
+    const hot = { mesej: d?.replies, stok: d?.stock, order: d?.late, harga: d?.prices };
     return `<section class="tiles">${tile('eBay sales, 30 days', v(d?.sales, money), d?.sales == null && d ? later : 'Before fees', d?.sales ? 'good' : '')}${tile('Orders', v(d?.orders), d?.ship ? `${d.ship} to ship` : d?.orders == null && d ? later : 'In 30 days')}${tile('Active listings', v(d?.active), 'Published from this app')}${tile('Unread messages', v(d?.unread), d?.unread == null && d ? (e.connected && !e.extra ? '<button class="link" data-tab="mesej">Turn on</button>' : later) : d?.unread ? 'Waiting for you' : 'All read', d?.unread ? 'hot' : '')}</section>
       <div class="cols"><section><h3>Do this first</h3>${d?.error ? `<p class="hint">${esc(d.error)}</p>` : ''}${d?.todo.length ? d.todo.map((t) => `<div class="line"><span>${esc(t.text)}</span><button data-tab="${t.tab}">Open</button></div>`).join('') : `<p class="mute empty">${d ? 'Nothing urgent on eBay.' : 'Checking eBay…'}</p>`}</section>
       <section><h3>eBay manager</h3><div class="sys">${[DESK_MENU[0], ['stok', 'Products and stock', ICON.stok], ...DESK_MENU.slice(1)].map(([k, name, path]) => `<button data-tab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span><strong>${name}</strong><small class="${hot[k] ? 'warm' : ''}">${note[k]}</small></span><i aria-hidden="true">›</i></button>`).join('')}</div></section></div>`;
   }
-  const badge = (k) => { const d = got.papan; const n = k === 'mesej' ? d?.unread : k === 'order' ? d?.ship : 0; return n ? `<i>${n}</i>` : ''; };
+  const badge = (k) => { const d = got.papan; const n = k === 'mesej' ? d?.replies : k === 'order' ? d?.ship : 0; return n ? `<i>${n}</i>` : ''; };
   let badges = () => {};
 
   const views = {
@@ -149,7 +187,8 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   const again2 = async (k) => { await load(k, true).catch(() => {}); if (views[k] && tabNow() === k) views[k](); };
 
   main.addEventListener('submit', (e) => {
-    const f = e.target; const d = f.dataset; if (!d.priceForm && !d.stockForm && !d.adForm) return; e.preventDefault();
+    const f = e.target; const d = f.dataset; if (!d.priceForm && !d.stockForm && !d.adForm && !d.replyForm) return; e.preventDefault();
+    if (d.replyForm) { const r = got.mesej.ready.find((x) => x.id === d.replyForm); run(() => send(r.id, f.text.value, r.last), e.submitter); }
     if (d.priceForm) { const r = got.harga.rows.find((x) => x.id === d.priceForm); const to = Number(f.price.value); confirmBox('Change this price on eBay?', `${r.title}: from ${money(r.price, 'USD')} to ${money(to, 'USD')}. Buyers see the new price straight away.`, 'Change price', async () => { await api('POST', '/desk/prices/set', { id: r.id, price: to }); await again2('harga'); toast('Price changed on eBay.'); }); }
     if (d.stockForm) { const r = got.stok.rows.find((x) => x.id === d.stockForm); const n = Number(f.quantity.value); confirmBox('Change the quantity on eBay?', `${r.title}: eBay will offer ${s(n, 'unit')}.${n > r.have ? ` You have ${r.have} in hand.` : ''}`, 'Change quantity', async () => { await api('POST', '/desk/stock', { id: r.id, quantity: n }); await again2('stok'); toast('Quantity changed on eBay.'); }); }
     if (d.adForm) { const r = got.iklan.rows.find((x) => x.id === d.adForm); const pct = Number(f.pct.value); const cost = (r.room.revenueRm * pct) / 100; confirmBox('Promote this listing?', `${r.title}: eBay takes ${pct}% of the sale, about ${money(cost)}, when it sells after an ad click. You keep about ${money(r.room.profitRm - cost)}. It runs until you stop it.`, 'Start ad', async () => { await api('POST', '/desk/ads', { id: r.id, pct }); await again2('iklan'); toast('This listing is now promoted.'); }); }
@@ -160,6 +199,11 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
     else if ('deskClose' in d) $('#dialog').close();
     else if ('deskStock' in d) run(async () => { await api('POST', '/desk/refresh'); await load('stok', true); fill('desk-stock', stockRows()); }, b);
     else if (d.talk) run(async () => { pend = d.talk; const c = await api('GET', `/desk/messages/${encodeURIComponent(d.talk)}`); if (pend !== d.talk || tabNow() !== 'mesej') return; talk = c; views.mesej(); scrollTo(0, 0); }, b);
+    else if (d.replyOk) { const r = got.mesej.ready.find((x) => x.id === d.replyOk); const text = textOf(r); run(() => send(r.id, text, r.last), b); }
+    else if (d.replyEdit) { editing = d.replyEdit; views.mesej(); const box = main.querySelector('[data-reply-form] textarea'); box?.focus(); box?.setSelectionRange(box.value.length, box.value.length); }
+    else if ('replyStop' in d) { delete typed[editing]; editing = ''; views.mesej(); }
+    else if (d.replyDone) run(async () => { const r = got.mesej.ready.find((x) => x.id === d.replyDone); await api('POST', `/desk/messages/${encodeURIComponent(r.id)}/done`, { last: r.last }); await load('mesej', true).catch(() => {}); views.mesej(); toast('Moved out of the list. It comes back if they write again.'); count(); }, b);
+    else if (d.replyAuto) run(async () => { await api('POST', '/desk/replies/auto', { on: d.replyAuto === 'on' }); claudeError = ''; await load('mesej', true).catch(() => {}); views.mesej(); }, b);
     else if ('talkBack' in d) { talk = null; views.mesej(); }
     else if ('talkRead' in d) run(async () => { await api('POST', `/desk/messages/${encodeURIComponent(talk.id)}/read`); talk.unread = 0; await again2('mesej'); }, b);
     else if ('talkWrite' in d) run(async () => { const id = talk.id; const r = await api('POST', `/desk/messages/${encodeURIComponent(id)}/write`); typed[id] = r.text; if (talk?.id === id) views.mesej(); toast(r.warn ? `Claude's reply contains ${r.warn}. Take it out before you send.` : 'Reply written. Check it before you send.'); }, b);
@@ -170,5 +214,5 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
     else return false;
     return true;
   }
-  return { views, click, board, stockPart, badge, onBadges: (fn) => { badges = fn; }, leave: () => { talk = null; } };
+  return { views, click, board, stockPart, badge, onBadges: (fn) => { badges = fn; }, leave: () => { talk = null; editing = ''; } };
 }

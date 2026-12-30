@@ -192,5 +192,6 @@ button[aria-busy] { position:relative; overflow:hidden; }
 .warm, .tiles strong.hot { color:var(--warn); } .tiles.flat { margin:0 0 1rem; } .actions.top { margin:0 0 1rem; } form.actions { align-items:flex-end; } .inline { display:flex; flex-direction:column; gap:.2rem; margin:0; } .inline input { width:8rem; margin:0; } .line form.actions { margin:0; flex:none; }
 .talk { list-style:none; margin:0 0 1.2rem; padding:0; display:flex; flex-direction:column; gap:.8rem; } .talk li { align-self:flex-start; max-width:85%; background:var(--strip); border-radius:6px; padding:.6rem .9rem; } .talk li.me { align-self:flex-end; background:var(--chip); } .talk p { margin:.2rem 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .tips { margin:0 0 .8rem; padding-left:1.2rem; } .tips li { margin:.25rem 0; } .line .tags + strong { margin-top:.25rem; } .line > a.btn, .end-col a.btn { white-space:nowrap; }
+.reply { padding:1.1rem 0; border-top:1px solid var(--line); } .bar + .reply { border-top:0; padding-top:.2rem; } .reply > p { margin:.5rem 0 .7rem; overflow-wrap:anywhere; } .reply .talk { margin-bottom:.8rem; } .reply .actions { margin:0; } .reply + p { margin-top:.6rem; }
 /* Akaun rakan */
 .invite { overflow-wrap:anywhere; } .who { margin:0; }

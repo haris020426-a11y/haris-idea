@@ -28,8 +28,9 @@ async function start(t, { live = true, extra = true, ebay = {}, items = [item()]
 
 test('mesej: maksud difahami, dan jawapan tak menjanjikan refund atau keluar dari eBay', () => {
   const kind = (x) => understand(x).kind;
-  assert.deepEqual(['Where is my package?', 'I have not received it yet', 'It came damaged', 'Please cancel my order', 'I want a refund', 'Can you do a discount?', 'Is this available?', 'Thanks, great seller', 'What is the width?'].map(kind), ['where', 'late', 'problem', 'cancel', 'refund', 'discount', 'stock', 'thanks', 'question']);
-  for (const k of ['where', 'late', 'problem', 'cancel', 'refund', 'discount', 'stock', 'thanks', 'question']) for (const order of [null, { state: 'sent' }, { state: 'ship', due: ago(-20) }]) { const r = draftReply(k, { order, stock: 1 }); assert.equal(offEbay(r), null, k); assert.doesNotMatch(r, /undefined|null|I (?:will|'ll) refund/); }
+  assert.deepEqual(['Where is my package?', 'I have not received it yet', 'It came damaged', 'Please cancel my order', 'I want a refund', 'Can you do a discount?', 'Is this available?', 'Thanks, great seller', 'What is the width?', 'How do I pay the import fees before receiving the item?', 'Will it fit my 2012 Sentra?', 'Do you ship to Canada?', 'Do you allow bundle to save some money?', 'Can you change the address?', 'Mese sito debolberlo', '¿Dónde está mi paquete?', 'Ok', 'Tnks so much', 'What do you think?'].map(kind), ['where', 'late', 'problem', 'cancel', 'refund', 'discount', 'stock', 'thanks', 'details', 'fees', 'fit', 'shipping', 'discount', 'address', 'refund', 'where', 'thanks', 'thanks', 'question']);
+  for (const k of ['where', 'late', 'problem', 'cancel', 'refund', 'address', 'fees', 'fit', 'shipping', 'discount', 'stock', 'details', 'thanks', 'question']) for (const order of [null, { state: 'sent' }, { state: 'ship', due: ago(-20) }]) { const r = draftReply(k, { order, stock: 1, duty: true, details: [['Material', 'Cotton']] }).text; assert.equal(offEbay(r), null, k); assert.doesNotMatch(r, /undefined|null|I (?:will|'ll) refund/); }
+  assert.equal(draftReply('question').sure, false, 'soalan yang tak difahami tak dianggap terjawab'); assert.equal(draftReply('fees').sure, false); assert.match(draftReply('fees', { duty: true }).text, /already covered/); assert.match(draftReply('where', { hours: 100 }).text, /late reply/); assert.doesNotMatch(draftReply('fit', { text: 'Will it fit my 2012 Sentra?' }).text, /year/, 'tak tanya benda yang pembeli dah beritahu'); assert.doesNotMatch(draftReply('thanks', { text: 'Thank you.' }).text, /arrived/);
   assert.equal(plain('Hi<br>there &amp; <b>you</b>'), 'Hi\nthere & you');
   assert.ok(offEbay('WhatsApp me at 012-3456789')); assert.ok(offEbay('see www.kedai.com')); assert.equal(offEbay('See https://www.ebay.com/itm/1 for size'), null); assert.ok(offEbay('https://ebay.com.fake.net/x'));
 });
@@ -46,7 +47,7 @@ test('customer service: masalah di atas, tiada data pembeli dalam fail, hantar h
 
 test('Claude menulis cadangan sahaja, tanpa nama pembeli', async (t) => {
   let sent; const call = await start(t, { reader: { hasKey: true, reply: async (x) => { sent = JSON.stringify(x); return 'Hello there'; } } });
-  assert.deepEqual((await call('POST', '/api/desk/messages/C%7C1/write')).body, { text: 'Hello there', warn: null }); assert.doesNotMatch(sent, /pembeli-rahsia/); assert.equal(call.log.length, 0);
+  const made = (await call('POST', '/api/desk/messages/C%7C1/write')).body; assert.equal(made.text, 'Hello there'); assert.equal(made.warn, null); assert.ok(made.last); assert.doesNotMatch(sent, /pembeli-rahsia/); assert.equal(call.log.length, 0);
 });
 
 test('order: tarikh hantar, barang yang perlu dibeli dulu, dan tracking', async (t) => {
@@ -101,4 +102,26 @@ test('login lama kekal dengan akses lama; panggilan eBay yang baru betul bentukn
   await e.setOffer({ sku: 'S', offerId: 'O', price: 9.5 }); assert.deepEqual(seen.at(-1).body, { requests: [{ sku: 'S', offers: [{ offerId: 'O', price: { currency: 'USD', value: '9.50' } }] }] });
   assert.equal(await e.promote('11', 3, 'n'), '777'); adFails = true; await assert.rejects(e.promote('11', 3, 'n'), /Not eligible/); assert.match(seen.at(-1).u.pathname, /777\/end$/, 'kempen kosong ditamatkan');
   await e.funds(); assert.equal(seen.at(-1).u.host, 'apiz.ebay.com');
+});
+
+test('cadangan balasan: sedia terus, hantar hanya bila diluluskan, dan mesej baru menghalang jawapan lama', async (t) => {
+  let talk = [msg('kedai', 'pembeli-rahsia', 'Thank you for your order', 30), msg('pembeli-rahsia', 'kedai', 'It came damaged', 3), msg('pembeli-rahsia', 'kedai', 'What now?', 2)];
+  const call = await start(t, { ebay: { conversations: async () => [{ conversationId: 'C|1', unreadCount: 1, referenceType: 'LISTING', referenceId: '110000000001', latestMessage: talk.at(-1) }, { conversationId: 'C2', unreadCount: 0, latestMessage: msg('kedai', 'lain', 'Thank you', 5) }], conversation: async () => talk } });
+  let d = (await call('GET', '/api/desk/messages')).body; assert.equal(d.ready.length, 1); assert.equal(d.auto, false, 'tiada key Claude'); const [r] = d.ready;
+  assert.equal(r.kind, 'problem', 'semua mesej sejak jawapan terakhir dibaca'); assert.deepEqual(r.asked.map((x) => x.text), ['It came damaged', 'What now?']); assert.equal(r.sure, true); assert.match(r.draft, /photo/); assert.equal((await call('GET', '/api/desk')).body.replies, 1); assert.equal(call.log.length, 0);
+  // Pembeli menulis lagi selepas kau membuka halaman: jawapan lama tak dihantar.
+  talk = [...talk, msg('pembeli-rahsia', 'kedai', 'Never mind, please cancel', 0)]; const bad = await call('POST', '/api/desk/messages/C%7C1/send', { text: r.draft, last: r.last }); assert.equal(bad.status, 409); assert.match(bad.body.error, /newer message/); assert.equal(call.log.length, 0);
+  d = (await call('GET', '/api/desk/messages')).body; assert.equal(d.ready[0].asked.length, 3);
+  // Tak perlu dijawab: hilang dari senarai, dan muncul semula bila pembeli menulis lagi. Isi mesej tak disimpan.
+  await call('POST', '/api/desk/messages/C%7C1/done', { last: d.ready[0].last }); d = (await call('GET', '/api/desk/messages')).body; assert.equal(d.ready.length, 0); assert.equal(d.rows.length, 2); assert.doesNotMatch(call.file(), /pembeli-rahsia|cancel|damaged/);
+  talk = [...talk, { ...msg('pembeli-rahsia', 'kedai', 'Hello?', 0), createdDate: new Date(Date.now() + 1000).toISOString() }]; await call('POST', '/api/desk/refresh'); d = (await call('GET', '/api/desk/messages')).body; assert.equal(d.ready.length, 1);
+  assert.equal((await call('POST', '/api/desk/messages/C%7C1/send', { text: d.ready[0].draft, last: d.ready[0].last })).status, 200); assert.deepEqual(call.log.map((x) => x[0]), ['send', 'read']);
+});
+test('cadangan balasan: nama kedai tak diketahui, jadi mesej kau sendiri tak dijawab', async (t) => {
+  const one = [msg('kedai', 'lain', 'Hello sir', 5)]; const call = await start(t, { ebay: { orders: async () => [], conversations: async () => [{ conversationId: 'C2', unreadCount: 0, latestMessage: one[0] }], conversation: async () => one } });
+  assert.equal((await call('GET', '/api/desk/messages')).body.ready.length, 0);
+});
+test('Claude automatik: boleh dimatikan', async (t) => {
+  const call = await start(t, { reader: { hasKey: true, reply: async () => 'Hi' } }); assert.equal((await call('GET', '/api/desk/messages')).body.auto, true);
+  await call('POST', '/api/desk/replies/auto', { on: false }); assert.equal((await call('GET', '/api/desk/messages')).body.auto, false);
 });

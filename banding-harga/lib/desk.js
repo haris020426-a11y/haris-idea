@@ -9,7 +9,7 @@ import { offEbay } from './safety.js';
 import { likeness, shopWords, unitsIn } from './sold.js';
 import { median } from './pricing.js';
 
-const FRESH = 5 * 60000; const WATCH = 50; const NEAR = 0.35;
+const FRESH = 5 * 60000; const WATCH = 50; const NEAR = 0.35; const READY = 10; const MONTH = 720; // jam
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const LEVEL = { TOP_RATED: 'Top Rated', ABOVE_STANDARD: 'Above Standard', BELOW_STANDARD: 'Below Standard' };
 
@@ -31,6 +31,7 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
   const act = () => { if (!isLive()) throw new UserError('Live publishing is off. Turn it on in Settings before you change anything on eBay.', 409); };
   const orders = () => keep('orders', () => ebay.orders());
   const talks = () => keep('talks', () => ebay.conversations());
+  const talkOf = (id) => keep('talk:' + id, () => ebay.conversation(id));
 
   // ---- Order
   const itemOf = (l) => db.items.find((x) => x.id === l.sku || (x.listingId && x.target === 'ebay' && x.listingId === String(l.legacyItemId)));
@@ -60,19 +61,36 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
     const [list] = await Promise.all([talks(), quietly(orders)]); const me = await myName(list);
     return list.map((c) => {
       const m = c.latestMessage || {}; const text = plain(m.messageBody); const mine = Boolean(me) && m.senderUsername === me; const with_ = me ? (mine ? m.recipientUsername : m.senderUsername) : null; const u = understand(text);
-      const it = c.referenceType === 'LISTING' ? db.items.find((i) => i.listingId === String(c.referenceId)) : null;
-      return { id: c.conversationId, who: with_ || c.conversationTitle || 'Buyer', title: it?.listing.title || c.conversationTitle || '', text: text.slice(0, 160), at: m.createdDate || c.createdDate, unread: Number(c.unreadCount) || 0, answered: mine, ...u, hours: Math.max(0, Math.round((Date.now() - Date.parse(m.createdDate || c.createdDate)) / 36e5)) };
+      const it = c.referenceType === 'LISTING' ? db.items.find((i) => i.listingId === String(c.referenceId)) : null; const at = m.createdDate || c.createdDate;
+      // Tanpa nama kedai, app tak tahu siapa yang menulis dulu. Hanya mesej yang belum dibaca pasti daripada pembeli.
+      const waiting = !mine && (Boolean(me) || Number(c.unreadCount) > 0) && !(Date.parse(db.talkDone?.[c.conversationId]) >= Date.parse(at));
+      return { id: c.conversationId, waiting, who: with_ || c.conversationTitle || 'Buyer', title: it?.listing.title || c.conversationTitle || '', text: text.slice(0, 160), at: m.createdDate || c.createdDate, unread: Number(c.unreadCount) || 0, answered: mine, ...u, hours: Math.max(0, Math.round((Date.now() - Date.parse(m.createdDate || c.createdDate)) / 36e5)) };
     }).sort((a, b) => a.answered - b.answered || (b.unread > 0) - (a.unread > 0) || b.urgency - a.urgency || String(b.at).localeCompare(String(a.at)));
   }
   async function openTalk(id) {
     const list = await talks(); const c = list.find((x) => x.conversationId === id); if (!c) throw new UserError('That conversation wasn\'t found. Refresh the list.', 404);
-    const got = await ebay.conversation(id); await quietly(orders); const me = await myName(list);
+    const got = await talkOf(id); await quietly(orders); const me = await myName(list);
     const msgs = got.map((m) => ({ me: me ? m.senderUsername === me : null, from: m.senderUsername || '', text: plain(m.messageBody).slice(0, 4000), at: m.createdDate, files: (m.messageMedia || []).length })).sort((a, b) => String(a.at).localeCompare(String(b.at)));
     const buyer = me ? got.map((m) => (m.senderUsername === me ? m.recipientUsername : m.senderUsername)).find(Boolean) : null;
     const item = c.referenceType === 'LISTING' ? db.items.find((i) => i.listingId === String(c.referenceId)) : null;
     const theirs = buyer ? (kept.get('orders')?.value || []).filter((o) => o.buyer?.username === buyer) : []; const near = theirs.find((o) => (o.lineItems || []).some((l) => String(l.legacyItemId) === String(c.referenceId))) || theirs[0];
-    const order = near ? orderOf(near) : null; const last = msgs.findLast((m) => m.me !== true); const u = understand(last?.text || '');
-    return { id, who: buyer || c.conversationTitle || 'Buyer', unread: Number(c.unreadCount) || 0, item: item ? { id: item.id, title: item.listing.title, price: item.listing.price } : null, order, messages: msgs, ...u, draft: draftReply(u.kind, { order, stock: item ? item.listing.stock : null }) };
+    const order = near ? orderOf(near) : null;
+    // Semua yang pembeli tulis sejak jawapan terakhir kau, bukan baris terakhir sahaja.
+    const asked = msgs.slice(msgs.findLastIndex((m) => m.me === true) + 1); const said = asked.map((m) => m.text).join('\n'); const u = understand(said || msgs.findLast((m) => m.me !== true)?.text || ''); const last = msgs.at(-1)?.at || null;
+    const l = item?.listing; const draft = draftReply(u.kind, { order, stock: l ? l.stock : null, duty: db.settings.usDutyPct > 0, details: Object.entries(l?.aspects || {}).filter(([k, v]) => v && !/^(?:upc|ean|isbn|mpn)$/i.test(k)), hours: last ? (Date.now() - Date.parse(last)) / 36e5 : 0, text: said });
+    return { id, who: buyer || c.conversationTitle || 'Buyer', unread: Number(c.unreadCount) || 0, item: item ? { id: item.id, title: item.listing.title, price: item.listing.price, stock: item.listing.stock, details: item.listing.aspects || {} } : null, order, messages: msgs, asked, last, ...u, draft: draft.text, sure: draft.sure };
+  }
+  // Jawapan yang dah sedia untuk setiap pembeli yang menunggu. Kau luluskan atau edit; tiada apa dihantar di sini.
+  async function replies(rows) {
+    const wait = rows.filter((r) => r.waiting); const out = []; const queue = wait.slice(0, READY).map((r, i) => [r, i]);
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let x; (x = queue.shift());) {
+      const [r, i] = x; const { value: c } = await quietly(() => openTalk(r.id));
+      const base = { id: r.id, who: r.who, title: r.title, hours: r.hours, recent: r.hours <= MONTH };
+      if (!c) { out[i] = { ...base, kind: r.kind, label: r.label, urgency: r.urgency, asked: [{ text: r.text, at: r.at, files: 0 }], last: r.at, order: null, draft: draftReply(r.kind, { hours: r.hours }).text, sure: false }; continue; }
+      if (c.messages.at(-1)?.me) continue; // kau dah jawab di eBay
+      out[i] = { ...base, kind: c.kind, label: c.label, urgency: c.urgency, asked: c.asked.slice(-4).map(({ text, at, files }) => ({ text, at, files })), last: c.last, order: c.order?.state || null, draft: c.draft, sure: c.sure };
+    } }));
+    return { ready: out.filter(Boolean), more: Math.max(0, wait.length - READY) };
   }
 
   // ---- Harga pesaing
@@ -173,7 +191,7 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
 
   // ---- Ringkasan untuk Dashboard: angka, dan apa yang patut dibuat dulu.
   async function summary() {
-    const out = { connected: Boolean(ebay.connected), extra: Boolean(ebay.extra), active: live().length, sales: null, orders: null, ship: 0, late: 0, unread: null, prices: 0, stock: 0, ads: Object.keys(db.ads || {}).length, error: null, todo: [] }; const add = (rank, text, tab) => out.todo.push({ rank, text, tab }); const s = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+    const out = { connected: Boolean(ebay.connected), extra: Boolean(ebay.extra), active: live().length, sales: null, orders: null, ship: 0, late: 0, unread: null, replies: 0, prices: 0, stock: 0, ads: Object.keys(db.ads || {}).length, error: null, todo: [] }; const add = (rank, text, tab) => out.todo.push({ rank, text, tab }); const s = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
     if (out.connected) {
       const [o, t, k] = await Promise.all([quietly(orderList), out.extra ? quietly(talkList) : {}, quietly(stockList)]);
       if (o.value) {
@@ -181,7 +199,7 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
         Object.assign(out, { sales: round2(month.reduce((n, x) => n + x.totalRm, 0)), orders: month.length, ship: ship.length, late: ship.filter((x) => x.late).length }); const buy = ship.filter((x) => x.lines.some((l) => l.buy)).length;
         if (out.late) add(0, `${s(out.late, 'order')} past the shipping date`, 'order'); if (buy) add(1, `${s(buy, 'order')} for items you don't have in hand yet`, 'order'); else if (ship.length && !out.late) add(3, `${s(ship.length, 'order')} to ship`, 'order');
       }
-      if (t.value) { out.unread = t.value.reduce((n, x) => n + x.unread, 0); const hot = t.value.filter((x) => !x.answered && x.unread && x.urgency === 3).length; if (hot) add(1, `${s(hot, 'buyer')} with a problem ${hot === 1 ? 'is' : 'are'} waiting for you`, 'mesej'); else if (out.unread) add(2, `${s(out.unread, 'unread message')}`, 'mesej'); }
+      if (t.value) { out.unread = t.value.reduce((n, x) => n + x.unread, 0); const wait = t.value.filter((x) => x.waiting && x.hours <= MONTH); out.replies = wait.length; const hot = wait.filter((x) => x.urgency === 3).length; if (hot) add(1, `${s(hot, 'buyer')} with a problem ${hot === 1 ? 'is' : 'are'} waiting for you`, 'mesej'); else if (wait.length) add(2, `${wait.length} ${wait.length === 1 ? 'reply' : 'replies'} ready for you to approve`, 'mesej'); }
       if (k.value) { const low = k.value.filter((x) => ['bad', 'care'].includes(x.level)); out.stock = low.length; if (low.length) add(4, `${s(low.length, 'live listing')} without enough stock`, 'stok'); }
       out.error = o.error || t.error || null;
     }
@@ -193,21 +211,29 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
     if (!p.startsWith('/api/desk')) return null; const get = m === 'GET'; const post = m === 'POST';
     if (p === '/api/desk' && get) return summary();
     if (p === '/api/desk/refresh' && post) { forget(); return { ok: true }; }
-    if (p === '/api/desk/messages' && get) { more(); return { hasClaude: Boolean(reader?.hasKey), rows: await talkList() }; }
-    const t = /^\/api\/desk\/messages\/([^/]{1,300})(?:\/(send|read|write))?$/.exec(p);
+    if (p === '/api/desk/messages' && get) { more(); const rows = await talkList(); return { hasClaude: Boolean(reader?.hasKey), auto: Boolean(reader?.hasKey) && db.settings.autoReply !== false, rows, ...await replies(rows) }; }
+    if (p === '/api/desk/replies/auto' && post) { db.settings.autoReply = b.on === true; save(); return { ok: true }; }
+    const t = /^\/api\/desk\/messages\/([^/]{1,300})(?:\/(send|read|write|done))?$/.exec(p);
     if (t) {
       more(); let id; try { id = decodeURIComponent(t[1]); } catch { throw new UserError('Not found.', 404); }
       if (get && !t[2]) return openTalk(id);
-      if (!post) throw new UserError('Not found.', 404); if (!(await talks()).some((c) => c.conversationId === id)) throw new UserError('That conversation wasn\'t found. Refresh the list.', 404);
+      if (!post) throw new UserError('Not found.', 404); const all = await talks(); if (!all.some((c) => c.conversationId === id)) throw new UserError('That conversation wasn\'t found. Refresh the list.', 404);
       if (t[2] === 'read') { await ebay.markRead(id); forget('talks'); return { ok: true }; }
+      // Tak perlu dijawab. Yang disimpan hanya nombor perbualan dan masa mesejnya; mesej baru akan muncul semula.
+      if (t[2] === 'done') { const known = new Set(all.map((c) => c.conversationId)); db.talkDone = Object.fromEntries(Object.entries({ ...db.talkDone, [id]: str(b.last, 40) }).filter(([k]) => known.has(k))); save(); return { ok: true }; }
       if (t[2] === 'write') {
         if (!reader?.hasKey) throw new UserError('Add your Claude API key in Settings first.'); const c = await openTalk(id); const o = c.order;
-        const text = await reader.reply({ messages: c.messages.slice(-12).map((x) => ({ from: x.me === null ? 'unknown' : x.me ? 'seller' : 'buyer', text: x.text.slice(0, 1500) })), facts: { item: c.item ? { title: c.item.title, priceUsd: c.item.price } : null, order: o ? { status: o.state === 'sent' ? 'shipped' : o.state === 'ship' ? 'paid, not shipped yet' : o.state, shipBy: o.due } : null, shipsFrom: 'Malaysia' } });
-        return { text, warn: offEbay(text) };
+        const text = await reader.reply({ messages: c.messages.slice(-12).map((x) => ({ from: x.me === null ? 'unknown' : x.me ? 'seller' : 'buyer', text: x.text.slice(0, 1500) })), facts: { item: c.item ? { title: c.item.title, priceUsd: c.item.price, details: c.item.details, inStock: c.item.stock > 0 } : null, usImportChargesIncluded: db.settings.usDutyPct > 0, order: o ? { status: o.state === 'sent' ? 'shipped' : o.state === 'ship' ? 'paid, not shipped yet' : o.state, shipBy: o.due } : null, shipsFrom: 'Malaysia' } });
+        return { text, warn: offEbay(text), last: c.last };
       }
       const text = String(b.text ?? '').trim(); if (!text) throw new UserError('Write a reply first.'); if (text.length > 2000) throw new UserError('eBay allows up to 2,000 characters.');
       const off = offEbay(text); if (off) throw new UserError(`This reply contains ${off}. eBay can restrict your account for that, so take it out.`);
-      return once('m' + id, async () => { act(); await ebay.sendMessage(id, text); await quietly(() => ebay.markRead(id)); forget('talks'); return { ok: true }; });
+      return once('m' + id, async () => {
+        act();
+        // Kau meluluskan jawapan untuk mesej yang kau baca. Kalau ada yang lebih baru, berhenti dulu.
+        if (b.last) { forget('talks', 'talk:' + id); const newest = (await talkOf(id)).map((x) => x.createdDate).filter(Boolean).sort().at(-1); if (newest !== b.last) throw new UserError('There is a newer message in this conversation. Read it before you reply.', 409); }
+        await ebay.sendMessage(id, text); await quietly(() => ebay.markRead(id)); forget('talks', 'talk:' + id); return { ok: true };
+      });
     }
     if (p === '/api/desk/orders' && get) { need(); return { extra: Boolean(ebay.extra), rows: await orderList() }; }
     const sh = /^\/api\/desk\/orders\/([\w-]{1,60})\/ship$/.exec(p);

@@ -114,6 +114,15 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - **Duti US** dicaj oleh Orange Connex kepada kau, ditambah 4.5% yuran proses. Isi peratusnya dalam **Settings** (salin dari SpeedPAK Seller Portal). Selagi kosong, app beri amaran dan untung yang ditunjuk belum tolak duti.
 - Kadar naik? Isi **Add to SpeedPAK rates (%)** dalam Settings. Jadual kadar ada dalam `lib/shipping.js`.
 
+## Customer service: cadangan balasan
+
+- **Replies to approve** ada di atas halaman **Customer service**. Setiap pembeli yang menunggu dah ada cadangan jawapan.
+- **Approve and send** hantar tepat apa yang dipaparkan. **Edit** untuk ubah dulu. **No reply needed** buang dari senarai sampai pembeli menulis lagi.
+- Tiada apa dihantar tanpa kau tekan. Kalau pembeli menulis lagi selepas kau membuka halaman, app berhenti dan tunjuk mesej baru dulu.
+- Tanpa key Claude, cadangan datang daripada jawapan siap dan status order. Kalau app tak pasti maksud soalan, ia beritahu supaya kau edit.
+- Dengan key Claude, setiap mesej baru (30 hari terakhir) terus dijawab khusus untuk soalan tu. Perbualan dihantar kepada Anthropic dan setiap cadangan ada kos. Boleh dimatikan dengan **Turn off** di halaman yang sama.
+- Mesej pembeli tak disimpan di server. Cadangan Claude disimpan dalam browser kau sahaja, dan dibuang bila dah dijawab.
+
 ## Akaun rakan (sampai 5 orang)
 
 - **Settings > Team accounts > Add person**: isi nama dan username, salin link, dan hantar kepada orang tu sahaja. Link boleh dipakai sekali, dalam 7 hari.

@@ -23,7 +23,7 @@ export function createPeople({ $, esc, api, run, refresh, toast, confirmBox, get
   }
   function click(b) {
     const d = b.dataset; const row = (id) => getState().people.rows.find((r) => r.id === id);
-    if ('logout' in d) run(async () => { await api('POST', '/logout'); location.replace('/'); }, b);
+    if ('logout' in d) run(async () => { await api('POST', '/logout'); try { for (const k of Object.keys(localStorage)) if (k.startsWith('pc.reply.')) localStorage.removeItem(k); } catch { /* storan ditutup */ } location.replace('/'); }, b);
     else if ('personClose' in d) $('#dialog').close();
     else if (d.personLink) run(async () => { const r = row(d.personLink); const { code } = await api('POST', `/people/${r.id}/link`); await refresh(); show(code, r.name); }, b);
     else if (d.personOff) confirmBox(`Turn off ${row(d.personOff).name}'s account?`, 'They are logged out and their Daily AI stops. Their records stay, and listings already on eBay stay live.', 'Turn off', () => api('POST', `/people/${d.personOff}/off`));
