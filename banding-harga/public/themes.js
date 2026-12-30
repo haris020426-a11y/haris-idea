@@ -4,6 +4,7 @@ import { remember } from './ui.js';
 export const THEMES = [
   { id: 'stardust', name: 'Stardust', kind: 'Dark', shape: 'left', menu: 'Side menu', about: 'The original. Navy, champagne and a quiet field of stars.' },
   { id: 'burgundy', name: 'Burgundy', kind: 'Dark', shape: 'float', menu: 'Floating menu', about: 'Satin burgundy metal on black, with a lens crest and lit edges.' },
+  { id: 'pearl', name: 'Pearl', kind: 'Light', shape: 'left', menu: 'Side menu', about: 'White, frosted glass and big clear numbers, with room to breathe.' },
   { id: 'nebula', name: 'Nebula', kind: 'Dark', shape: 'float', menu: 'Floating menu', about: 'Deep space with a ringed planet and rounded floating panels.' },
   { id: 'clear', name: 'Clear', kind: 'Light', shape: 'left', menu: 'Text menu', about: 'White, no boxes, one blue. Only what you need to read.' },
   { id: 'midnight', name: 'Midnight', kind: 'Dark', shape: 'slim', menu: 'Slim menu', about: 'Pure black with a slim menu, so your work gets the width.' },

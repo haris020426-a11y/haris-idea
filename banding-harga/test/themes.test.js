@@ -12,8 +12,8 @@ const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):([^;]+
 const first = vars(/:root, \[data-theme\] \{([\s\S]*?)\n\* \{/.exec(base)[1]);
 const own = Object.fromEntries([...extra.matchAll(/^\[data-theme="(\w+)"\] \{([\s\S]*?)\}\n/gm)].map((m) => [m[1], vars(m[2])]));
 
-test('tema: sebelas nama yang sama di skrin, CSS dan server', () => {
-  assert.equal(THEMES.length, 11); assert.deepEqual(THEMES.map((t) => t.id), LOOKS); assert.equal(new Set(THEMES.map((t) => t.name)).size, 11);
+test('tema: dua belas nama yang sama di skrin, CSS dan server', () => {
+  assert.equal(THEMES.length, 12); assert.deepEqual(THEMES.map((t) => t.id), LOOKS); assert.equal(new Set(THEMES.map((t) => t.name)).size, 12);
   assert.deepEqual(Object.keys(own).toSorted(), LOOKS.filter((x) => x !== 'stardust').toSorted());
   for (const [id, v] of Object.entries(own)) for (const k of Object.keys(v)) assert.ok(k in first, `${id}: --${k} tak wujud dalam style.css`);
   assert.equal(known('nebula'), 'nebula'); for (const x of [undefined, null, '', 'NEBULA', '<b>']) assert.equal(known(x), 'stardust');
@@ -38,7 +38,7 @@ test('tema: teks, butang dan carta cukup jelas dalam setiap tema', () => {
   }
   // Menu Kopitiam ada warna teks sendiri. Logam Burgundy bergradien, jadi teks disemak pada bahagian yang paling cerah.
   const menu = vars(/^html\[data-theme="kopitiam"\] :is\([^{]*\{([^}]*)\}/m.exec(extra)[1]); const metal = own.burgundy;
-  for (const [name, f, b] of [...['ink', 'mute'].map((k) => ['kopitiam', menu[k], '#0f4a35']), ...['#4e1b29', '#561e2d', '#752c3f'].flatMap((b) => ['ink', 'mute'].map((k) => ['burgundy', metal[k], b])), ['burgundy', '#ffffff', '#8c3a50'], ['burgundy', metal.seal, '#e6a3b1']]) {
+  for (const [name, f, b] of [...['ink', 'mute'].map((k) => ['kopitiam', menu[k], '#0f4a35']), ...['#4e1b29', '#561e2d', '#752c3f'].flatMap((b) => ['ink', 'mute'].map((k) => ['burgundy', metal[k], b])), ['burgundy', '#ffffff', '#8c3a50'], ['burgundy', metal.seal, '#e6a3b1'], ['pearl', '#ffffff', '#d70015'], ['pearl', '#1d1d1f', '#e8e8ed'], ['pearl', '#0066cc', '#fbfbfd']]) {
     assert.ok(extra.includes(b), `${name}: ${b} tak diguna lagi`); const r = ratio(hex(f), hex(b)); assert.ok(r >= 4.5, `${name}: ${f} atas ${b} hanya ${r.toFixed(2)}`);
   }
 });
