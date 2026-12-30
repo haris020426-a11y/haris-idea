@@ -62,6 +62,12 @@ test('harga: cadangan ikut pasaran, tak boleh rugi, dan menukar hanya bila ditek
   assert.equal((await call('POST', '/api/desk/prices/set', { id: ID, price: r.to })).status, 200); assert.deepEqual(call.log, [['offer', { sku: ID, offerId: 'OF1', price: r.to }]]); r = (await call('GET', '/api/state')).body.items[0]; assert.ok(r.listing.price < 40);
 });
 
+test('harga: bila tak dapat lawan, turun hanya sampai had untung', async (t) => {
+  const near = (p) => async () => [p, p + 1, p + 2].map((x, i) => ({ title: 'Steel lunch box blue 1L new', url: `https://www.ebay.com/itm/22000000000${i}`, totalUsd: x }));
+  const call = await start(t, { ebay: { search: near(15) } }); await call('POST', '/api/desk/prices/check', {}); const r = (await call('GET', '/api/desk/prices')).body.rows[0];
+  assert.equal(r.level, 'lower'); assert.ok(r.to > 16 && r.to < 40); await call('POST', '/api/desk/prices/set', { id: ID, price: r.to }); const after = (await call('GET', '/api/desk/prices')).body.rows[0]; assert.equal(after.level, 'bad', 'tak dicadangkan turun lagi'); assert.ok(after.profitRm >= 29.9 && after.roiPct >= 34.9);
+});
+
 test('stok dan iklan: amaran, had untung, sekali sahaja', async (t) => {
   const call = await start(t); const s = (await call('GET', '/api/desk/stock')).body.rows[0]; assert.deepEqual([s.onEbay, s.have, s.level], [2, 0, 'care']);
   assert.equal((await call('POST', '/api/desk/stock', { id: ID, quantity: 1.5 })).status, 400); assert.equal((await call('POST', '/api/desk/stock', { id: ID, quantity: 1 })).status, 200);

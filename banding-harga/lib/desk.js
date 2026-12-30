@@ -84,6 +84,9 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
     if (q.now?.profitRm <= 0) return { ...row, level: 'bad', say: 'You lose money at this price.', to: q.low?.price ?? null };
     if (row.gapPct > 5) {
       const to = Math.max(q.low.price, round2(w.mid * 0.98));
+      // Tak dapat ikut harga orang lain, tapi masih boleh turun sampai had untung kau.
+      const least = tools.quote(it, []).low; const keep = !q.low.fits && least && least.price <= price - 0.5 ? least.price : null;
+      if (keep) return { ...row, level: 'lower', to: keep, say: `Others sell for less than you can. US$${keep.toFixed(2)} is the lowest that still keeps your profit rules, so it helps but won't be the cheapest. A cheaper supplier would close the gap.` };
       return q.low.fits && to < price ? { ...row, level: 'lower', to, say: `Buyers usually pay less. US$${to.toFixed(2)} still keeps your profit rules.` } : { ...row, level: 'bad', say: 'You can\'t match the others and still keep your profit. Find a cheaper supplier, or unlist it.' };
     }
     if (row.gapPct < -30) return { ...row, level: 'raise', to: round2(w.mid * 0.85), say: 'Far below the others. You could earn more, and buyers may think it\'s a copy.' };
