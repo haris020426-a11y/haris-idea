@@ -31,6 +31,12 @@ test('akaun rakan: rekod, gambar, tetapan dan sesi tak bercampur', async (t) => 
   for (const c of [`sid=${rest}`, `sid=${idB}.${rest}`, `sid=m000000000000.${rest}`]) assert.equal((await s.as(c)('GET', '/api/state')).status, 401, c);
 });
 
+test('sapaan: pemilik nampak Admin Haris, rakan nampak username sendiri, orang luar tak nampak nama', async (t) => {
+  const s = await start(t); const a = await join(s, 'ali'); const hello = async (who) => (await who('GET', '/api/state')).body.hello;
+  assert.equal(await hello(s.owner), 'Admin Haris'); assert.equal(await hello(a.call), 'ali'); assert.equal((await s.raw('GET', '/api/state')).status, 401);
+  const page = await (await s.raw('GET', '/')).text(); assert.ok(page.indexOf('id="hello"') > 0 && page.indexOf('id="hello"') < page.indexOf('id="mode"')); for (const f of ['/', '/app.js']) assert.doesNotMatch(await (await s.raw('GET', f)).text(), /Admin Haris/);
+});
+
 test('akaun rakan: guna key eBay pemilik tanpa melihatnya, tapi bukan key berbayar atau mod live', async (t) => {
   const s = await start(t); const a = await join(s, 'ali'); const st = (await a.call('GET', '/api/state')).body;
   assert.equal(st.ebay.canConnect, true); assert.equal(st.ebay.connected, false); assert.equal(st.live, false, 'live pemilik tak diwarisi'); assert.equal(st.reader.hasKey, false); assert.equal(st.people, null); assert.deepEqual(st.me, { name: 'ALI', user: 'ali' });

@@ -128,6 +128,7 @@ function render() {
   document.body.classList.remove('locked');
   const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && ['Team', 'eBay'].includes(m) ? '' : `<span class="group">${m}</span>`) : backend.phone && ['tema', 'ai', 'rendah', 'lulus', 'laku', 'resit', 'dokumen', 'laporan', ...EBAY].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : desk.badge(m[0])}</button>`)).join('');
   if (menu !== drawn) { const at = document.activeElement?.closest('#nav button')?.dataset.tab; $('#nav').innerHTML = drawn = menu; if (at) $(`#nav [data-tab="${at}"]`)?.focus(); }
+  $('#hello').hidden = !state.hello; $('#hello b').textContent = state.hello || '';
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';

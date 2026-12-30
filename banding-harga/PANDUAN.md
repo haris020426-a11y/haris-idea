@@ -284,6 +284,7 @@ Buka **Themes** di menu, atau **Settings → Choose a theme** di phone. Tekan sa
 | Kopitiam | Papan tanda hijau, jubin dinding, lantai dam |
 
 - Pilihan disimpan **ikut akaun**. Setiap rakan pilih tema sendiri, dan pilihan tu ikut ke phone dan komputer lain.
+- Di atas setiap halaman ada sapaan **Hello, welcome back**: pemilik nampak **Admin Haris**, rakan nampak username sendiri.
 - Halaman log masuk guna tema terakhir yang dipakai pada peranti tu.
 - Di phone, menu kekal di bawah skrin dalam semua tema.
 - Invois, resit dan dokumen lain untuk pelanggan **tak berubah** ikut tema.
