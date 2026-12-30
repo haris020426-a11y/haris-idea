@@ -35,9 +35,10 @@ export function createReports({ db, save }) {
     // Pintu masuk staff AI. Tiada log masuk di sini, jadi kunci disemak dahulu.
     enter(header, ip) {
       const now = Date.now(); wrong = wrong.filter((x) => x.t > now - 15 * 60000);
-      if (wrong.length >= 200 || wrong.filter((x) => x.ip === ip).length >= 20) throw new UserError('Too many attempts. Try again in 15 minutes.', 429);
       const key = /^Bearer ([\w-]{20,100})$/.exec(header || '')?.[1] || '';
-      if (!db.team || !crypto.timingSafeEqual(Buffer.from(sha(key), 'hex'), Buffer.from(db.team.hash, 'hex'))) { wrong.push({ t: now, ip }); throw new UserError('This team key is wrong or was turned off.', 401); }
+      if (!db.team || !crypto.timingSafeEqual(Buffer.from(sha(key), 'hex'), Buffer.from(db.team.hash, 'hex'))) { // key yang betul sentiasa lalu, walaupun ada orang lain yang meneka
+        if (wrong.length >= 200 || wrong.filter((x) => x.ip === ip).length >= 20) throw new UserError('Too many attempts. Try again in 15 minutes.', 429);
+        wrong.push({ t: now, ip }); throw new UserError('This team key is wrong or was turned off.', 401); }
       sent = sent.filter((t) => t > now - 36e5);
       if (sent.length >= HOURLY) throw new UserError(`Only ${HOURLY} reports an hour. Try again later.`, 429);
     },

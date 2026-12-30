@@ -113,7 +113,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
 
   async function security(m, p, b, req) {
     const local = !auth.secret();
-    if (p === '/api/security' && m === 'GET') return { local, ...(local ? {} : guard.view(req)), canChange: auth.canChange(), otp: otp.state(), backups: store.backups(), photos: { bytes: store.usage(), max: member ? PHOTOS : null }, ...(!member && hosted && { hops: guard.address(req).hops }) };
+    if (p === '/api/security' && m === 'GET') return { local, ...(local ? {} : guard.view(req)), canChange: auth.canChange(), otp: otp.state(), backups: store.backups(), photos: { bytes: store.usage(), max: member ? PHOTOS : null } };
     if (m !== 'POST' || local) return null;
     if (p === '/api/security/logout') return { gone: guard.drop(req, b.others === true ? null : str(b.id, 20) || '-') };
     if (p === '/api/security/mine') { guard.mine(); return { ok: true }; }
@@ -130,7 +130,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     const m = req.method;
     const p = url.pathname;
     if (TEAM.includes(p)) { // staff AI: guna kunci pasukan. Boleh menambah laporan dan membaca barang laku eBay sahaja.
-      reports.enter(req.headers.authorization, guard.address(req).near);
+      reports.enter(req.headers.authorization, guard.address(req).home);
       if (p === '/api/team/best-sellers') { if (m !== 'GET') throw new UserError('Read best sellers with GET.', 405); return scout.find(url.searchParams); }
       if (m !== 'POST') throw new UserError('Send reports with POST.', 405);
       return reports.receive(await readBody(req));

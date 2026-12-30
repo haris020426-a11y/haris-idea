@@ -54,3 +54,7 @@ test('paparan laporan: HTML dan pautan jahat tak dijalankan', () => {
   for (const x of ['', '|', '#', '- ', '| a | b |', '**', '\n\n\n', '#tanpa ruang', 'a\n| x | y |\n|--|--|']) assert.equal(typeof format(x), 'string', x);
   const how = instructions('https://saurusshop.com/api/team/reports', TOPICS); assert.match(how, /YOUR_TEAM_KEY/); for (const k of Object.keys(TOPICS)) assert.ok(how.includes(k));
 });
+
+test('laporan: key yang betul tetap lalu walaupun orang lain sedang meneka', async (t) => {
+  const { ai, me } = await start(t); const { key } = (await me('POST', '/team/key')).body; let last = 0; for (let i = 0; i < 25; i++) last = (await ai('team_' + 'y'.repeat(43), R)).status; assert.equal(last, 429); assert.equal((await ai(key, R)).status, 200);
+});

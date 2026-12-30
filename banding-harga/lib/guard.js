@@ -10,7 +10,7 @@ import { writeSafe } from './store.js';
 const DAY = 864e5; const WINDOW = 15 * 60000;
 const IDLE = 30 * DAY; const LIFE = 180 * DAY; const KNOWN = 365 * DAY; const MAX = 20;
 const OLD_ENDS = Date.UTC(2027, 1, 5); // kuki gaya lama hidup paling lama 30 hari, jadi selepas tarikh ni tiada lagi yang sah
-const LIMIT = { device: 10, deviceDay: 60, address: 10, proxy: 40, all: 200, allDay: 1000, codeDay: 20 };
+const LIMIT = { device: 10, deviceDay: 60, address: 10, area: 40, all: 200, allDay: 1000, codeDay: 20 };
 const ID = '(?:(m[0-9a-f]{12})\\.)?'; const TOKEN = new RegExp(`^${ID}([\\w-]{43})$`); const OLD = new RegExp(`^${ID}(\\d{13})\\.([a-f0-9]{64})$`);
 
 export function cookies(req) { const out = {}; for (const part of (req.headers.cookie || '').split(';')) { const i = part.indexOf('='); if (i > 0) out[part.slice(0, i).trim()] ??= part.slice(i + 1).trim(); } return out; }
@@ -26,6 +26,13 @@ export function deviceName(ua = '') {
 // Alamat ditunjuk separuh sahaja, cukup untuk kenal rangkaian sendiri.
 export function maskNet(ip = '') { const v4 = /(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(ip); if (v4) return `${v4[1]}.${v4[2]}.x.x`; const v6 = ip.split(':'); return v6.length > 2 && v6[0] ? `${v6[0]}:${v6[1] || '0'}:…` : ''; }
 
+// Kumpulan alamat untuk had cubaan. Satu talian IPv6 dapat berbilion alamat, jadi 4 kumpulan pertama dikira sebagai satu rumah.
+export function netOf(ip = '') {
+  const v4 = /((?:\d{1,3}\.){3})\d{1,3}$/.exec(ip); if (v4) return { home: v4[0], area: v4[1] }; if (!ip.includes(':')) return { home: ip, area: ip };
+  const [left, right] = ip.toLowerCase().split('::'); const l = left ? left.split(':') : []; const r = right ? right.split(':') : []; const all = right === undefined ? l : [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill('0'), ...r]; const first = (n) => all.slice(0, n).map((x) => parseInt(x, 16).toString(16)).join(':');
+  return { home: first(4), area: first(3) };
+}
+
 export function createGuard({ dir, sessionKey, secret, hosted, member = null, now = Date.now }) {
   const file = path.join(dir, 'access.json'); const mac = (what, text) => crypto.createHmac('sha256', sessionKey).update(`${what}\n${text}`).digest();
   const mark = (what, text) => mac(what, text).toString('hex'); const base = () => mark('password', secret());
@@ -39,9 +46,9 @@ export function createGuard({ dir, sessionKey, secret, hosted, member = null, no
   const quietly = (f) => { try { f(); } catch (e) { console.error('Access record not saved:', e.message); } };
 
   // ---------- Alamat ----------
-  // Yang paling kiri dalam X-Forwarded-For ditulis oleh pelawat sendiri, jadi ia tak boleh dipercayai. Yang paling kanan ditulis oleh pelayan hosting.
-  function address(req) { const chain = hosted ? String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean) : []; const near = chain.at(-1) || req.socket?.remoteAddress || ''; return { far: chain[0] || near, near, hops: chain.length }; }
-  const about = (req) => ({ u: deviceName(req.headers['user-agent']), n: maskNet(address(req).far) });
+  // Pelawat boleh menulis apa saja di depan X-Forwarded-For. Yang paling kanan ditulis oleh pelayan hosting, dan itulah alamat sebenar.
+  function address(req) { const chain = hosted ? String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean) : []; const ip = chain.at(-1) || req.socket?.remoteAddress || ''; return { ip, ...netOf(ip) }; }
+  const about = (req) => ({ u: deviceName(req.headers['user-agent']), n: maskNet(address(req).ip) });
   const day = () => new Date(now() + 8 * 36e5).toISOString().slice(0, 10);
   function note(what, req, extra) { const d = pull(); d.events.push({ t: now(), w: what, ...about(req), ...extra }); d.events = d.events.slice(-60); }
 
@@ -60,11 +67,11 @@ export function createGuard({ dir, sessionKey, secret, hosted, member = null, no
   // Dikira sebelum kata laluan disemak, supaya cubaan serentak pun terhad. Peranti yang pernah masuk ada kiraan sendiri,
   // jadi orang yang menyerang dari luar tak boleh mengunci pemilik daripada akaunnya.
   function knock(req, kind = 'password') {
-    const d = pull(); const t = now(); d.tries = d.tries.filter((x) => x.t > t - DAY && x.t <= t).slice(-1500); const near = address(req); const dev = deviceOf(req)?.h.slice(0, 16);
+    const d = pull(); const t = now(); d.tries = d.tries.filter((x) => x.t > t - DAY && x.t <= t).slice(-1500); const at = address(req); const dev = deviceOf(req)?.h.slice(0, 16);
     const mine = d.tries.filter((x) => x.k === kind); const recent = mine.filter((x) => x.t > t - WINDOW); const count = (list, f) => list.reduce((n, x) => n + (f(x) ? 1 : 0), 0);
-    const one = { t, k: kind, i: crypto.randomBytes(6).toString('hex'), ...(dev ? { d: dev } : { a: mark('address', `${near.far}|${near.near}`).slice(0, 16), n: mark('proxy', near.near).slice(0, 16) }) };
+    const one = { t, k: kind, i: crypto.randomBytes(6).toString('hex'), ...(dev ? { d: dev } : { a: mark('address', at.home).slice(0, 16), n: mark('area', at.area).slice(0, 16) }) };
     const full = dev ? count(recent, (x) => x.d === dev) >= LIMIT.device || count(mine, (x) => x.d === dev) >= LIMIT.deviceDay
-      : count(recent, (x) => x.a === one.a) >= LIMIT.address || count(recent, (x) => x.n === one.n) >= LIMIT.proxy || count(recent, (x) => !x.d) >= LIMIT.all || count(mine, (x) => !x.d) >= (kind === 'code' ? LIMIT.codeDay : LIMIT.allDay);
+      : count(recent, (x) => x.a === one.a) >= LIMIT.address || count(recent, (x) => x.n === one.n) >= LIMIT.area || count(recent, (x) => !x.d) >= LIMIT.all || count(mine, (x) => !x.d) >= (kind === 'code' ? LIMIT.codeDay : LIMIT.allDay);
     if (full) throw new UserError('Too many attempts. Try again in 15 minutes.', 429);
     d.tries.push(one); push(); return () => { const x = pull(); x.tries = x.tries.filter((y) => y.i !== one.i); quietly(push); };
   }

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
 import { createAuth, weak } from '../lib/auth.js';
-import { createGuard, deviceName, maskNet } from '../lib/guard.js';
+import { createGuard, deviceName, maskNet, netOf } from '../lib/guard.js';
 import { createOtp, hotp } from '../lib/otp.js';
 import { createSeal } from '../lib/seal.js';
 import { correction, format, qr } from '../lib/qr.js';
@@ -45,7 +45,7 @@ test('sesi: tamat selepas 30 hari tak dipakai dan 180 hari paling lama; token ta
 
 test('had cubaan: serangan dari banyak alamat tak mengunci peranti pemilik', (t) => {
   let now = 1.8e12; const g = createGuard({ dir: tmp(t), sessionKey: KEY, secret: () => 's', hosted: true, now: () => now }); const mine = reply(); g.trust(ask(), mine); const dev = mine.cookie(); assert.ok(g.knows(ask(dev))); const n = (list) => { let ok = 0; for (const r of list) try { g.knock(r); ok++; } catch (e) { assert.equal(e.status, 429); } return ok; };
-  assert.equal(n(Array.from({ length: 60 }, (_, i) => ask('', `1.2.3.${i}, 203.0.113.7`))), 40, 'alamat pertama yang direka tak menolong'); assert.equal(n(Array.from({ length: 300 }, (_, i) => ask('', `5.${i % 250}.1.${i % 200}`))), 160, '200 semuanya'); assert.equal(n([ask('', '8.8.8.8')]), 0);
+  assert.equal(n(Array.from({ length: 60 }, (_, i) => ask('', `1.2.3.${i}, 203.0.113.7`))), 10, 'alamat pertama yang direka tak menolong'); assert.equal(n(Array.from({ length: 30 }, (_, i) => ask('', `2001:db8:1:2:${i}::${i}`))), 10, 'satu rumah IPv6'); assert.equal(n(Array.from({ length: 60 }, (_, i) => ask('', `198.51.100.${i}`))), 40, 'satu kawasan'); assert.equal(n(Array.from({ length: 300 }, (_, i) => ask('', `5.${i % 250}.1.${i % 200}`))), 140, '200 semuanya'); assert.equal(n([ask('', '8.8.8.8')]), 0);
   assert.equal(n(Array.from({ length: 12 }, () => ask(dev, '9.9.9.9'))), 10); now += 16 * 60000; assert.equal(n([ask('', '8.8.8.8'), ask(dev)]), 2); g.knock(ask('', '7.7.7.7'))(); assert.equal(n(Array.from({ length: 11 }, () => ask('', '7.7.7.7'))), 10, 'cubaan yang berjaya tak dikira');
   let day = 0; for (let i = 0; i < 40; i++) { now += 16 * 60000; day += n(Array.from({ length: 50 }, (_, k) => ask('', `6.${i}.${k}.1`))); } assert.ok(day <= 1000, `${day} sehari`);
 });
@@ -53,6 +53,7 @@ test('had cubaan: serangan dari banyak alamat tak mengunci peranti pemilik', (t)
 test('nama peranti dan rangkaian', () => {
   for (const [ua, name] of [['Mozilla/5.0 (Windows NT 10.0) AppleWebKit Chrome/140.0 Safari/537.36 Edg/140.0', 'Edge on Windows'], ['Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36', 'Chrome on Android'], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/18 Safari/605', 'Safari on Mac'], ['Mozilla/5.0 (iPhone) CriOS/140 Safari/604', 'Chrome on iPhone'], ['', 'Unknown device'], ['<script>', 'Unknown device']]) assert.equal(deviceName(ua), name);
   assert.equal(maskNet('2001:d08:1:2::5'), '2001:d08:…'); assert.equal(maskNet('::ffff:10.1.2.3'), '10.1.x.x'); assert.equal(maskNet(''), '');
+  assert.deepEqual(netOf('2001:0DB8::5'), { home: '2001:db8:0:0', area: '2001:db8:0' }); assert.deepEqual(netOf('2001:db8:a:b:1:2:3:4'), { home: '2001:db8:a:b', area: '2001:db8:a' }); assert.deepEqual(netOf('::ffff:10.1.2.3'), { home: '10.1.2.3', area: '10.1.2.' }); assert.deepEqual(netOf(''), { home: '', area: '' });
 });
 
 test('kata laluan: hash lama dikuatkan selepas log masuk tanpa mengeluarkan sesiapa', async (t) => {
@@ -103,7 +104,7 @@ test('peranti: senarai, log keluar satu atau semua, dan tanda peranti baru', asy
 
 test('akaun rakan: keselamatan sendiri, dan link baru menutup dua langkah', async (t) => {
   const s = await run(t); const owner = s.as((await s.enter()).all); const { code } = (await owner('POST', '/api/people', { name: 'Ali', user: 'ali' })).body; const r = await s.go('POST', '/api/setup', { code, password: 'kucing biru melompat' }); const ali = s.as(s.jar(r)); const id = (await owner('GET', '/api/state')).body.people.rows[0].id;
-  assert.equal((await ali('GET', '/api/security')).body.devices.length, 1); assert.equal((await owner('GET', '/api/security')).body.devices.length, 1); assert.equal((await ali('GET', '/api/security')).body.hops, undefined); const mine = (await owner('GET', '/api/security')).body.devices[0].id; assert.equal((await ali('POST', '/api/security/logout', { id: mine })).status, 404, 'tak boleh keluarkan pemilik');
+  assert.equal((await ali('GET', '/api/security')).body.devices.length, 1); assert.equal((await owner('GET', '/api/security')).body.devices.length, 1); const mine = (await owner('GET', '/api/security')).body.devices[0].id; assert.equal((await ali('POST', '/api/security/logout', { id: mine })).status, 404, 'tak boleh keluarkan pemilik');
   fs.writeFileSync(path.join(s.dir, 'people', id, 'otp.json'), '{}'); assert.equal((await s.enter({ user: 'ali', password: 'kucing biru melompat' })).body.step, 'code'); assert.equal((await s.enter()).status, 200, 'pemilik tak terjejas'); const next = (await owner('POST', `/api/people/${id}/link`)).body.code; assert.equal((await s.go('POST', '/api/setup', { code: next, password: 'gajah hijau berenang' })).status, 200); assert.equal((await ali('GET', '/api/state')).status, 401); assert.equal((await s.enter({ user: 'ali', password: 'gajah hijau berenang' })).status, 200);
   assert.equal((await s.go('POST', '/api/setup', { code: next, password: 'password1234' })).status, 410);
 });
