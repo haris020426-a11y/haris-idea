@@ -14,7 +14,7 @@ const NS = 'http://www.w3.org/2000/svg';
 export function createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, books }) {
   const main = $('#main');
   const dialog = $('#dialog');
-  let filter = 'all';
+  let filter = 'all'; let more = 8; // baris stok listing yang ditunjuk
   let charts = [];
   let orders = null; let tried = 0; let trouble = ''; // order eBay yang belum masuk rekod
 
@@ -151,6 +151,20 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     return `<section><h3>Needs your attention</h3>${out.length ? out.map(([t, b]) => `<div class="line"><span>${t}</span>${b}</div>`).join('') : '<div class="clear"><span aria-hidden="true">✓</span><strong>All clear</strong><p class="mute">Nothing needs your attention right now.</p><p class="mute checks"><span>✓ No low stock</span><span>✓ No late payouts</span><span>✓ No listings waiting</span></p></div>'}</section>`;
   }
 
+  // Semua listing: modal, anggaran untung, dan sama ada jualan sebenar tally dengan anggaran.
+  function planSection() {
+    const p = getState().plan; if (!p?.rows.length) return '';
+    const part = (g) => `${count(g.listings, 'listing')}, ${count(g.units, 'unit')}`; const t = p.sold; const gap = (n) => `<span class="${n < 0 ? 'bad' : 'good'}">${Math.abs(n) < 0.01 ? 'Exactly as estimated' : `${money(Math.abs(n))} ${n < 0 ? 'below' : 'above'} estimate`}</span>`;
+    const none = p.live.noCost + p.waiting.noCost;
+    const row = (r) => `<div class="line"><span><button class="link plan-name" data-open="${r.id}">${esc(r.name)}</button><small>${r.stage === 'live' ? '<span class="tag ok">Live</span>' : '<span class="tag">Not live yet</span>'} ${count(r.units, 'unit')} left${r.buyRm === null ? ' · no cost yet' : ` · capital ${money(r.buyRm)} · sells for ${money(r.sellRm)}`}${r.onHand ? ` · ${count(r.onHand, 'unit')} in hand` : ''}</small>${r.sold ? `<small>Sold ${count(r.sold.qty, 'unit')}${r.sold.realRm === null ? '' : `, profit ${signed(r.sold.realRm)}: ${gap(r.sold.gapRm)}${r.sold.paid ? '' : ', using the planned cost'}`}</small>` : ''}</span><span class="end-col"><span class="amount"><strong class="${r.profitRm < 0 ? 'bad' : ''}">${r.profitRm === null ? '–' : signed(r.profitRm)}</strong><small>est. profit each</small></span>${r.onHand || !r.units ? '' : `<button data-record="purchase" data-item="${r.id}" ${r.buyRm ? `data-amt="${r.buyRm}"` : ''}>I bought it</button>`}</span></div>`;
+    return `<section id="plan"><div class="bar"><h3>Listing stock</h3><small>${count(p.rows.length, 'listing')}</small></div>
+      <div class="tiles small">${tile('Capital, live', money(p.live.capitalRm), part(p.live))}${tile('Estimated profit, live', signed(p.live.profitRm), 'If every unit sells')}${tile('Capital, not live yet', money(p.waiting.capitalRm), part(p.waiting))}${tile('Estimated profit, not live yet', signed(p.waiting.profitRm), 'If you approve and sell all')}</div>
+      ${t.units ? `<p>Sold ${count(t.units, 'unit')}. Profit <strong>${signed(t.realRm)}</strong>, estimate ${signed(t.planRm)}: ${gap(t.gapRm)}.</p>` : ''}
+      ${p.rows.slice(0, more).map(row).join('')}
+      ${p.rows.length > more ? `<div class="actions"><button data-planmore>Show ${Math.min(24, p.rows.length - more)} more</button></div>` : ''}
+      <p class="mute">Capital is the item price plus delivery to you in Malaysia. Profit is after eBay fees, US duty and shipping to the buyer. After a sale it uses the real sale amount and fees, but shipping and duty stay estimated. These are plans, so they aren't in Money out until you press "I bought it".${none ? ` ${count(none, 'listing')} ${none === 1 ? 'has' : 'have'} no cost yet and ${none === 1 ? 'isn\'t' : 'aren\'t'} in the totals.` : ''}</p></section>`;
+  }
+
   function dashboard() {
     const s = getState(); const r = s.report; const c = r.current; const p = r.previous; const before = BEFORE[r.period]; const wait = r.payouts.waiting;
     const vs = (v, f = money) => (v ? `${f(v)} ${before}` : `None ${before}`);
@@ -162,6 +176,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     <section class="tiles">${tile('Money in', money(c.moneyIn), vs(p.moneyIn))}${tile('Money out', money(c.moneyOut), vs(p.moneyOut))}${tile('Net cash', signed(c.net), c.net < 0 ? 'More out than in' : 'Money in minus money out', c.net < 0 ? 'bad' : '')}${tile('Upcoming payouts', money(r.payouts.totalRm), wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting')}</section>
     ${chartCard('c-money', 'Money in and out (RM)', ['moneyIn', 'moneyOut'], money, 'No money moved in this period.', 200, true)}
     <section class="tiles small">${tile('Orders', c.orders, vs(p.orders, String))}${tile('Average order', c.avgOrder === null ? '–' : money(c.avgOrder), c.orders ? 'Before fees' : 'No orders yet')}${tile('Stock in', count(c.unitsIn, 'unit'), vs(p.unitsIn, String))}${tile('Stock out', count(c.unitsOut, 'unit'), vs(p.unitsOut, String))}</section>
+    ${planSection()}
     <div class="board"><div>${attention()}${pushFirst()}${chartCard('c-stock', 'Stock in and out (units)', ['unitsIn', 'unitsOut'], (v) => v.toLocaleString('en-MY'), 'No stock moved in this period.', 4)}
     <section><div class="bar"><h3>Sales by channel</h3><small>Share of sales, ${PERIOD[r.period].toLowerCase()}</small></div>${channels.map(([k, v]) => `<div class="line channel"><span class="logo ${k}">${CHANNEL[k]}</span><span>${count(v.orders, 'order')}</span><span class="amount">${money(v.sales)}</span><span class="share">${c.sales ? ((v.sales / c.sales) * 100).toFixed(1) : '0.0'}%</span></div>`).join('')}</section></div>
     <div>${pnl()}<section><div class="bar"><h3>Payouts</h3><button class="link" data-tab="duit">View all</button></div><div class="bank"><span>Waiting to reach your bank</span><strong>${money(r.payouts.totalRm)}</strong><small>${wait.length ? `${count(wait.length, 'sale')} not paid out yet` : 'Nothing waiting'}</small></div>${payoutRows(wait.slice(0, 3)) + payoutRows(r.payouts.recent.slice(0, wait.length ? 2 : 4)) || '<p class="mute empty">Sales you record show up here until the money reaches your bank.</p>'}</section>
@@ -233,7 +248,8 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
 
   function click(b) {
     const d = b.dataset;
-    if (d.record) form(d.record, d.item);
+    if (d.record) form(d.record, d.item, d.amt ? { amountRm: d.amt } : {});
+    else if ('planmore' in d) { more += 24; const y = scrollY; dashboard(); scrollTo(0, y); }
     else if (d.kind) { const f = $('#rec'); const { itemId, amountRm, at, note } = Object.fromEntries(new FormData(f)); form(d.kind, itemId, Object.fromEntries(Object.entries({ amountRm, at, note }).filter(([, v]) => v))); }
     else if (d.est) $('#rec').feeRm.value = d.est;
     else if ('close' in d) dialog.close();

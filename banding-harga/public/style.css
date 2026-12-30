@@ -184,3 +184,5 @@ button[aria-busy] { position:relative; overflow:hidden; }
 @keyframes rise { from { opacity:0; transform:translateY(8px); } } @keyframes fade { from { opacity:0; } } @keyframes breathe { 50% { opacity:.5; } } @keyframes sweep { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
 .verdicts { display:flex; flex-direction:column; gap:.3rem; align-items:stretch; } .verdicts .link { justify-content:center; text-align:center; } .vs > .dates { flex-basis:100%; }
 @media (min-width:641px) { .vsf [data-shop] { width:12.5rem; } }
+
+.plan-name { text-align:left; } #plan .line > span:first-child { min-width:0; }

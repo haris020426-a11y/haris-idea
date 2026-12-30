@@ -7,6 +7,7 @@ import { TYPES as ENTRY_TYPES, nowLocal, report, stockOf, validAt } from './ledg
 import { averageName, averageOf, pickPrice } from './average.js';
 import { demoSearch } from './demo.js';
 import { orderHealth, orderRows } from './orders.js';
+import { planOf } from './plan.js';
 import { checkKind, checkSafety, POLICY, VOUCH } from './safety.js';
 import { GUIDE, STEPS } from './guide.js';
 import { RATES } from './shipping.js';
@@ -317,11 +318,12 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   const paidBy = (d) => { const ids = new Set(docs().filter((x) => x === d || x.fromId === d.id || x.id === d.fromId || (d.fromId && x.fromId === d.fromId)).filter((x) => x === d || (DOCS[x.type].money && DOCS[x.type].money === DOCS[d.type].money)).map((x) => x.entryId).filter(Boolean)); return db.ledger.find((e) => ids.has(e.id)) || null; };
   const viewDoc = (d) => { const e = DOCS[d.type].money ? paidBy(d) : null; return { ...d, paid: e ? { at: e.at, own: e.id === d.entryId } : null }; };
 
-  const state = (period, open = null) => { const sales = mySales(); return {
+  const state = (period, open = null) => { const sales = mySales(); const items = db.items.map((it) => view(it, open === null || it.id === open, sales)); return {
+    items, plan: planOf(items, db.ledger),
     categories: CATEGORIES, business: db.business || {},
     report: report(db.ledger, ['week', 'month', 'year'].includes(period) ? period : 'today', nowLocal()),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
-    items: db.items.map((it) => view(it, open === null || it.id === open, sales)), settings: db.settings, policy: POLICY, vouch: VOUCH, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
+    settings: db.settings, policy: POLICY, vouch: VOUCH, rates: { checked: RATES.checked, link: RATES.link, maxKg: RATES.maxKg }, soldUrl: soldUrl('QUERY'), cats: CATS, sold: (db.sold || []).map((s) => ({ id: s.id, q: s.q, at: s.at })), live: isLive(),
   }; };
 
   async function route(m, p, b) {
