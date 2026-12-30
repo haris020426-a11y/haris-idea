@@ -1,5 +1,5 @@
-// Laporan kajian daripada staff AI. Kunci pasukan hanya boleh MENAMBAH laporan: tak boleh membaca,
-// mengubah produk atau publish. Hanya hash kunci disimpan, dan kunci ditunjuk sekali sahaja.
+// Laporan kajian daripada staff AI. Kunci pasukan hanya boleh MENAMBAH laporan dan membaca barang laku eBay (scout.js):
+// tak boleh membaca rekod, mengubah produk atau publish. Hanya hash kunci disimpan, dan kunci ditunjuk sekali sahaja.
 import crypto from 'node:crypto';
 import { UserError, str } from './core.js';
 

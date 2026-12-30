@@ -20,6 +20,7 @@ import { createPhotos } from './lib/photos.js';
 import { createEbay, runameProblem } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
 import { requestJson } from './lib/http.js';
+import { createScout } from './lib/scout.js';
 import { nowLocal, toCsv } from './lib/ledger.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,7 @@ const KEYS = {
 const LOCKED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price Compare is locked</title><h1>Price Compare is locked</h1><p>The owner still needs to create a password with a setup link.</p></html>';
 const SHARE = 700; // carian eBay sehari bagi setiap akaun rakan
 const NOTICE = '/ebay/account-deletion';
+const TEAM = ['/api/team/reports', '/api/team/best-sellers']; // dibuka dengan kunci pasukan, bukan log masuk
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 const pack = promisify(gzip);
 // Jawapan dimampatkan supaya halaman cepat sampai, terutama dengan ratusan draf.
@@ -65,6 +67,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const core = createCore({ db, save, photos, ebay, shopee, affiliate, isLive, reader, isImage: store.isImage, readImage: store.readImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
   const auth = createAuth({ env, dataDir, hosted });
   const reports = createReports({ db, save });
+  const scout = createScout({ db, save, ebay });
   const agent = createAgent({ db, save, tools: core.tools, ebay, affiliate, reader, others: () => (member ? member.others() : people?.others() || []), light: Boolean(member), from: () => (member ? member.place() * 5 : 0) });
   const goods = () => { if (!busy) store.refresh(); return goodsOf(db); };
   const desk = createDesk({ db, save, tools: core.tools, ebay, reader, isLive });
@@ -105,8 +108,9 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   async function api(req, res, url) {
     const m = req.method;
     const p = url.pathname;
-    if (p === '/api/team/reports') { // staff AI: guna kunci pasukan, bukan log masuk. Boleh menambah laporan sahaja.
+    if (TEAM.includes(p)) { // staff AI: guna kunci pasukan. Boleh menambah laporan dan membaca barang laku eBay sahaja.
       reports.enter(req.headers.authorization, String(hosted ? req.headers['x-forwarded-for'] || '' : '').split(',')[0].trim());
+      if (p === '/api/team/best-sellers') { if (m !== 'GET') throw new UserError('Read best sellers with GET.', 405); return scout.find(url.searchParams); }
       if (m !== 'POST') throw new UserError('Send reports with POST.', 405);
       return reports.receive(await readBody(req));
     }
@@ -266,7 +270,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       }
       // Rakan yang dah log masuk terus ke ruang sendiri. Dari sini, kod dan data pemilik tak disentuh lagi.
       if (people && !['/agent/wake', '/api/login', '/api/setup'].includes(url.pathname)) {
-        const own = url.pathname === '/api/team/reports' ? people.byTeamKey(req.headers.authorization) : people.from(req);
+        const own = TEAM.includes(url.pathname) ? people.byTeamKey(req.headers.authorization) : people.from(req);
         if (own) return own.emit('request', req, res);
       }
       // Jadual hosting mengetuk di sini setiap jam. Ia cuma memulakan kerja harian kalau dah tiba masa, dan tak memulangkan apa-apa maklumat.

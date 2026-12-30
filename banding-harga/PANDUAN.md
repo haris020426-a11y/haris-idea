@@ -155,7 +155,9 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 
 - Buka **Team report research** dalam menu. Di phone: **Settings**, **Open reports**. Laporan baru ditanda **New** dan disebut di Dashboard.
 - Untuk sambung staff AI: tekan **Create team key**, salin kunci, kemudian **Copy instructions for AI**. Beri dua-dua kepada staff AI. Kunci ditunjuk sekali sahaja.
-- Kunci tu hanya boleh **menambah laporan**. Ia tak boleh baca rekod, ubah produk atau publish. Kalau kunci terlepas kepada orang lain, tekan **Replace key** atau **Turn off key**.
+- Kunci tu hanya boleh **menambah laporan** dan **membaca barang laku dari Malaysia di eBay** (12 carian sehari, guna had carian eBay yang sama dengan Daily AI). Ia tak boleh baca rekod, ubah produk atau publish.
+- App ingat bilangan terjual setiap kali staff AI menyemak, jadi laporan boleh tunjuk berapa unit terjual sejak semakan lepas. Beza ni mula keluar pada semakan kedua.
+- Kalau kunci terlepas kepada orang lain, tekan **Replace key** atau **Turn off key**.
 - Kau pun boleh tulis sendiri dengan **Add report**. Had: 500 laporan, 60 laporan sejam.
 - Laporan AI ialah nasihat sahaja dan boleh silap. Semak dulu sebelum beli stok atau tukar harga.
 

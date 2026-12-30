@@ -38,6 +38,11 @@ JSON body:
   body    the report in plain text or simple Markdown (up to 30,000 characters)
   links   list of the web pages you used
 
+Find what sells: GET ${url.replace(/reports$/, 'best-sellers')}?q=batik with the same Authorization header.
+- It lists new items located in Malaysia on ebay.com. Use category=ID instead of q for a whole category. Without q or category, it lists the categories.
+- soldTotal is eBay's estimate since the listing was created. lastCheck and firstCheck show units sold since earlier checks, and are empty the first time.
+- You get 12 searches a day.
+
 How to write it:
 - Start with what the seller should do and why, then the details.
 - Give prices with their currency and the date you checked them. Say so when something is a guess.
@@ -61,7 +66,7 @@ export function createReports({ $, head, api, run, refresh, toast, confirmBox, g
   }
   function team(t) {
     const row = (label, value) => `<div class="line"><span><small>${label}</small><code>${esc(value)}</code></span><button type="button" data-clip="${esc(value)}">Copy</button></div>`;
-    return `<section id="team"><h3>Connect your AI staff</h3><p class="mute">A team key lets AI staff send reports to this page. It can only add reports. It can't read your records, change products or publish.</p>
+    return `<section id="team"><h3>Connect your AI staff</h3><p class="mute">A team key lets AI staff send reports to this page. It can only add reports and look up best sellers from Malaysia on eBay. It can't read your records, change products or publish.</p>
       ${fresh ? `<p class="note">Copy this key now. It won't be shown again. Give it only to your AI staff.</p>${row('Team key', fresh)}` : ''}
       ${t.key ? `<p>Key created ${when(t.key.at)}. ${t.key.used ? `Last report arrived ${when(t.key.used)}.` : 'No report has arrived with it yet.'}</p>${row('Send reports to', address())}` : ''}
       <div class="actions">${t.key ? '<button data-r-how>Copy instructions for AI</button><button data-r-key="again">Replace key</button><button class="danger" data-r-off>Turn off key</button>' : '<button class="primary" data-r-key="first">Create team key</button>'}</div></section>`;
