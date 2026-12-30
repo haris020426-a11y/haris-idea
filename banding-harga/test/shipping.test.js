@@ -95,12 +95,19 @@ test('pos RM10 dari Shopee masuk dalam kos, tapi bukan pada harga pembekal yang 
   assert.equal(analyse({ ...base, shopeePrice: 20 }, { ...S, shopeePostRm: 0 }).totalCostRm, 60);
 });
 test('untung RM30 dengan margin 10% ke atas dah memadai; margin nipis tetap diberi amaran', () => {
-  const cfg = { ...S, okProfitRm: 30 };
+  const cfg = { ...S, okProfitRm: 30, okRoi: 35 };
+  assert.ok(!enough({ profitRm: 35, marginPct: 15, roiPct: 34 }, cfg)); assert.ok(enough({ profitRm: 35, marginPct: 15, roiPct: 36 }, cfg));
   assert.ok(enough({ profitRm: 35, marginPct: 15 }, cfg)); assert.ok(!enough({ profitRm: 35, marginPct: 8 }, cfg)); assert.ok(!enough({ profitRm: 20, marginPct: 15 }, cfg)); assert.ok(!enough({ profitRm: 35, marginPct: 15 }, S));
 });
 test('had harga Shopee: beli tepat pada had memberi untung minimum pada harga eBay', () => {
   const it = { id: 'X', name: 'Batik sarong', target: 'ebay', packedKg: 0.3, listing: {}, ebayResults: [{ totalUsd: 60 }] };
-  const limit = costLimit(analyse(it, S), 30, S); assert.ok(limit > 0);
-  const p = agentPrice(analyse({ ...it, shopeePrice: limit }, S), { min: 30, aim: 50 }, 'ebay', S); assert.ok(p.fits); assert.ok(p.atTop >= 30 && p.atTop < 30.2, String(p.atTop));
-  assert.ok(!agentPrice(analyse({ ...it, shopeePrice: limit + 1 }, S), { min: 30, aim: 50 }, 'ebay', S).fits);
+  const limit = costLimit(analyse(it, S), { min: 30, roi: 35 }, S); assert.ok(limit > 0);
+  const p = agentPrice(analyse({ ...it, shopeePrice: limit }, S), { min: 30, roi: 35 }, 'ebay', S); assert.ok(p.fits); assert.ok(p.atTop >= 30 && p.profitRm >= 30 && p.roiPct >= 35 && p.roiPct < 35.3, JSON.stringify(p));
+  assert.ok(!agentPrice(analyse({ ...it, shopeePrice: limit + 1 }, S), { min: 30, roi: 35 }, 'ebay', S).fits);
+});
+
+test('harga AI: serendah yang boleh dengan ROI 35%, dan tak melebihi harga eBay semata-mata kerana RM30', () => {
+  const goal = { min: 30, roi: 35 }; const at = (cost, usd) => agentPrice(analyse({ id: 'X', name: 'x', target: 'ebay', costRm: cost, shippingRm: 40, listing: {}, ebayResults: [{ totalUsd: usd }] }, S), goal, 'ebay', S);
+  const big = at(80, 65); assert.ok(big.roiPct >= 35 && big.roiPct < 35.2, 'kos besar: ROI yang menentukan'); assert.ok(big.price < 65);
+  const small = at(20, 27); assert.ok(small.roiPct >= 35 && small.price <= 27, 'kos kecil: berhenti di harga eBay'); assert.ok(small.profitRm < 30 && !small.fits);
 });

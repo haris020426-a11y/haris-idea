@@ -16,7 +16,7 @@ const NOT_GOODS = /(?<![a-z])(?:(?:carry|boost(?:ing)?|piloting) service|shippin
 const HEALTH = ['drugs', 'medical']; // barang kesihatan dibenarkan atas permintaan pemilik: amarannya kekal pada draf. Ubat preskripsi dan produk seks (tainted) tetap dilangkau.
 const WAVE = 20; // dikerjakan sekumpulan demi sekumpulan, supaya draf yang siap terus tersimpan
 const PAGES = 9; // halaman carian eBay paling jauh, 100 listing setiap halaman
-const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minProfit: [1, 10000, 'Lowest profit'], aimProfit: [1, 10000, 'Profit to aim for'], perDay: [1, 100, 'Listings a day'] };
+const LIMITS = { hour: [0, 23, 'Time'], maxCost: [1, 10000, 'Highest Shopee price'], minProfit: [1, 10000, 'Lowest profit'], minRoi: [1, 1000, 'Lowest ROI'], perDay: [1, 100, 'Listings a day'] };
 
 export function createAgent({ db, save, tools, ebay, affiliate, reader, now = nowLocal }) {
   const a = () => { const s = (db.agent ??= {}); for (const [k, v] of Object.entries({ ...DEFAULTS, seen: {}, ask: [], runs: [] })) s[k] ??= v; return s; }; // objek yang sama setiap kali
@@ -24,7 +24,8 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
   let running = null;
   // Barang yang ditolak kerana untungnya ditimbang semula sebaik peraturan untung atau had harga berubah.
   const again = (...why) => { const s = a(); s.seen = Object.fromEntries(Object.entries(s.seen).filter(([, v]) => !why.includes(v.why))); };
-  if (db.agent && 'minRoi' in db.agent) { delete db.agent.minRoi; again('roi', 'check', 'cost'); save(); } // peraturan lama: ROI minimum. Sekarang: untung minimum dalam RM
+  // Peraturan lama (ROI 50%, atau sasaran untung RM50) dibuang sekali. Sekarang: untung RM dan ROI minimum.
+  if (db.agent && ('aimProfit' in db.agent || ('minRoi' in db.agent && !('minProfit' in db.agent)))) { delete db.agent.aimProfit; delete db.agent.minRoi; again('roi', 'profit', 'check', 'cost'); save(); }
 
   // Harga Shopee paling tinggi ikut peraturan dan anggaran berat sekarang, bukan masa barang mula masuk senarai. false = terlalu berat atau besar.
   const cap = (row) => { const n = tools.limit(row); return typeof n === 'number' ? Math.min(n, a().maxCost) : n; };
@@ -117,7 +118,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const t = s.tries; return !(t?.day === today() && (t.n >= 3 || Date.now() - t.at < 36e5));
   }
 
-  const show = () => { const { on, hour, maxCost, minProfit, aimProfit, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minProfit, aimProfit, postRm: db.settings.shopeePostRm || 0, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
+  const show = () => { const { on, hour, maxCost, minProfit, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minProfit, minRoi, postRm: db.settings.shopeePostRm || 0, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r) })), runs, ranToday: lastDay === today(), running: Boolean(running), hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
   return {
     show,
     state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).filter((r) => !bad(r)).length }),
@@ -133,8 +134,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
           next[k] = n;
         }
         if ('on' in b) { if (b.on === true && !ebay.hasKeys) throw new UserError('Connect eBay in Settings first.'); next.on = b.on === true; }
-        const rule = { ...a(), ...next }; if (rule.aimProfit < rule.minProfit) throw new UserError('The profit to aim for can\'t be lower than the lowest profit.');
-        if (['maxCost', 'minProfit', 'aimProfit'].some((k) => k in next && next[k] !== a()[k])) again('profit', 'check', 'cost');
+        if (['maxCost', 'minProfit', 'minRoi'].some((k) => k in next && next[k] !== a()[k])) again('profit', 'check', 'cost');
         Object.assign(a(), next); save(); return show();
       }
       if (p === '/api/agent/run' && m === 'POST') {

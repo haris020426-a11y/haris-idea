@@ -25,8 +25,8 @@ export const DEFAULT_SETTINGS = {
   ebay: { payment: '', returns: '', fulfillment: '', location: '' },
 };
 
-// Untung setiap jualan yang AI harian jaga (RM): tak pernah di bawah minProfit, dan harganya menyasar aimProfit.
-export const GOAL = { minProfit: 30, aimProfit: 50 };
+// Yang AI harian jaga pada setiap jualan: untung RM minimum dan ROI minimum. Harga jual diletak serendah yang boleh selagi dua-dua cukup.
+export const GOAL = { minProfit: 30, minRoi: 35 };
 const DUTY_FEE = 1.045; // Orange Connex caj duti + 4.5% yuran proses (manual penjual Malaysia)
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const ceil2 = (n) => Math.ceil(n * 100 - 1e-9) / 100;
@@ -66,21 +66,22 @@ export const priceForRoi = (roiPct, totalCostRm, target, s) => priceForMargin(0,
 // Harga paling rendah yang masih beri untung minimum dalam RM.
 function priceForProfit(totalCostRm, target, s) { return s.minProfitRm > 0 ? priceForMargin(0, totalCostRm + s.minProfitRm, target, s) ?? 0 : 0; }
 
-// Harga daripada AI harian: untung tak pernah di bawah goal.min, dan ia menyasar goal.aim supaya harga masih bersaing. Selagi boleh, ia tak lebih mahal daripada harga biasa di eBay.
+// Harga daripada AI harian: serendah yang boleh selagi untung cukup goal.min (RM) dan goal.roi (%).
+// Kalau RM minimum tu memaksa harga melebihi harga biasa di eBay, ia berhenti di harga eBay. ROI minimum tak pernah dilanggar.
 export function agentPrice(a, goal, target, s, cap = true) {
   if (!a.recommended) return null;
-  const earn = (rm) => priceForMargin(0, a.totalCostRm + rm, target, s); const floor = Math.max(earn(goal.min), priceForProfit(a.totalCostRm, target, s)); const top = a.market === null ? null : round2(a.market * 0.98);
-  const want = cap && !s.goalKind ? Math.max(earn(goal.aim), floor) : a.recommended.price;
+  const earn = (rm) => priceForMargin(0, a.totalCostRm + rm, target, s); const hard = Math.max(priceForRoi(goal.roi, a.totalCostRm, target, s), priceForProfit(a.totalCostRm, target, s)); const floor = Math.max(hard, earn(goal.min)); const top = a.market === null ? null : round2(a.market * 0.98);
+  const want = cap && !s.goalKind ? floor : Math.max(floor, a.recommended.price);
   // Lebih 30% di bawah harga pasaran: duit terlepas, dan pembeli syak barang tiruan. Naikkan ke had tu, kecuali kau tetapkan General sendiri.
   const least = cap && top !== null && !s.goalKind ? ceil2(a.market * (1 - CHEAP / 100)) : 0;
-  const price = Math.max(floor, least, cap && top !== null ? Math.min(want, top) : want);
+  const price = Math.max(hard, least, cap && top !== null ? Math.min(want, top) : want);
   return { price, fits: top !== null && floor <= top, atTop: top === null ? null : profitAt(top, a.totalCostRm, target, s).profitRm, check: profitCheck(price, a, target, s), ...profitAt(price, a.totalCostRm, target, s) };
 }
 // Kiraan untung rugi dari "Buku Tambah Tolak Perniagaan": duit yang sampai selepas yuran, titik pulang modal,
 // harga untuk untung yang dikehendaki, dan banding dengan harga pasaran. Yuran dan kadar tukaran ikut Settings.
 const CHEAP = 30; const THIN = 10; const DEAR = 10; const TOO_DEAR = 25;
-// Untung yang dah memadai: margin sampai sasaran, atau duit yang masuk cukup (okProfitRm) walaupun marginnya kecil. Di bawah 10% margin, satu refund pun dah rugi.
-export const enough = (p, s) => p.marginPct >= s.marginMin || (s.okProfitRm > 0 && p.profitRm >= s.okProfitRm && p.marginPct >= THIN);
+// Untung yang dah memadai: margin sampai sasaran, atau untung RM (okProfitRm) dan ROI (okRoi) cukup walaupun marginnya kecil. Di bawah 10% margin, satu refund pun dah rugi.
+export const enough = (p, s) => p.marginPct >= s.marginMin || (s.okProfitRm > 0 && p.profitRm >= s.okProfitRm && p.marginPct >= THIN && !(p.roiPct < (s.okRoi || 0)));
 export function profitCheck(price, a, target, s) {
   if (!a?.ready || !(price > 0) || !(a.breakEven > 0)) return null;
   const p = profitAt(price, a.totalCostRm, target, s); const c = channel(target, s); const cash = (n) => `${c.currency === 'USD' ? 'US$' : 'RM'}${n.toFixed(2)}`;
@@ -103,12 +104,12 @@ export function profitCheck(price, a, target, s) {
   // AI harian hanya buat listing yang lulus: tak rugi, tak nipis, dan tak lebih 10% daripada harga pasaran.
   return { price, receivedRm, spentRm: a.totalCostRm, profitRm: p.profitRm, keepPct, roiPct: p.roiPct, breakEven: a.breakEven, goalPct, goalPrice, market, marketPct, atMarketRm, notes, level, pass: level !== 'stop' && !(marketPct > DEAR) };
 }
-// Harga Shopee paling tinggi yang masih beri untung minProfit (RM) pada harga eBay sekarang, selepas pos dalam Malaysia. null = berat tak diketahui, false = terlalu berat.
-export function costLimit(a, minProfit, s) {
+// Harga Shopee paling tinggi yang masih cukup untung goal.min (RM) dan goal.roi (%) pada harga eBay sekarang, selepas pos dalam Malaysia. null = berat tak diketahui, false = terlalu berat.
+export function costLimit(a, goal, s) {
   if (a.ship?.over) return false;
   if (!a.budget || !a.ship?.rateRm) return null;
   const net = profitAt(a.budget.price, 0, 'ebay', s).profitRm;
-  return Math.floor((net - Math.max(minProfit, s.minProfitRm || 0) - a.ship.rateRm - (s.shopeePostRm || 0)) * 100) / 100;
+  return Math.floor((Math.min(net - Math.max(goal.min, s.minProfitRm || 0), net / (1 + goal.roi / 100)) - a.ship.rateRm - (s.shopeePostRm || 0)) * 100) / 100;
 }
 
 // Berat anggaran cukup selamat kalau kau masih untung walaupun barang tu seberat anggaran paling tinggi.
@@ -135,7 +136,7 @@ export function decide(item, a, s) {
   if (!a.ready && a.budget) {
     const b = a.budget; const rm = (n) => `RM${n.toFixed(2)}`; const rest = b.shipping ? '' : ' Shipping isn\'t included yet.';
     if (b.most <= 0) return out('no', 'Too cheap to make a profit', `At the typical eBay price of US$${a.market.toFixed(2)}, fees and shipping leave no room for ${s.minProfitRm > 0 ? `a ${s.marginMin}% margin and RM${s.minProfitRm} profit` : `a ${s.marginMin}% margin`}.`);
-    return out('wait', `Buy it for ${rm(b.most)} or less`, `At US$${b.price.toFixed(2)}, that keeps at least ${b.byProfit ? `RM${s.okProfitRm} profit` : `a ${s.marginMin}% margin`}.${b.best > b.most * 0.3 ? ` At ${rm(b.best)} or less you keep ${s.marginMax}%.` : ''}${b.postRm > 0 ? ` ${rm(b.postRm)} delivery from Shopee is already counted.` : ''}${rest} Add your cost to check it.`);
+    return out('wait', `Buy it for ${rm(b.most)} or less`, `At US$${b.price.toFixed(2)}, that keeps at least ${b.byProfit ? `RM${s.okProfitRm} profit and ${s.okRoi || 0}% ROI` : `a ${s.marginMin}% margin`}.${b.best > b.most * 0.3 ? ` At ${rm(b.best)} or less you keep ${s.marginMax}%.` : ''}${b.postRm > 0 ? ` ${rm(b.postRm)} delivery from Shopee is already counted.` : ''}${rest} Add your cost to check it.`);
   }
   if (!a.ready) return out('wait', 'Add your cost to see the profit', item.target === 'ebay' ? 'Pick a Shopee price above, or enter what the product costs you.' : 'Enter what the product costs you, or check eBay prices above.');
   if (a.verdict === 'impossible') return out('no', 'Fees and margin are over 100%', 'Check the fees and margin in Settings.');
@@ -173,7 +174,8 @@ export function analyse(item, s, others = []) {
     const c = channel(target, s); const price = round2(market * 0.98); const spend = (item.shippingRm ?? ship?.rateRm ?? 0) + (item.otherRm || 0) + c.fixedRm + postRm;
     const most = (m) => Math.floor((Math.min(price * c.rate * (1 - (c.feePct + c.dutyPct + m) / 100), price * c.rate * (1 - (c.feePct + c.dutyPct) / 100) - (s.minProfitRm || 0)) - spend) * 100) / 100;
     // Dua cara untuk memadai: margin sampai sasaran, atau untung RM yang cukup dengan margin sekurang-kurangnya 10%.
-    const byMargin = most(s.marginMin); const cash = s.okProfitRm > 0 ? Math.min(most(THIN), Math.floor((price * c.rate * (1 - (c.feePct + c.dutyPct) / 100) - Math.max(s.okProfitRm, s.minProfitRm || 0) - spend) * 100) / 100) : -Infinity;
+    const net = price * c.rate * (1 - (c.feePct + c.dutyPct) / 100) - c.fixedRm; const byRoi = Math.floor((net / (1 + (s.okRoi || 0) / 100) - (spend - c.fixedRm)) * 100) / 100;
+    const byMargin = most(s.marginMin); const cash = s.okProfitRm > 0 ? Math.min(most(THIN), byRoi, Math.floor((price * c.rate * (1 - (c.feePct + c.dutyPct) / 100) - Math.max(s.okProfitRm, s.minProfitRm || 0) - spend) * 100) / 100) : -Infinity;
     return { ...base, ready: false, budget: { price, most: Math.max(byMargin, cash), best: most(s.marginMax), byProfit: cash > byMargin, postRm, shipping: Boolean(item.shippingRm ?? ship?.rateRm) } };
   }
 

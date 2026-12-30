@@ -26,7 +26,7 @@ test('AI harian: draf dengan untung RM30 ke atas, tak pernah publish', async (t)
   assert.equal(log.error, undefined); assert.equal(log.made.length, 3, 'berat yang tak tertulis dianggar, bukan ditanya'); assert.equal(log.skipped.rules, 1, 'jenama dilangkau'); assert.equal(log.skipped.profit, 1);
   const items = await a.items(); assert.equal(items.length, 3);
   for (const it of items) {
-    assert.ok(it.analysis.chosen.profitRm >= 30 && it.analysis.chosen.profitRm < 51 || it.listing.price < it.analysis.market * 0.75, 'menyasar RM50, bukan lebih'); assert.equal(it.analysis.postRm, 10); assert.ok(it.listing.price <= it.analysis.market); assert.equal(it.status, 'draft'); assert.equal(it.listing.images.length, 0); assert.ok(it.unsaid.length, 'janji hanya kau boleh tanda');
+    assert.ok(it.analysis.chosen.profitRm >= 30 && it.analysis.chosen.roiPct >= 35); assert.ok(it.analysis.chosen.profitRm < 31 || it.analysis.chosen.roiPct < 36 || it.listing.price <= it.analysis.market * 0.7 + 0.01, 'serendah yang boleh'); assert.equal(it.analysis.postRm, 10); assert.ok(it.listing.price <= it.analysis.market); assert.equal(it.status, 'draft'); assert.equal(it.listing.images.length, 0); assert.ok(it.unsaid.length, 'janji hanya kau boleh tanda');
     assert.equal((await a.call('POST', `/items/${it.id}/submit`)).status, 400);
   }
   assert.equal(a.sent(), 0);
@@ -36,8 +36,8 @@ test('AI harian: draf dengan untung RM30 ke atas, tak pernah publish', async (t)
 
 test('AI harian: RM30 atau lebih ditolak, dan untung ikut peraturan kau', async (t) => {
   const a = await start(t, { affiliate: shop(30) }); await a.call('POST', '/agent/run'); const r = await a.done(); assert.equal(r.runs[0].made.length, 0); assert.equal(r.runs[0].skipped.cost, 3);
-  const b = await start(t, { affiliate: shop(25) }); await b.call('POST', '/agent', { minProfit: 300, aimProfit: 300 }); await b.call('POST', '/agent/run'); assert.equal((await b.done()).runs[0].made.length, 0);
-  assert.equal((await b.call('POST', '/agent', { minProfit: 0 })).status, 400); assert.equal((await b.call('POST', '/agent', { aimProfit: 100 })).status, 400, 'sasaran tak boleh di bawah minimum'); assert.equal((await b.call('POST', '/agent', { perDay: 2.5 })).status, 400); assert.equal((await b.call('POST', '/agent', { hour: '' })).status, 400);
+  const b = await start(t, { affiliate: shop(25) }); await b.call('POST', '/agent', { minProfit: 300, minRoi: 35 }); await b.call('POST', '/agent/run'); assert.equal((await b.done()).runs[0].made.length, 0);
+  assert.equal((await b.call('POST', '/agent', { minProfit: 0 })).status, 400); assert.equal((await b.call('POST', '/agent', { minRoi: 0 })).status, 400); assert.equal((await b.call('POST', '/agent', { perDay: 2.5 })).status, 400); assert.equal((await b.call('POST', '/agent', { hour: '' })).status, 400);
 });
 
 test('tanpa key Shopee: barang disenaraikan, dan harga yang kau taip terus jadi draf atau ditolak', async (t) => {
@@ -65,7 +65,7 @@ test('had harga Shopee dalam senarai ikut peraturan terbaru, bukan masa barang m
   const [one] = before.filter((r) => r.limit === 30); assert.ok(one, 'dihadkan pada RM30');
   const up = (await a.call('POST', '/agent', { maxCost: 70 })).body.ask; assert.ok(of(up, one.id) > 30 && of(up, one.id) <= 70); assert.equal(up.filter((r) => r.limit === null).length, before.filter((r) => r.limit === null).length, 'berat tak diketahui kekal begitu');
   const price = of(up, one.id) - 0.5; assert.ok((await a.call('POST', '/agent/price', { id: one.id, price })).body.result.made, 'harga yang ditunjuk memang lulus');
-  assert.equal((await a.call('POST', '/agent', { minProfit: 1000, aimProfit: 1000 })).body.ask.filter((r) => r.limit !== null && r.limit < 1).length, 0);
+  assert.equal((await a.call('POST', '/agent', { minProfit: 1000, minRoi: 1000 })).body.ask.filter((r) => r.limit !== null && r.limit < 1).length, 0);
 });
 
 test('bila key Shopee dimasukkan, barang yang dah menunggu dicari dulu walaupun eBay tak tunjuk lagi', async (t) => {
@@ -139,5 +139,5 @@ test('peraturan ROI lama ditukar sekali, dan barang yang ditolak kerananya ditim
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); const at = new Date().toISOString();
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ items: [], agent: { on: false, hour: 7, maxCost: 70, minRoi: 50, perDay: 100, ask: [], runs: [], lastDay: null, seen: { 1: { at, why: 'roi' }, 2: { at, why: 'skip' } } } }));
   const a = await start(t, { dataDir }); const r = (await a.call('GET', '/agent')).body;
-  assert.equal(r.minProfit, 30); assert.equal(r.aimProfit, 50); assert.equal(r.maxCost, 70); assert.equal(r.minRoi, undefined); assert.equal(r.postRm, 10);
+  assert.equal(r.minProfit, 30); assert.equal(r.aimProfit, undefined); assert.equal(r.maxCost, 70); assert.equal(r.minRoi, 35); assert.equal(r.postRm, 10);
 });

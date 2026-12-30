@@ -50,8 +50,8 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     return { ...sale, sold: f?.live ? f.n : null, monthly, ended: Boolean(f?.live && db.soldLog?.[idIn(from[0]?.url)]?.ended), push: pushRank({ sale, monthly, sold: f?.live ? f.n : 0, roi: it.target !== 'ebay' || analysis.shipRm > 0 || it.shippingRm != null ? p?.roiPct ?? null : null, stop }) };
   }
   // Untung dalam RM yang kau anggap memadai, dari peraturan Daily AI. Ia terpakai di semua halaman supaya jawapannya sama.
-  const goal = () => ({ min: db.agent?.minProfit ?? GOAL.minProfit, aim: db.agent?.aimProfit ?? GOAL.aimProfit });
-  const rules = (s = db.settings) => ({ ...s, okProfitRm: goal().min });
+  const goal = () => ({ min: db.agent?.minProfit ?? GOAL.minProfit, roi: db.agent?.minRoi ?? GOAL.minRoi });
+  const rules = (s = db.settings) => ({ ...s, okProfitRm: goal().min, okRoi: goal().roi });
   // full = semua butiran untuk halaman produk. Dalam senarai, bahagian yang berat ditinggalkan supaya halaman ringan.
   const view = (it, full = true, sales) => {
     const analysis = analyse(it, rules(), db.items); const stock = stockOf(db.ledger, it.id); const safety = checkSafety(it, { items: db.items, stock, market: it.ebaySource === 'demo' ? null : analysis.market });
@@ -74,7 +74,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     const calc = m ? { profitRm: m.profitRm, marginPct: m.marginPct, roiPct: m.roiPct, level: m.profitRm <= 0 ? 'no' : !enough(m, rules()) || m.profitRm < db.settings.minProfitRm ? 'thin' : 'go' } : { byProfit: Boolean(a.budget?.byProfit), most: a.budget?.most ?? null, best: a.budget?.best ?? null };
     const kind = checkKind(r.title); const risk = kind.stop[0] ? { level: 'stop', text: kind.stop[0].text } : kind.care[0] ? { level: 'care', text: kind.care[0].text } : null;
     const sale = saleInfo([r.id], { dates: db.soldDates, log: db.soldLog, lists: db.sold || [] }, nowLocal().slice(0, 10));
-    return { ...r, risk, last: db.soldDates?.[r.id] || null, sale, push: pushRank({ sale, monthly: r.monthly, sold: r.sold, roi: a.shipRm > 0 ? m?.roiPct ?? null : null, stop: risk?.level === 'stop' || a.budget?.most <= 0 }), find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, postRm: a.postRm ?? a.budget?.postRm ?? 0, okRm: goal().min, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null, over: a.ship?.over ? a.ship.kg : null, big: Boolean(a.ship?.big), rough: a.ship?.guess?.sure === 'low' } };
+    return { ...r, risk, last: db.soldDates?.[r.id] || null, sale, push: pushRank({ sale, monthly: r.monthly, sold: r.sold, roi: a.shipRm > 0 ? m?.roiPct ?? null : null, stop: risk?.level === 'stop' || a.budget?.most <= 0 }), find: shopWords(r.title), units: unitsIn(r.title), shopee: shop, looked: Boolean(auto), calc: { ...calc, postRm: a.postRm ?? a.budget?.postRm ?? 0, okRm: goal().min, okRoi: goal().roi, kg: a.ship?.rateRm ? a.ship.kg : null, shipRm: a.ship?.rateRm ?? null, over: a.ship?.over ? a.ship.kg : null, big: Boolean(a.ship?.big), rough: a.ship?.guess?.sure === 'low' } };
   };
   const dressed = (s) => ({ ...s, rows: s.rows.map(dress), auto: affiliate.hasKeys });
   const inMarket = (id) => { for (const s of [...market.values()].reverse()) { const r = s.rows.find((x) => x.id === id); if (r) return r; } throw new UserError('That result has expired. Search again.', 409); };
@@ -168,7 +168,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     },
     owned: (r) => Boolean(madeFrom(r)),
     saleOf: (r) => { const d = dress(r); return { sale: d.sale, push: d.push, kg: d.calc.kg, rough: d.calc.rough }; },
-    limit: (r) => costLimit(analyse(blankOf(r), rules(), db.items), goal().min, rules()),
+    limit: (r) => costLimit(analyse(blankOf(r), rules(), db.items), goal(), rules()),
     priceFor(r, costRm, kg = null) { const x = analyse({ ...blankOf(r, costRm), packedKg: kg }, rules(), db.items); return x.ship?.rateRm ? agentPrice(x, goal(), 'ebay', rules()) : null; },
     // Harga pasaran draf ialah listing yang laku tu sendiri, sama dengan yang dikira semasa memilih.
     make: (r, offer, { costRm, title, note, kg }) => draftFrom(r, { name: cutTitle(title || r.title, 80), rows: [] }, { at: Date.now(), shop: offer, costRm, note, kg }),
