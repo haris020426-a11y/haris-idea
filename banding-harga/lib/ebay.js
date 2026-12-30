@@ -39,7 +39,7 @@ export function pictureUrl(url) {
   return url;
 }
 
-export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), browse = () => {}, askLogin = false } = {}) {
   const sandbox = cfg('EBAY_ENV') === 'sandbox';
   const api = sandbox ? 'https://api.sandbox.ebay.com' : 'https://api.ebay.com';
   const auth = sandbox ? 'https://auth.sandbox.ebay.com' : 'https://auth.ebay.com';
@@ -162,7 +162,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     async search(q) {
       const token = await getAppToken();
       const qs = new URLSearchParams({ q, limit: '30', filter: 'conditions:{NEW},buyingOptions:{FIXED_PRICE}' });
-      const r = await requestJson('eBay search', `${api}/buy/browse/v1/item_summary/search?${qs}`, {
+      browse(); const r = await requestJson('eBay search', `${api}/buy/browse/v1/item_summary/search?${qs}`, {
         headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': market },
       });
       return (r.itemSummaries || []).filter((x) => x.price?.currency === 'USD').map((x) => {
@@ -175,7 +175,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     // Listing aktif yang barangnya berada di Malaysia, dengan anggaran eBay berapa dah terjual. Satu panggilan carian, kemudian satu bagi setiap barang.
     async fromMalaysia({ q, category, words, take = 40, page = 0 }) {
       const token = await getAppToken();
-      const get = (path, place = market) => requestJson('eBay search', `${api}/buy/browse/v1/${path}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': place } });
+      const get = async (path, place = market) => { browse(); return requestJson('eBay search', `${api}/buy/browse/v1/${path}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': place } }); };
       const qs = new URLSearchParams({ ...(q || words ? { q: q || words } : {}), ...(category ? { category_ids: String(category) } : {}), limit: String(take), ...(page ? { offset: String(page * take) } : {}), filter: 'itemLocationCountry:MY,conditions:{NEW},buyingOptions:{FIXED_PRICE}' });
       const list = (await get(`item_summary/search?${qs}`)).itemSummaries || [];
       const rows = []; let missed = 0; let stop = null; const queue = list.filter((x) => x.price?.currency === 'USD' && x.itemLocation?.country !== undefined && x.itemLocation.country === 'MY');
@@ -192,7 +192,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     },
     // Butiran barang (warna, bahan, saiz) yang tertulis pada satu listing. Fakta sahaja, bukan ayat penjual.
     async specs(ref) {
-      const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(ref)}`, { headers: { Authorization: `Bearer ${await getAppToken()}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
+      browse(); const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(ref)}`, { headers: { Authorization: `Bearer ${await getAppToken()}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
       return (d.localizedAspects || []).slice(0, 60).map((x) => ({ name: String(x.name || ''), value: String(x.value || '') })).filter((x) => x.name && x.value);
     },
     // Kiraan terjual sekarang untuk barang yang kau pantau, supaya app tahu bila ada jualan baru.
@@ -200,7 +200,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       const token = await getAppToken(); const rows = []; const ended = []; let stop = null; const queue = [...list];
       const worker = async () => { for (let x; !stop && (x = queue.shift());) {
         try {
-          const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(x.ref || `v1|${x.id}|0`)}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
+          browse(); const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(x.ref || `v1|${x.id}|0`)}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
           const n = d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity; if (n !== undefined) rows.push({ id: x.id, ref: x.ref, sold: Number(n) || 0, ...heft(d) });
         } catch (e) { if (e.status === 404) ended.push(x.id); else if ([401, 403, 429].includes(e.status)) stop = e; }
       } };
@@ -263,7 +263,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     },
 
     connectUrl(state, full = false) {
-      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: cfg('EBAY_CLIENT_ID'), redirect_uri: cfg('EBAY_RUNAME'), response_type: 'code', scope: full ? FULL_SCOPES : SELL_SCOPES, state });
+      return `${auth}/oauth2/authorize?` + new URLSearchParams({ client_id: cfg('EBAY_CLIENT_ID'), redirect_uri: cfg('EBAY_RUNAME'), response_type: 'code', scope: full ? FULL_SCOPES : SELL_SCOPES, state, ...(askLogin && { prompt: 'login' }) });
     },
 
     async finishConnect(params, full = false) {

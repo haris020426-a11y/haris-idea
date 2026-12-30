@@ -114,6 +114,16 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - **Duti US** dicaj oleh Orange Connex kepada kau, ditambah 4.5% yuran proses. Isi peratusnya dalam **Settings** (salin dari SpeedPAK Seller Portal). Selagi kosong, app beri amaran dan untung yang ditunjuk belum tolak duti.
 - Kadar naik? Isi **Add to SpeedPAK rates (%)** dalam Settings. Jadual kadar ada dalam `lib/shipping.js`.
 
+## Akaun rakan (sampai 5 orang)
+
+- **Settings > Team accounts > Add person**: isi nama dan username, salin link, dan hantar kepada orang tu sahaja. Link boleh dipakai sekali, dalam 7 hari.
+- Orang tu buka link, cipta kata laluan sendiri, kemudian **Settings > Log in to eBay** dengan akaun eBay seller sendiri. Lepas tu pilih polisi dan hidupkan live publishing.
+- Stok, duit, resit, mesej, listing, gambar, tetapan dan Daily AI setiap orang disimpan berasingan (`people/<id>/` dalam folder data).
+- Yang dikongsi hanya API key eBay dan Shopee Affiliate pemilik. Key tu tak ditunjuk kepada sesiapa. Key Claude dan Gemini tak dikongsi sebab ada kos.
+- Setiap rakan dapat 700 carian eBay sehari, supaya had harian API key tak dihabiskan oleh seorang.
+- **Turn off** melog keluar orang tu dan menghentikan Daily AI dia; rekodnya kekal. **Delete** hanya boleh selepas dimatikan, dan memadam semua rekodnya di laman ni. Listing di eBay tak disentuh.
+- Lupa kata laluan: tekan **Reset password** dan hantar link baru.
+
 ## Semakan keselamatan eBay dan Seller guide
 
 - Listing sentiasa naik di **ebay.com (US)** dalam US$, bukan ebay.com.my. Sebelum publish, app tanya eBay laman mana tawaran tu. Kalau bukan ebay.com, ia berhenti dan tiada apa-apa dipublish.

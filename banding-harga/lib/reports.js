@@ -31,6 +31,7 @@ export function createReports({ db, save }) {
   return {
     state: () => ({ total: all().length, unread: all().filter((x) => !x.read).length, topics: TOPICS, key: db.team ? { at: db.team.at, used: db.team.used || null } : null }),
 
+    holds: (header) => { const key = /^Bearer ([\w-]{20,100})$/.exec(header || '')?.[1]; return Boolean(key && db.team) && crypto.timingSafeEqual(Buffer.from(sha(key), 'hex'), Buffer.from(db.team.hash, 'hex')); },
     // Pintu masuk staff AI. Tiada log masuk di sini, jadi kunci disemak dahulu.
     enter(header, ip) {
       const now = Date.now(); wrong = wrong.filter((x) => x.t > now - 15 * 60000);
