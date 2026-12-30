@@ -92,3 +92,8 @@ test('pautan daripada data: hanya laman web dan halaman sendiri', () => {
   for (const u of ['https://www.ebay.com/itm/1', 'http://a.test', '/api/images/IMG1.jpg', '/_blob/x', '#settings']) assert.equal(web(u), u); for (const u of ['javascript:alert(1)', ' javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,x', 'vbscript:x', '//jahat.test', 'blob:x', null, undefined, {}]) assert.equal(web(u), '', String(u));
   const bare = fs.readdirSync(new URL('../public', import.meta.url)).filter((n) => n.endsWith('.js')).flatMap((n) => fs.readFileSync(new URL(`../public/${n}`, import.meta.url), 'utf8').match(/(?:href|src)="\$\{esc\((?!web\()[^"]*"/g) || []); assert.deepEqual(bare, ['href="${esc(t.link)}"'], 'hanya pautan otpauth yang app sendiri buat');
 });
+
+test('butang: setiap penanda ditangkap oleh satu halaman sahaja, dan kad tema tak ditangkap oleh halaman produk', () => {
+  const dir = new URL('../public/', import.meta.url); const by = {}; for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) { const s = fs.readFileSync(new URL(f, dir), 'utf8'); const i = s.search(/function click\(|addEventListener\('click'/); if (i < 0) continue; for (const m of s.slice(i).matchAll(/\bif \((?:d\.([a-zA-Z]+)|'([a-zA-Z]+)' in d)\b/g)) (by[m[1] || m[2]] ??= new Set()).add(f); }
+  assert.ok(Object.keys(by).length > 40); assert.deepEqual(Object.entries(by).filter(([, f]) => f.size > 1).map(([k, f]) => `${k}: ${[...f]}`), []); assert.equal(by.look, undefined);
+});

@@ -472,7 +472,6 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     // Lulus terus dari senarai: semakan yang sama keluar dulu, dan kau kekal di halaman yang sama.
     else if (d.approve) run(async () => { const r = put(await api('POST', `/items/${d.approve}/submit`)); review(r, true); }, b);
     else if (d.no) run(async () => { await api('POST', `/items/${d.no}/skip`); await refresh(); toast('Disapproved. You can find it under Price check, Skipped.'); }, b);
-    else if (d.look) review(items().find((i) => i.id === d.look));
     else if (d.reject) run(async () => { await api('POST', `/items/${d.reject}/reject`); openId = d.reject; go('barang'); await refresh(); }, b);
     else if (d.del) confirmBox('Delete product?', `"${it.name}" and its photos will be removed from this app and can't be recovered. Listings already on the platform aren't affected.`, 'Delete', async () => { await api('DELETE', `/items/${d.del}`); openId = null; });
     else return false;
