@@ -2,6 +2,7 @@
 // Semua angka dalam gram tanpa bungkusan: [paling ringan, biasa, paling berat].
 // src = diambil dari berat yang diterbitkan kedai atau pengeluar (disemak 30 Dis 2026). Yang tiada src ialah anggaran biasa.
 
+import { memo } from './memo.js';
 const near = (words) => new RegExp(`(?<![a-z])(?:${words})(?:s|es)?(?![a-z])`, 'i');
 const R = (words, low, typ, high, label, o = {}) => ({ re: near(words), low, typ, high, label, ...o });
 const one = { n: () => 1 }; // berat dah dikira untuk satu pasang atau satu set
@@ -15,7 +16,7 @@ const COUNTS = [
   /(?<![\w.])(\d{1,2})\s*(?:pcs|pc|pieces?|pairs?|packs?|sets?|pasang|keping|helai|biji|units?|in\s*1\s*pack)(?![a-z])/i,
   /(?:set|pack|box|bundle)\s*of\s*(\d{1,2})(?!\d)/i, new RegExp(`(?<![\\w.])x\\s?(\\d{1,2})${NOT_COUNT}`, 'i'),
 ];
-export const count = (t) => { const v = span(t); if (v) return v; for (const re of COUNTS) { const m = re.exec(t); if (m) return Math.max(1, Math.min(50, Number(m[1]))); } return 1; };
+export const count = memo((t) => { const v = span(t); if (v) return v; for (const re of COUNTS) { const m = re.exec(t); if (m) return Math.max(1, Math.min(50, Number(m[1]))); } return 1; });
 const nth = (re, max) => (t) => { const m = re.exec(t); return m ? Math.min(max, Number(m[1])) : 0; };
 const pens = (t) => nth(/(?<![\w.])(\d{1,3})\s*(?:pens?|markers?|colou?rs?|shades?)(?![a-z])/i, 100)(t) || count(t);
 const books = (t) => span(t) || nth(/(?<![\w.])(\d{1,2})[\s-]*(?:books?|volumes?|vols?)(?![a-z])/i, 60)(t) || count(t);
@@ -131,7 +132,7 @@ const HEAVY = /(?<![a-wyz0-9_.])(\d+(?:[.,]\d+)?)\s*(kg|kilograms?|grams?|gm|g|o
 const grams = (m) => Number(m[1].replace(',', '.')) * G[m[2].toLowerCase().replace(/^(kilogram|gram|ounce|pound)s$/, '$1')];
 const round10 = (g) => Math.max(10, Math.ceil(g / 10 - 1e-9) * 10);
 export const pack = (g) => round10(g * 1.1 + 40); // kotak, pembalut dan pita
-const words = (s) => new Set(String(s).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^\d+$/.test(w)));
+const words = memo((s) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^\d+$/.test(w))));
 
 // Berat yang penjual lain tulis di eBay, contohnya "250 g". null kalau tak masuk akal.
 export function gramsIn(text) { const [m, x] = [...String(text || '').matchAll(HEAVY)]; const g = m ? Math.round((grams(m) + (/^(?:lb|pound)/i.test(m[2]) && /^o/i.test(x?.[2]) ? grams(x) : 0)) * 10) / 10 : 0; /* "1 lb 2 oz" */ return g >= 1 && g <= 30000 ? g : null; }
@@ -145,6 +146,16 @@ function byType(part) {
   for (const t of TYPES) for (const m of part.matchAll(t.re)) { const end = m.index + m[0].length; if (!hit || end > hit.end || (end === hit.end && m[0].length > hit.len)) hit = { t, end, len: m[0].length }; }
   if (hit?.t.label === 'book') { const c = TYPES.find((t) => t.label === 'manga or comic volume'); if (new RegExp(c.re.source, 'i').test(part)) return c; } // "Manga ... Book" tetap manga
   return hit?.t || null;
+}
+
+// Jenis barang dari satu nama. Nama yang sama tak dibaca dua kali.
+const read = memo((t) => { const m = mainPart(t); return byRule(m, t) || byType(m) || byRule(t, t) || byType(t); });
+
+// Barang yang kau dah timbang, disusun ikut perkataan dalam namanya, supaya carian barang serupa tak perlu baca semuanya setiap kali.
+export function weighed(items) {
+  const list = []; const by = new Map();
+  for (const o of items) if (o.packedKg > 0) { const w = words(o.name); const n = list.push({ o, size: w.size }) - 1; for (const x of w) { if (!by.has(x)) by.set(x, []); by.get(x).push(n); } }
+  return { list, by };
 }
 
 // Teka berat siap bungkus. Susunan: berat yang tertulis, barang serupa yang kau dah timbang, isi padu cecair,
@@ -166,11 +177,11 @@ export function guessWeight(it, others = []) {
     }
   }
 
-  const mine = words(title); let best = null;
-  for (const o of others) {
-    if (o.id === it.id || !(o.packedKg > 0)) continue;
-    const w = words(o.name); const same = [...mine].filter((x) => w.has(x)).length; const score = same / (mine.size + w.size - same || 1);
-    if (same >= 2 && score >= 0.5 && score > (best?.score || 0) && count(o.name) === count(title)) best = { score, o };
+  const mine = words(title); let best = null; const pool = others.by ? others : weighed(others); const shared = new Map();
+  for (const x of mine) for (const i of pool.by.get(x) || []) shared.set(i, (shared.get(i) || 0) + 1);
+  for (const [i, same] of [...shared].filter(([, k]) => k >= 2).sort((a, b) => a[0] - b[0])) {
+    const { o, size } = pool.list[i]; if (o.id === it.id) continue; const score = same / (mine.size + size - same || 1);
+    if (score >= 0.5 && score > (best?.score || 0) && count(o.name) === count(title)) best = { score, o };
   }
   if (best) { const k = best.o.packedKg; return { kg: k, low: kg(round10(k * 850)), high: kg(round10(k * 1200)), sure: 'good', why: `Based on "${best.o.name.slice(0, 60)}", which you weighed at ${k} kg.` }; }
 
@@ -180,7 +191,6 @@ export function guessWeight(it, others = []) {
     return out((v * 1.05 + 8) * n, (v * a + b) * n, (v * Math.max(1.6, a * 1.3) + Math.max(40, b * 1.4)) * n, 'fair', `Based on ${ml[0].trim()}${by(n)}, with its bottle or tube.`);
   }
 
-  const read = (t) => { const m = mainPart(t); return byRule(m, t) || byType(m) || byRule(t, t) || byType(t); };
   const est = (t, seen) => {
     if (!t) return null; const vol = t.ref && litres > 0 ? Math.min(3, Math.max(0.6, (litres / t.ref) ** 0.7)) : 1; const k = t.times || n; const add = k > 1 ? t.add || 0 : 0;
     return out(t.low * vol * k + add, t.typ * vol * k + add, t.high * vol * k + add, t.src && !seen ? 'fair' : 'rough', t.src && !seen ? `Based on weights shops publish: ${t.label}${by(k)}.` : `Based on a typical ${t.label}${t.ref && litres > 0 ? ` of ${ml[0].trim()}` : ''}${by(k)}${seen ? ', from its eBay category' : ''}.`, t.big && { big: true });

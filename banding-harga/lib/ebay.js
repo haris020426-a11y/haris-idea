@@ -47,7 +47,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
   const apiz = sandbox ? 'https://apiz.sandbox.ebay.com' : 'https://apiz.ebay.com';
   const hasKeys = () => Boolean(cfg('EBAY_CLIENT_ID') && cfg('EBAY_CLIENT_SECRET'));
   const market = 'EBAY_US'; // ebay.com sahaja, bukan ebay.com.my. Seluruh kiraan app pun dalam USD.
-  let appToken = null;
+  let appToken = null; let asking = null; let renewing = null; // satu permintaan token pada satu masa, walaupun sepuluh kerja memerlukannya serentak
 
   const tokenCall = (params) => requestJson('eBay login', `${api}/identity/v1/oauth2/token`, {
     method: 'POST',
@@ -61,9 +61,11 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
   async function getAppToken() {
     const id = `${cfg('EBAY_CLIENT_ID')}\n${cfg('EBAY_CLIENT_SECRET')}`;
     if (appToken && appToken.id === id && appToken.expires > Date.now()) return appToken.value;
-    const t = await tokenCall({ grant_type: 'client_credentials', scope: 'https://api.ebay.com/oauth/api_scope' });
-    appToken = { id, value: t.access_token, expires: Date.now() + (t.expires_in - 120) * 1000 };
-    return appToken.value;
+    if (asking?.id !== id) {
+      const one = { id }; asking = one;
+      one.work = tokenCall({ grant_type: 'client_credentials', scope: 'https://api.ebay.com/oauth/api_scope' }).then((t) => { appToken = { id, value: t.access_token, expires: Date.now() + (t.expires_in - 120) * 1000 }; return appToken.value; }).finally(() => { if (asking === one) asking = null; });
+    }
+    return asking.work;
   }
 
   const taxonomy = async (label, path, params) => requestJson(label, `${api}/commerce/taxonomy/v1/category_tree/0/${path}?` + new URLSearchParams(params), { headers: { Authorization: `Bearer ${await getAppToken()}` } });
@@ -90,11 +92,14 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     const t = store.db.tokens.ebay;
     if (!t) throw new Error('eBay account not connected. Connect it in Settings first.');
     if (t.expires > Date.now()) return t.access;
-    const r = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, scope: t.full ? FULL_SCOPES : SELL_SCOPES });
-    t.access = r.access_token;
-    t.expires = Date.now() + (r.expires_in - 120) * 1000;
-    store.save();
-    return t.access;
+    if (renewing?.key !== t.refresh) {
+      const one = { key: t.refresh }; renewing = one;
+      one.work = tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh, scope: t.full ? FULL_SCOPES : SELL_SCOPES }).then((r) => {
+        const now = store.db.tokens.ebay; // akaun mungkin dah ditukar atau diputuskan sementara menunggu
+        const fresh = { access: r.access_token, expires: Date.now() + (r.expires_in - 120) * 1000 }; Object.assign(t, fresh); if (now && now !== t && now.refresh === t.refresh) Object.assign(now, fresh); if (now) store.save(); return r.access_token;
+      }).finally(() => { if (renewing === one) renewing = null; });
+    }
+    return renewing.work;
   }
 
   // Panggilan bagi pihak akaun seller.
@@ -315,7 +320,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
         if (!categoryId) throw new Error('eBay couldn\'t find a category. Enter a category ID yourself.');
       }
       const imageUrls = [];
-      for (const src of l.images) imageUrls.push(await hostImage(src, token));
+      for (let i = 0; i < l.images.length; i += 3) imageUrls.push(...await Promise.all(l.images.slice(i, i + 3).map((src) => hostImage(src, token)))); // tiga serentak, susunan kekal
       const aspects = Object.fromEntries(Object.entries(l.aspects || {}).filter(([, v]) => v).map(([k, v]) => [k, [v]]));
       aspects.Brand ??= ['Unbranded'];
       const saveItem = () => requestJson('Save eBay item', `${inv}/inventory_item/${item.id}`, {

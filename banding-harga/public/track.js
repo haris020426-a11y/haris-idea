@@ -3,7 +3,7 @@ import { stale } from './product.js';
 import { oldSold } from './sold.js';
 import { everyNth, niceMax, svg, tipOn } from './chart.js';
 import { beforeOf, datesOf, labelOf, lastOf, nameOf } from './span.js';
-import { ofItem, pushTag, saleLine, sortBy } from './ui.js';
+import { ofItem, pushTag, saleLine, sortBy, web } from './ui.js';
 const TYPE = { sale: 'Sale', purchase: 'Stock bought', expense: 'Expense', income: 'Other income', adjust: 'Stock adjustment' };
 const CHANNEL = { shopee: 'Shopee', ebay: 'eBay', other: 'Other' };
 const PERIOD = { today: 'Today', week: 'This week', month: 'This month', year: 'This year' };
@@ -115,6 +115,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
 
   function attention() {
     const s = getState(); const out = [];
+    if (s.alerts) out.push([`${count(s.alerts, 'new device')} logged in to your account`, '<button data-tab="tetapan">Check</button>']);
     const tracked = s.items.filter((i) => i.stock.moves);
     for (const i of tracked.filter((x) => x.stock.onHand <= s.settings.lowStock)) out.push([i.stock.onHand ? `${esc(i.name)}: only ${i.stock.onHand} left` : `${esc(i.name)}: out of stock`, `<button data-record="purchase" data-item="${i.id}">Restock</button>`]);
     const late = s.report.payouts.waiting.filter((e) => e.overdue);
@@ -177,7 +178,7 @@ export function createTrack({ $, head, esc, money, api, run, refresh, toast, con
     return list.map((e) => {
       const u = e.type === 'purchase' || e.type === 'adjust' ? e.qty : e.type === 'sale' ? -e.qty : 0;
       const amt = e.amountRm === undefined ? '' : e.type === 'sale' ? '+' + money(e.amountRm - e.feeRm) : (e.type === 'income' ? '+' : '−') + money(e.amountRm);
-      return `<div class="line"><span><strong>${TYPE[e.type]}${e.itemName ? `: ${esc(e.itemName)}` : ''}</strong><small>${when(e.at)}${e.channel ? ` · ${CHANNEL[e.channel]}` : ''}${e.feeRm ? ` · fees ${money(e.feeRm)}` : ''}${e.type === 'sale' && !e.receivedAt ? ' · payout not received' : ''}${e.category ? ` · ${esc(getState().categories[e.category])}` : ''}${e.receipt ? ` · ${esc(e.receipt.seller)}, <a href="${esc(e.receipt.image)}" target="_blank" rel="noopener">receipt</a>` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</small></span><span class="end-col"><span class="amount">${amt ? `<strong>${amt}</strong>` : ''}${u ? `<small>${u > 0 ? '+' : '−'}${count(Math.abs(u), 'unit')}</small>` : ''}</span><button class="danger" data-undo="${e.id}" ${e.receipt ? 'data-kept' : ''} aria-label="Delete this record">Delete</button></span></div>`;
+      return `<div class="line"><span><strong>${TYPE[e.type]}${e.itemName ? `: ${esc(e.itemName)}` : ''}</strong><small>${when(e.at)}${e.channel ? ` · ${CHANNEL[e.channel]}` : ''}${e.feeRm ? ` · fees ${money(e.feeRm)}` : ''}${e.type === 'sale' && !e.receivedAt ? ' · payout not received' : ''}${e.category ? ` · ${esc(getState().categories[e.category])}` : ''}${e.receipt ? ` · ${esc(e.receipt.seller)}, <a href="${esc(web(e.receipt.image))}" target="_blank" rel="noopener">receipt</a>` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</small></span><span class="end-col"><span class="amount">${amt ? `<strong>${amt}</strong>` : ''}${u ? `<small>${u > 0 ? '+' : '−'}${count(Math.abs(u), 'unit')}</small>` : ''}</span><button class="danger" data-undo="${e.id}" ${e.receipt ? 'data-kept' : ''} aria-label="Delete this record">Delete</button></span></div>`;
     }).join('');
   }
 

@@ -1,15 +1,18 @@
 // Satu buku rekod untuk stok dan duit. Masa disimpan sebagai waktu Malaysia: 'YYYY-MM-DDTHH:mm'.
+import { memo } from './memo.js';
 export const TYPES = ['sale', 'purchase', 'expense', 'income', 'adjust'];
 export const OVERDUE_DAYS = 7;
 
 const DAY = 864e5;
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
-const toMs = (s) => Date.parse(s + ':00Z'); // kira atas waktu tempatan tanpa zon
+const toMs = memo((s) => Date.parse(s + ':00Z'), 50000); // kira atas waktu tempatan tanpa zon
 const fromMs = (ms) => new Date(ms).toISOString().slice(0, 16);
 
 const LOCAL = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short' }); // dibuat sekali: membinanya setiap kali sangat lambat
+let minute = null; let shown = ''; // jawapan sama sepanjang minit yang sama, dan ia ditanya sekali bagi setiap barang
 export function nowLocal(date = new Date()) {
-  return LOCAL.format(date).replace(' ', 'T');
+  const m = Math.floor(date / 6e4); if (m !== minute) { shown = LOCAL.format(date).replace(' ', 'T'); minute = m; }
+  return shown;
 }
 export function validAt(s) {
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) && !Number.isNaN(toMs(s)) && fromMs(toMs(s)) === s;
@@ -36,6 +39,12 @@ export function stockOf(ledger, itemId) {
   }
   const avgCostRm = boughtQty ? round2(boughtRm / boughtQty) : null;
   return { onHand, unitsIn, unitsOut, moves, avgCostRm, valueRm: boughtQty ? round2((boughtRm / boughtQty) * Math.max(onHand, 0)) : null };
+}
+
+// Stok untuk banyak barang: buku dibaca sekali dan diasingkan ikut barang, bukan dibaca semula bagi setiap satu.
+export function stocks(ledger) {
+  const by = new Map(); for (const e of ledger) if (e.itemId) { if (!by.has(e.itemId)) by.set(e.itemId, []); by.get(e.itemId).push(e); }
+  return (id) => stockOf(by.get(id) || [], id);
 }
 
 // Tempoh yang boleh dipilih: nama di bawah, atau tarikh sendiri 'YYYY-MM-DD~YYYY-MM-DD'.
@@ -90,11 +99,11 @@ function totals(ledger, from, to) {
 // Untung rugi sebenar, seperti dalam buku kau: jualan tolak yuran, tolak kos barang yang terjual, tolak belanja.
 // Barang yang dibeli tapi belum terjual ialah stok, bukan kerugian.
 function profitOf(ledger, from, to) {
-  const t = { salesRm: 0, feesRm: 0, goodsRm: 0, otherRm: 0, costsRm: 0, noCost: 0 }; const avg = new Map();
+  const t = { salesRm: 0, feesRm: 0, goodsRm: 0, otherRm: 0, costsRm: 0, noCost: 0 }; const avg = new Map(); const stock = stocks(ledger);
   for (const e of ledger) {
     const ms = toMs(e.at); if (ms < from || ms > to) continue;
     if (e.type === 'sale') {
-      if (!avg.has(e.itemId)) avg.set(e.itemId, stockOf(ledger, e.itemId).avgCostRm);
+      if (!avg.has(e.itemId)) avg.set(e.itemId, stock(e.itemId).avgCostRm);
       const each = avg.get(e.itemId); t.salesRm += e.amountRm; t.feesRm += e.feeRm || 0; if (each === null) t.noCost++; else t.goodsRm += each * e.qty;
     } else if (e.type === 'expense') t.costsRm += e.amountRm; else if (e.type === 'income') t.otherRm += e.amountRm;
   }

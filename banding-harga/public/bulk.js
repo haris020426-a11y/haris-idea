@@ -1,5 +1,5 @@
 import { createFinish } from './finish.js';
-import { checkTag, ofItem, pushTag, recall, remember, saleLine, sortBox, sortBy } from './ui.js';
+import { checkTag, ofItem, pushTag, recall, remember, saleLine, sortBox, sortBy, web } from './ui.js';
 // Lulus dan publish banyak listing sekali gus, atau ikut jadual. Setiap listing masih melalui kelulusan yang sama.
 const ZONE = { timeZone: 'Asia/Kuala_Lumpur' };
 export const when = (iso) => new Date(iso).toLocaleString('en-GB', { ...ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -41,7 +41,7 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
   const match = (i) => { const t = `${i.name} ${i.listing.title}`.toLowerCase(); return words.toLowerCase().split(/\s+/).every((w) => t.includes(w)); };
   const found = (list) => sortBy(list.filter((i) => NEED[need][1](i) && match(i)), sort, ofItem);
   const lacks = (it) => [[!it.listing.images.length, 'Photos'], [noWeight(it), 'Weight'], [it.missing.some((m) => /^Fill in "/.test(m)), 'Details'], [it.unsaid?.length, 'Promises'], [it.safety?.level === 'stop', 'eBay rule']].filter(([x]) => x).map(([, t]) => `<span class="tag">${t}</span>`).join('');
-  const face = (it) => (it.listing.images[0] || !it.ebayResults?.[0]?.image ? pic(it) : `<img src="${esc(it.ebayResults[0].image)}" alt="" loading="lazy" class="ref">`);
+  const face = (it) => (it.listing.images[0] || !it.ebayResults?.[0]?.image ? pic(it) : `<img src="${esc(web(it.ebayResults[0].image))}" alt="" loading="lazy" class="ref">`);
   function card(it, open) {
     return `<div class="card"><span class="thumb">${face(it)}</span><span class="card-body"><span class="tags">${pushTag(it.sale?.push)}${it.check?.level === 'ok' ? '' : checkTag(it.check)}</span>${!open && can(it) ? `<label class="check"><input type="checkbox" data-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''}><strong>${esc(it.listing.title)}</strong></label>` : `<strong>${esc(it.listing.title)}</strong>`}
       ${saleLine(it.sale)}${open ? `<span class="tags">${lacks(it) || `<small>${esc(it.missing[0] || '')}</small>`}</span>` : ''}

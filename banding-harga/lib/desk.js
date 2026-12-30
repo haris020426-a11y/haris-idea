@@ -278,7 +278,7 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
       if (room && room.profitRm - (room.revenueRm * pct) / 100 <= 0) throw new UserError('That ad rate would use up all your profit.');
       return once('a' + it.id, async () => { if (db.ads?.[it.id]) throw new UserError('This listing is already promoted.', 409); const campaign = await ebay.promote(String(it.listingId), pct, `Price Compare ${it.id} ${Date.now().toString(36)}`); (db.ads ??= {})[it.id] = { campaign, pct, at: new Date().toISOString() }; save(); return { ok: true }; });
     }
-    if (p === '/api/desk/ads/stop' && post) { more(); const ad = db.ads?.[b.id]; if (!ad) throw new UserError('This listing isn\'t promoted from here.', 404); return once('a' + b.id, async () => { await ebay.unpromote(ad.campaign); delete db.ads[b.id]; save(); return { ok: true }; }); }
+    if (p === '/api/desk/ads/stop' && post) { more(); const ad = db.ads && Object.hasOwn(db.ads, String(b.id)) ? db.ads[b.id] : null; if (!ad) throw new UserError('This listing isn\'t promoted from here.', 404); return once('a' + b.id, async () => { await ebay.unpromote(ad.campaign); delete db.ads[b.id]; save(); return { ok: true }; }); }
     if (p === '/api/desk/payouts' && get) { more(); return payouts(); }
     throw new UserError('Not found.', 404);
   }

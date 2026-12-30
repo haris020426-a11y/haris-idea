@@ -3,12 +3,13 @@ import { GOAL, agentPrice, analyse, channel, costLimit, newPrice, decide, enough
 import { noteSold, pushRank, saleInfo } from './sales.js';
 import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWords, shopeeKey } from './listing.js';
 import { CATEGORIES, DOCS, EARN, makeDoc, nextNo, sameReceipt, suggestDeductions, tidyFound, yearOf } from './books.js';
-import { TYPES as ENTRY_TYPES, nowLocal, periodOf, readSpan, report, stockOf, validAt } from './ledger.js';
+import { TYPES as ENTRY_TYPES, nowLocal, periodOf, readSpan, report, stockOf, stocks, validAt } from './ledger.js';
 import { averageName, averageOf, pickPrice } from './average.js';
 import { demoSearch } from './demo.js';
 import { orderHealth, orderRows } from './orders.js';
 import { planOf } from './plan.js';
-import { checkKind, checkSafety, POLICY, VOUCH } from './safety.js';
+import { checkKind, checkSafety, POLICY, twins, VOUCH } from './safety.js';
+import { weighed } from './weights.js';
 import { GUIDE, STEPS } from './guide.js';
 import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
@@ -28,7 +29,7 @@ const num = (v, name, { min = 0, max = 1e7 } = {}) => {
   if (!Number.isFinite(n) || n < min || n > max) throw new UserError(`${name} is not valid.`);
   return n;
 };
-export const str = (v, max) => String(v ?? '').trim().slice(0, max);
+export const str = (v, max) => (typeof v === 'object' ? '' : String(v ?? '').trim().slice(0, max));
 const link = (v, name) => {
   const s = str(v, 2000);
   if (!s) return '';
@@ -37,6 +38,14 @@ const link = (v, name) => {
   if (u.protocol !== 'https:') throw new UserError(`${name} must start with https://`);
   return u.href;
 };
+
+// Satu barang dalam senarai. Yang hanya dipakai di halaman produk (penerangan, nasihat, petua) ditinggalkan, supaya ratusan draf tetap ringan di phone.
+function lite(x) {
+  const { options, general, atMarket, budget, ship, ebay, ...a } = x.analysis; const { description, ...listing } = x.listing;
+  return { ...x, listing, analysis: { ...a, ...(options && { options: options.map((o) => ({ price: o.price, targetMargin: o.targetMargin })) }), ...(general && { general: { price: general.price, kind: general.kind, pct: general.pct } }) },
+    ebayResults: x.ebayResults.slice(0, 1), check: x.check && { level: x.check.level }, sale: { ...x.sale, days: [], ups: [] }, safety: x.safety && { level: x.safety.level, stop: x.safety.stop, care: x.safety.care, full: x.safety.full },
+    aspectDefs: undefined, categoryOptions: undefined, advice: undefined, facts: undefined, specs: undefined, autoDescription: undefined, words: [], light: true };
+}
 
 export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, isImage, readImage, dropImages, reader, hash }) {
   const id4 = (p) => p + hex(4);
@@ -57,12 +66,14 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   const goal = () => ({ min: db.agent?.minProfit ?? GOAL.minProfit, roi: db.agent?.minRoi ?? GOAL.minRoi });
   const rules = (s = db.settings) => ({ ...s, okProfitRm: goal().min, okRoi: goal().roi });
   // full = semua butiran untuk halaman produk. Dalam senarai, bahagian yang berat ditinggalkan supaya halaman ringan.
-  const view = (it, full = true, sales) => {
-    const analysis = analyse(it, rules(), db.items); const stock = stockOf(db.ledger, it.id); const safety = checkSafety(it, { items: db.items, stock, market: it.ebaySource === 'demo' ? null : analysis.market });
+  // shared = perkara yang sama untuk semua barang (stok, jualan, barang serupa), dikira sekali bagi satu senarai.
+  const shared = () => ({ sales: mySales(), stock: stocks(db.ledger), pool: weighed(db.items), peers: twins(db.items) });
+  const view = (it, full = true, s = shared()) => {
+    const analysis = analyse(it, rules(), s.pool); const stock = s.stock(it.id); const safety = checkSafety(it, { peers: s.peers, stock, market: it.ebaySource === 'demo' ? null : analysis.market });
     const real = it.ebaySource === 'demo' ? { ...analysis, market: null } : analysis; const at = analysis.chosen ? it.listing.price : analysis.recommended?.price;
     if (analysis.ship) analysis.ship.safe = shipSafe(it, analysis, rules());
-    const all = { ...it, analysis, advice: decide(it, analysis, rules()), check: profitCheck(at, real, it.target, rules()), sale: saleOf(it, analysis, safety?.level === 'stop', sales), hash: hash(it), stock, safety, missing: missing(it, safety, analysis), unsaid: unsaid(it) };
-    if (!full) return { ...all, aspectDefs: undefined, categoryOptions: undefined, ebayResults: it.ebayResults.slice(0, 1), words: [], light: true };
+    const all = { ...it, analysis, advice: decide(it, analysis, rules()), check: profitCheck(at, real, it.target, rules()), sale: saleOf(it, analysis, safety?.level === 'stop', s.sales), hash: hash(it), stock, safety, missing: missing(it, safety, analysis), unsaid: unsaid(it) };
+    if (!full) return lite(all);
     return { ...all, aspectDefs: defsOf(it), words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
   };
   // Harga yang app cadangkan. Bila AI harian dihidupkan, untung minimumnya terpakai untuk semua harga eBay automatik.
@@ -363,8 +374,8 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
 
   // Money dan Profit and loss boleh ada tempoh sendiri. Kalau sama dengan tempoh halaman, tak dihantar dua kali.
   const cardsOf = (page, picks, now) => Object.fromEntries(['money', 'profit'].map((k) => [k, picks[k] ? readSpan(picks[k], now) : page]).filter(([, p]) => p !== page).map(([k, p]) => [k, periodOf(db.ledger, p, now)]));
-  const state = (period, open = null, picks = {}) => { const now = nowLocal(); const page = readSpan(period, now); const sales = mySales(); const items = db.items.map((it) => view(it, open === null || it.id === open, sales)); return {
-    items, plan: planOf(items, db.ledger),
+  const state = (period, open = null, picks = {}) => { const now = nowLocal(); const page = readSpan(period, now); const s = shared(); const items = db.items.map((it) => view(it, open === null || it.id === open, s)); return {
+    items, plan: planOf(items, db.ledger, s.stock),
     categories: CATEGORIES, business: db.business || {},
     report: report(db.ledger, page, now), cards: cardsOf(page, picks, now),
     ledger: db.ledger.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 200), ledgerCount: db.ledger.length,
@@ -421,7 +432,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     }
     // Dari Shopee: baca sahaja. Tiada apa disimpan sehingga pengguna sahkan.
     if (p === '/api/share' && m === 'POST') {
-      const s = fromShare(b.text); const key = shopeeKey(s.url); const name = s.name.toLowerCase();
+      const s = fromShare(str(b.text, 5000)); const key = shopeeKey(s.url); const name = s.name.toLowerCase();
       const same = db.items.find((i) => key && [i.shopeeUrl, ...i.shopeeOffers.map((o) => o.url)].some((u) => u && shopeeKey(u) === key)) || db.items.find((i) => name && i.name.toLowerCase() === name);
       return { ...s, match: same ? { id: same.id, name: same.name, priceRm: same.shopeePrice } : null };
     }

@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { goodsOf } from './agent.js';
 import { UserError, str } from './core.js';
+import { memberOf } from './guard.js';
+import { writeSafe } from './store.js';
 
 export const MAX_PEOPLE = 5;
 export const SHARED = ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME', 'EBAY_ENV', 'SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'];
@@ -21,13 +23,13 @@ export function createPeople({ db, save, dataDir, open, own }) {
   // Kod penuh ditunjuk sekali sahaja. Hanya hash disimpan.
   function invite(p) {
     const code = crypto.randomBytes(24).toString('base64url');
-    fs.writeFileSync(path.join(dir(p.id), 'setup.json'), JSON.stringify({ hash: crypto.createHash('sha256').update(code).digest('hex'), until: Date.now() + DAYS * 864e5 }), { mode: 0o600 });
+    writeSafe(path.join(dir(p.id), 'setup.json'), JSON.stringify({ hash: crypto.createHash('sha256').update(code).digest('hex'), until: Date.now() + DAYS * 864e5 }));
     return `${p.id}-${code}`;
   }
 
   return {
     // Siapa yang membuat permintaan ni. Hanya sesi yang sah dan akaun yang hidup dikira.
-    from(req) { const id = /(?:^|;\s*)sid=(m[0-9a-f]{12})\./.exec(req.headers.cookie || '')?.[1]; const p = id && list().find((x) => x.id === id); if (!on(p)) return null; const a = app(p); return a.door.loggedIn(req) ? a : null; },
+    from(req) { const id = memberOf(req); const p = id && list().find((x) => x.id === id); if (!on(p)) return null; const a = app(p); return a.door.loggedIn(req) ? a : null; },
     byUser(name) { const p = list().find((x) => x.user === String(name ?? '').trim().toLowerCase()); return on(p) ? app(p).door : null; },
     byCode(full) { const m = /^(m[0-9a-f]{12})-([\w-]{20,})$/.exec(String(full ?? '')); const p = m && list().find((x) => x.id === m[1]); return on(p) ? { door: app(p).door, code: m[2] } : null; },
     byTeamKey(header) { for (const p of list()) if (on(p) && app(p).door.holds(header)) return app(p); return null; },

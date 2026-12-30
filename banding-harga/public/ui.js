@@ -5,6 +5,9 @@ export const atTime = (iso) => new Date(iso).toLocaleString('en-GB', { ...KL, da
 export const agoDays = (n) => (n < 1 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
 const sold = (n) => `${n.toLocaleString('en-MY')} sold`;
 
+// Alamat yang boleh dijadikan pautan atau gambar: laman web, gambar sendiri dan halaman sendiri sahaja. Yang lain (contohnya javascript:) dibuang.
+export const web = (u) => (/^(?:https?:\/\/|\/(?!\/)|#)/i.test(String(u ?? '')) ? u : '');
+
 // Rangka kelabu sementara data sampai, supaya halaman tak melompat.
 export const bones = (n = 3) => `<div class="bones" role="status"><span class="sr">Loading</span>${'<i></i>'.repeat(n)}</div>`;
 
@@ -72,5 +75,5 @@ if (typeof document !== 'undefined') document.addEventListener('paste', (e) => {
   e.preventDefault(); pages.set(box.form, text.slice(0, 200000)); box.value = 'Shopee page'; box.form.requestSubmit();
 });
 // Kedai yang dikira dalam purata, supaya kau boleh semak ia barang yang sama.
-export const shopList = (o, esc, money) => (o?.from?.length ? `<details class="dates"><summary>${o.from.length > 1 ? `Average of ${o.from.length} Shopee prices` : 'Shopee item used'}</summary><ul class="sales">${o.from.map((f) => `<li>${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>` : esc(f.title)}<small>${money(f.priceRm)}${f.sold ? `, ${f.sold.toLocaleString('en-MY')}${f.sold >= 1000 ? '+' : ''} sold` : ''}</small></li>`).join('')}</ul>${o.left ? `<p class="mute">${o.left} price${o.left > 1 ? 's' : ''} left out for being too far from the rest.</p>` : ''}</details>` : '');
+export const shopList = (o, esc, money) => (o?.from?.length ? `<details class="dates"><summary>${o.from.length > 1 ? `Average of ${o.from.length} Shopee prices` : 'Shopee item used'}</summary><ul class="sales">${o.from.map((f) => `<li>${f.url ? `<a href="${esc(web(f.url))}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>` : esc(f.title)}<small>${money(f.priceRm)}${f.sold ? `, ${f.sold.toLocaleString('en-MY')}${f.sold >= 1000 ? '+' : ''} sold` : ''}</small></li>`).join('')}</ul>${o.left ? `<p class="mute">${o.left} price${o.left > 1 ? 's' : ''} left out for being too far from the rest.</p>` : ''}</details>` : '');
 export const HOWTO = 'Press Find on Shopee. On that page press Ctrl+A, then Ctrl+C, and paste it into the price box. The app averages the shops selling the same item and leaves out prices that are far off. You can also type prices, such as 27.97 29.61 26.90.';

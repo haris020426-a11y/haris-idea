@@ -291,6 +291,17 @@ Buka **Themes** di menu, atau **Settings → Choose a theme** di phone. Tekan sa
 - Di phone, menu kekal di bawah skrin dalam semua tema.
 - Invois, resit dan dokumen lain untuk pelanggan **tak berubah** ikut tema.
 
+## Keselamatan: Settings → Security
+
+- **Two-step login**: selepas kata laluan, app minta kod 6 angka dari phone. Pasang Google Authenticator atau Microsoft Authenticator, tekan **Turn on**, imbas kod QR (atau taip key), kemudian masukkan kod. Simpan 8 **recovery code** yang ditunjuk sekali tu di tempat lain. Setiap satu boleh diguna sekali kalau phone hilang.
+- **Devices logged in**: setiap peranti ada sesi sendiri. Tekan **Log out** untuk satu peranti, atau **Log out all other devices**. Peranti yang masuk buat kali pertama ditanda **New** dan disebut di Dashboard. Kalau itu kau, tekan **It was me**.
+- **Recent activity** tunjuk log masuk, tukar kata laluan dan muat turun rekod. Cubaan yang salah dikira. Selepas 10 kali salah, alamat tu kena tunggu 15 minit. Peranti yang pernah kau guna ada kiraan sendiri, jadi orang luar tak boleh mengunci kau.
+- Sesi tamat selepas 30 hari tak dipakai, atau 180 hari. Tukar kata laluan mengeluarkan semua peranti lain. Kata laluan yang terlalu senang diteka ditolak.
+- **Copies of your records**: server simpan satu salinan sehari (14 hari terakhir, dan satu setiap bulan selama setahun) dalam `backups` di folder data. Kalau fail rekod rosak, app balik sendiri ke salinan terbaru yang elok, simpan fail yang rosak, dan beritahu kau di sini. **Download** beri ZIP dengan rekod, helaian duit dan gambar, tanpa kata laluan, key atau login eBay. Muat turun sekali-sekala, sebab salinan di server hilang kalau akaun hosting hilang.
+- Token eBay dan semua API key disimpan dalam bentuk disulitkan. Kuncinya ialah `session.key` dalam folder data yang sama, jadi kalau pindahkan data, bawa fail tu sekali. Tanpanya rekod tetap ada, tapi eBay kena sambung semula dan key kena ditampal semula.
+- Lupa kata laluan **dan** hilang phone: link kata laluan yang baru menutup two-step login sekali.
+- Rakan ada bahagian Security sendiri. Kau tak nampak peranti diorang, dan diorang tak nampak peranti kau.
+
 ## Buka di phone
 - **Versi phone (paling senang)**: https://claude.ai/artifact/L4DEJuufmmHAhU16dt7Q6k, log masuk dengan akaun Claude yang sama. PC tak perlu hidup. Rekodnya berasingan daripada app PC. Harga diisi sendiri, dan listing disalin ke eBay, bukan dihantar automatik.
 - **WiFi sama**: isi `APP_PASSWORD`, tukar `HOST=0.0.0.0`, kemudian buka `http://<IP PC>:4321`. PC mesti hidup. Sambungan ni tak disulitkan, jadi guna WiFi rumah sahaja.
@@ -323,6 +334,8 @@ API eBay yang diguna (pasaran EBAY_US):
 
 Nama, alamat dan username pembeli tak disimpan. Kalau suatu hari nanti disimpan, notis padam akaun mesti disahkan tandatangannya dan data pembeli tu dipadam.
 
-Logik dikongsi dalam `lib/core.js`. Versi phone guna `phone/index.html` dan `phone/backend.js`, serta fail lain dari `public` dan `lib`.
+Logik dikongsi dalam `lib/core.js`. Versi phone guna `phone/index.html` dan `phone/backend.js`, serta fail lain dari `public` dan `lib`. Senarai fail `lib` ikut apa yang diimport oleh `lib/core.js` (termasuk `lib/memo.js`), dan tiada satu pun boleh guna modul `node:`.
+
+Keselamatan: `lib/guard.js` (sesi, peranti, had cubaan), `lib/auth.js` (kata laluan), `lib/otp.js` dan `lib/qr.js` (dua langkah), `lib/seal.js` (sulitkan token dan key), `lib/store.js` (tulis selamat, backup, pemulihan), `lib/fetchimage.js` (gambar dari pautan luar). Pautan daripada data mesti melalui `web()` dalam `public/ui.js`. Kelajuan: `lib/site.js` (fail app dalam memori, alamat `/v/<cap>/` yang disimpan browser), `lib/memo.js`. Ujiannya dalam `test/security.test.js` dan `test/store.test.js`.
 
 Pembaca resit: `lib/receipts.js` (Claude Messages API, `claude-opus-5-6`, key `ANTHROPIC_API_KEY`). Pengiraan dan peraturan dokumen: `lib/books.js`.

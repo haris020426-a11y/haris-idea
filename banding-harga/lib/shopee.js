@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { fetchImage } from './fetchimage.js';
 import { requestJson } from './http.js';
 
 export const sign = (key, ...parts) => crypto.createHmac('sha256', key).update(parts.join('')).digest('hex');
@@ -41,11 +42,9 @@ export function createShopee(cfg, store) {
   async function uploadImage(src) {
     const own = store.readImage(src);
     if (store.isImage(src) && !own) throw new Error('One of your photos is missing. Remove it and upload it again.');
-    let res;
-    if (!own) { try { res = await fetch(src, { signal: AbortSignal.timeout(30000) }); } catch { throw new Error(`Couldn't open image: ${src}`); } }
-    if (!own && (!res.ok || !res.headers.get('content-type')?.startsWith('image/'))) throw new Error(`This link is not an image: ${src}`);
+    const img = own || await fetchImage(src).catch((e) => { throw new Error(`${e.message === 'not an image' ? 'This link is not an image' : 'Couldn\'t open image'}: ${src}`); });
     const form = new FormData();
-    form.append('image', own ? new Blob([own.data], { type: own.type }) : await res.blob(), own?.name || 'gambar.jpg');
+    form.append('image', new Blob([img.data], { type: img.type }), own?.name || 'gambar.jpg');
     const r = await call('Shopee image upload', publicUrl('/api/v2/media_space/upload_image'), { method: 'POST', body: form });
     const id = r.response?.image_info?.image_id;
     if (!id) throw new Error('Shopee didn\'t return an image ID.');

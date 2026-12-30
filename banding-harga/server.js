@@ -4,12 +4,18 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './lib/store.js';
 import { UserError, createCore, str } from './lib/core.js';
-import { MIN, createAuth } from './lib/auth.js';
+import { createAuth, weak } from './lib/auth.js';
+import { createGuard } from './lib/guard.js';
+import { createOtp } from './lib/otp.js';
+import { qrPath } from './lib/qr.js';
+import { zip } from './lib/zip.js';
 import { createAffiliate } from './lib/affiliate.js';
 import { createReader } from './lib/receipts.js';
 import { createReports } from './lib/reports.js';
@@ -21,11 +27,12 @@ import { createEbay, runameProblem } from './lib/ebay.js';
 import { createShopee } from './lib/shopee.js';
 import { requestJson } from './lib/http.js';
 import { createScout } from './lib/scout.js';
+import { createSite } from './lib/site.js';
 import { nowLocal, toCsv } from './lib/ledger.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const site = createSite(PUBLIC);
 const KEYS = {
   ebay: ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME'],
   affiliate: ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'],
@@ -34,14 +41,21 @@ const KEYS = {
 };
 const LOCKED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price Compare is locked</title><h1>Price Compare is locked</h1><p>The owner still needs to create a password with a setup link.</p></html>';
 const SHARE = 700; // carian eBay sehari bagi setiap akaun rakan
+const PHOTOS = 1e9; // ruang gambar bagi setiap akaun rakan
 const NOTICE = '/ebay/account-deletion';
 const TEAM = ['/api/team/reports', '/api/team/best-sellers']; // dibuka dengan kunci pasukan, bukan log masuk
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
-const pack = promisify(gzip);
+const pack = promisify(gzip); const zips = (req) => /\bgzip\b/.test(req.headers['accept-encoding'] || '');
 // Jawapan dimampatkan supaya halaman cepat sampai, terutama dengan ratusan draf.
+// Had pelayan: sambungan yang sengaja lambat diputuskan, supaya ia tak memenuhkan app.
+const LIMITS = { headersTimeout: 20000, requestTimeout: 120000, keepAliveTimeout: 65000 };
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+// Ralat kod atau pelayan sendiri. Butirannya untuk log sahaja, bukan untuk skrin.
+const broken = (e) => !(e instanceof Error) || typeof e.code === 'string' || [TypeError, RangeError, ReferenceError, SyntaxError, URIError].some((x) => e instanceof x);
+const laDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles', dateStyle: 'short' }); // hari kuota eBay
 async function send(req, res, code, headers, body) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
-  if (buf.length < 1400 || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(code, headers); return res.end(buf); }
+  if (buf.length < 1400 || !zips(req)) { res.writeHead(code, headers); return res.end(buf); }
   const small = await pack(buf, { level: 5 }); res.writeHead(code, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); res.end(small);
 }
 
@@ -54,7 +68,7 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const cfg = (k) => (member && SHARED.includes(k) ? member.cfg(k) : env[k] || db.keys[k] || '');
   // eBay hadkan jumlah carian sehari bagi satu API key. Setiap rakan dapat bahagian sendiri, supaya seorang tak habiskan semuanya.
   const browse = () => {
-    const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles', dateStyle: 'short' }).format(new Date()); if (db.browse?.day !== day) db.browse = { day, n: 0 };
+    const day = laDay.format(new Date()); if (db.browse?.day !== day) db.browse = { day, n: 0 };
     if (member && db.browse.n >= SHARE) throw Object.assign(new Error(`You have used today's ${SHARE} eBay searches. They start again tomorrow afternoon, Malaysia time.`), { status: 429 });
     db.browse.n++;
   };
@@ -66,18 +80,19 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   const isLive = () => env.PUBLISH_LIVE === 'ya' || db.settings.live === true;
   const core = createCore({ db, save, photos, ebay, shopee, affiliate, isLive, reader, isImage: store.isImage, readImage: store.readImage, dropImages: store.dropImages, hash: (it) => listingHash(it, isLive()) });
   const auth = createAuth({ env, dataDir, hosted });
+  const guard = createGuard({ dir: dataDir, sessionKey: store.sessionKey, secret: auth.secret, hosted, member: member?.id || null });
+  const otp = createOtp({ dir: dataDir, sessionKey: store.sessionKey, seal: store.seal, unseal: store.unseal });
   const reports = createReports({ db, save });
   const scout = createScout({ db, save, ebay });
   const agent = createAgent({ db, save, tools: core.tools, ebay, affiliate, reader, others: () => (member ? member.others() : people?.others() || []), light: Boolean(member), from: () => (member ? member.place() * 5 : 0) });
   const goods = () => { if (!busy) store.refresh(); return goodsOf(db); };
   const desk = createDesk({ db, save, tools: core.tools, ebay, reader, isLive });
-  const tick = () => Promise.all([agent.tick(), desk.tick()]);
+  const tick = async () => { for (const r of await Promise.allSettled([(async () => agent.tick())(), (async () => desk.tick())()])) if (r.status === 'rejected') console.error('Background work:', r.reason); };
   const people = member || !hosted ? null : createPeople({ db, save, dataDir, own: goods, open: (p, dir) => createApp({ env: {}, dataDir: dir, hosted, member: { id: p.id, get name() { return p.name; }, user: p.user, cfg, others: () => people.others(p.id), place: () => people.place(p.id) }, ...wire[p.user] }) });
   const clock = setInterval(tick, 10 * 60000).unref(); // di PC. Di hosting, app ditidurkan bila tiada pelawat, jadi setiap permintaan pun menyemak
   if (hosted && !member && !db.noticeToken) { db.noticeToken = crypto.randomBytes(24).toString('hex'); save(); } // eBay: 32 hingga 80 aksara
   const noticeUrl = (req) => `https://${req.headers.host}${NOTICE}`;
-  let fails = [];
-  let busy = 0;
+  let busy = 0; let packing = false;
 
   async function readRaw(req, max) {
     let size = 0; const parts = [];
@@ -86,85 +101,85 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
   }
   async function readBody(req, max = 200000) {
     const raw = await readRaw(req, max);
-    try { return raw.length ? JSON.parse(raw.toString('utf8')) : {}; } catch { throw new UserError('Invalid data.'); }
+    let b = null; try { b = raw.length ? JSON.parse(raw.toString('utf8')) : {}; } catch { /* bukan JSON */ }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new UserError('Invalid data.'); return b;
   }
 
-  // Log masuk kekal walaupun server restart. Tukar kata laluan = semua peranti kena log masuk semula.
-  const sign = (until) => crypto.createHmac('sha256', store.sessionKey).update(`${until}\n${auth.secret()}`).digest('hex');
-  const loggedIn = (req) => {
-    if (!auth.secret()) return !hosted;
-    const [, who, until, sig] = /(?:^|;\s*)sid=(?:(m[0-9a-f]{12})\.)?(\d{13})\.([a-f0-9]{64})/.exec(req.headers.cookie || '') || [];
-    if (who !== member?.id) return false;
-    return Boolean(sig && Number(until) > Date.now() && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(sign(until))));
-  };
+  // Log masuk kekal walaupun server restart. Tukar kata laluan = semua peranti lain kena log masuk semula.
+  const loggedIn = (req, res) => (auth.secret() ? Boolean(guard.open(req, res)) : !hosted);
+  const welcome = (res, req, how) => { guard.enter(req, res, how); return { ok: true }; };
+  // Perkara yang menyentuh keselamatan minta kata laluan sekali lagi, walaupun dah log masuk.
+  async function confirm(req, password) { const undo = guard.knock(req, 'confirm'); if (!await auth.check(password)) { guard.failed(req); throw new UserError('That password is wrong.'); } undo(); }
 
-  const welcome = (res, req) => {
-    const until = String(Date.now() + 30 * 864e5);
-    const secure = hosted || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `sid=${member ? `${member.id}.` : ''}${until}.${sign(until)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`);
-    return { ok: true };
-  };
+  async function security(m, p, b, req) {
+    const local = !auth.secret();
+    if (p === '/api/security' && m === 'GET') return { local, ...(local ? {} : guard.view(req)), canChange: auth.canChange(), otp: otp.state(), backups: store.backups(), photos: { bytes: store.usage(), max: member ? PHOTOS : null }, ...(!member && hosted && { hops: guard.address(req).hops }) };
+    if (m !== 'POST' || local) return null;
+    if (p === '/api/security/logout') return { gone: guard.drop(req, b.others === true ? null : str(b.id, 20) || '-') };
+    if (p === '/api/security/mine') { guard.mine(); return { ok: true }; }
+    if (p === '/api/security/otp/start') { if (otp.on()) throw new UserError('Two-step login is already on.', 409); await confirm(req, b.password); const s = otp.start(member ? member.user : 'owner'); return { ...s, qr: qrPath(s.link) }; }
+    if (p === '/api/security/otp/on') { if (otp.on()) throw new UserError('Two-step login is already on.', 409); const codes = otp.finish(str(b.ticket, 2000), b.code); guard.note('otp-on', req); return { codes }; }
+    if (p === '/api/security/otp/off') {
+      if (!otp.on()) return { ok: true }; await confirm(req, b.password); const undo = guard.knock(req, 'code'); if (!otp.check(b.code)) { guard.failed(req); throw new UserError('That code is wrong or was already used.'); }
+      undo(); otp.off(); guard.note('otp-off', req); return { ok: true };
+    }
+    return null;
+  }
 
   async function api(req, res, url) {
     const m = req.method;
     const p = url.pathname;
     if (TEAM.includes(p)) { // staff AI: guna kunci pasukan. Boleh menambah laporan dan membaca barang laku eBay sahaja.
-      reports.enter(req.headers.authorization, String(hosted ? req.headers['x-forwarded-for'] || '' : '').split(',')[0].trim());
+      reports.enter(req.headers.authorization, guard.address(req).near);
       if (p === '/api/team/best-sellers') { if (m !== 'GET') throw new UserError('Read best sellers with GET.', 405); return scout.find(url.searchParams); }
       if (m !== 'POST') throw new UserError('Send reports with POST.', 405);
       return reports.receive(await readBody(req));
     }
-    if (m !== 'GET' && req.headers['x-app'] !== 'banding-harga') throw new UserError('Request refused.', 403); // sekat laman lain daripada klik bagi pihak kau
+    if (m !== 'GET' && (req.headers['x-app'] !== 'banding-harga' || !['same-origin', undefined].includes(req.headers['sec-fetch-site']))) throw new UserError('Request refused.', 403); // sekat laman lain daripada klik bagi pihak kau
     if (p === '/api/images' && m === 'POST') {
-      if (!loggedIn(req)) throw new UserError('Log in first.', 401);
+      if (!loggedIn(req, res)) throw new UserError('Log in first.', 401);
+      if (member && store.usage() > PHOTOS) throw new UserError('Your photo space is full. Delete old products or receipts first.', 413);
       const url = store.saveImage(await readRaw(req, 10e6));
       if (!url) throw new UserError('Use a JPG, PNG or WebP photo.');
       return { url };
     }
-    const b = m === 'GET' ? {} : await readBody(req, p.startsWith('/api/sold') && loggedIn(req) ? 2e6 : undefined); // halaman eBay yang ditampal lebih besar
+    const b = m === 'GET' ? {} : await readBody(req, p.startsWith('/api/sold') && loggedIn(req, res) ? 2e6 : undefined); // halaman eBay yang ditampal lebih besar
 
     if ((p === '/api/login' || p === '/api/setup') && m === 'POST') {
-      const ip = String(hosted ? req.headers['x-forwarded-for'] || '' : '').split(',')[0].trim();
-      fails = fails.filter((x) => x.t > Date.now() - 15 * 60000);
-      if (fails.length >= 200 || fails.filter((x) => x.ip === ip).length >= 10) throw new UserError('Too many attempts. Try again in 15 minutes.', 429);
-      const fail = { t: Date.now(), ip }; fails.push(fail); // dikira dulu, supaya cubaan serentak pun terhad
+      const undo = guard.knock(req); const fresh = !guard.knows(req); // cubaan dikira dulu, supaya cubaan serentak pun terhad
       if (p === '/api/setup') {
-        const to = people?.byCode(b.code) || { door: { auth, welcome }, code: b.code }; const { auth: lock } = to.door;
+        const to = people?.byCode(b.code) || { door: { auth, welcome, otp, guard }, code: b.code }; const { auth: lock } = to.door;
         const gone = () => new UserError('This setup link has expired or was already used. Ask for a new one.', 410);
-        if (!lock.validCode(to.code)) throw gone();
-        const pw = typeof b.password === 'string' ? b.password : '';
-        if (pw.length < MIN || pw.length > 200) { fails = fails.filter((x) => x !== fail); throw new UserError(`Use a password with at least ${MIN} characters.`); }
-        if (!await lock.create(to.code, pw)) throw gone();
-        fails = fails.filter((x) => x !== fail);
-        return to.door.welcome(res, req);
+        if (!lock.validCode(to.code)) { guard.failed(req); throw gone(); }
+        const bad = weak(b.password); if (bad) { undo(); throw new UserError(bad); }
+        if (!await lock.create(to.code, b.password)) throw gone();
+        undo(); to.door.otp.off(); const out = to.door.welcome(res, req, { how: 'link', fresh }); guard.trust(req, res); return out;
       }
-      const user = str(b.user, 60).toLowerCase(); const door = user && user !== 'owner' ? people?.byUser(user) : { auth, welcome };
+      const user = str(b.user, 60).toLowerCase(); const door = user && user !== 'owner' ? people?.byUser(user) : { auth, welcome, otp, guard };
       const right = await (door || { auth }).auth.check(b.password); // nama yang tak wujud pun ambil masa yang sama
-      if (!door || !right) throw new UserError(people?.state().rows.length ? 'Wrong username or password.' : 'Wrong password.', 401);
-      fails = fails.filter((x) => x !== fail);
-      return door.welcome(res, req);
+      if (!door || !right) { (door?.guard || guard).failed(req); throw new UserError(people?.state().rows.length ? 'Wrong username or password.' : 'Wrong password.', 401); }
+      if (door.otp.on()) { // kata laluan betul, tapi belum cukup
+        const ask = (why) => Object.assign(new UserError(why, 401), { step: 'code' }); if (!str(b.code, 40)) { undo(); throw ask('Enter the code from your authenticator app.'); }
+        const back = guard.knock(req, 'code'); const used = door.otp.check(b.code); if (!used) { door.guard.failed(req); throw ask('That code is wrong or was already used. Enter the newest one.'); }
+        back(); if (used === 'recovery') door.guard.note('recovery', req);
+      }
+      undo(); const out = door.welcome(res, req, { fresh }); guard.trust(req, res); return out;
     }
-    if (!loggedIn(req)) throw new UserError(auth.secret() ? 'Log in first.' : 'Open your setup link to create a password.', 401);
+    if (!loggedIn(req, res)) throw new UserError(auth.secret() ? 'Log in first.' : 'Open your setup link to create a password.', 401);
 
     if (p === '/api/password' && m === 'POST') {
       if (!auth.canChange()) throw new UserError('This password is set in the hosting settings (APP_PASSWORD). Change it there.');
-      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-      fails = fails.filter((x) => x.t > Date.now() - 15 * 60000);
-      if (fails.filter((x) => x.ip === ip).length >= 10) throw new UserError('Too many attempts. Try again in 15 minutes.', 429);
-      const pw = typeof b.password === 'string' ? b.password : '';
-      if (pw.length < MIN || pw.length > 200) throw new UserError(`Use a password with at least ${MIN} characters.`);
-      if (pw === b.current) throw new UserError('Choose a password that is different from the current one.');
-      const fail = { t: Date.now(), ip }; fails.push(fail);
-      if (!await auth.change(b.current, pw)) throw new UserError('The current password is wrong.');
-      fails = fails.filter((x) => x !== fail);
-      return welcome(res, req); // peranti ni kekal masuk, yang lain kena log masuk semula
+      const undo = guard.knock(req, 'confirm'); const bad = weak(b.password) || (b.password === b.current ? 'Choose a password that is different from the current one.' : null); if (bad) { undo(); throw new UserError(bad); }
+      if (!await auth.change(b.current, b.password)) { guard.failed(req); throw new UserError('The current password is wrong.'); }
+      undo(); return welcome(res, req, { how: 'password' }); // peranti ni kekal masuk, yang lain kena log masuk semula
     }
-    if (p === '/api/logout' && m === 'POST') { res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return { ok: true }; }
+    if (p === '/api/logout' && m === 'POST') { guard.leave(req, res); return { ok: true }; }
+    if (p.startsWith('/api/security')) { const out = await security(m, p, b, req); if (out) return out; throw new UserError('Not found.', 404); }
     if (member && /^\/api\/keys\/(ebay|affiliate)$/.test(p)) throw new UserError('The owner of this site looks after these keys.', 403);
     if (people && p.startsWith('/api/people')) { const out = people.route(m, p, b); if (out) return out; throw new UserError('Not found.', 404); }
     if (p === '/api/state' && m === 'GET') {
       return {
-        ...core.state(url.searchParams.get('period'), url.searchParams.get('open'), Object.fromEntries(url.searchParams)), reports: reports.state(), agent: agent.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), me: member ? { name: member.name, user: member.user } : null, hello: member ? member.user : 'Admin Haris', people: people?.state() || null, searches: { used: db.browse?.day === new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles', dateStyle: 'short' }).format(new Date()) ? db.browse.n : 0, max: member ? SHARE : null }, canChangePassword: auth.canChange(),
+        ...core.state(url.searchParams.get('period'), url.searchParams.get('open'), Object.fromEntries(url.searchParams)), reports: reports.state(), agent: agent.state(), liveFixed: env.PUBLISH_LIVE === 'ya', hasPassword: Boolean(auth.secret()), alerts: auth.secret() ? guard.news(req) : 0, me: member ? { name: member.name, user: member.user } : null, hello: member ? member.user : 'Admin Haris', people: people?.state() || null, searches: { used: db.browse?.day === laDay.format(new Date()) ? db.browse.n : 0, max: member ? SHARE : null }, canChangePassword: auth.canChange(),
         keys: Object.fromEntries(Object.values(KEYS).flat().map((k) => [k, Boolean(cfg(k))])), affiliate: { hasKeys: affiliate.hasKeys }, reader: { hasKey: reader.hasKey }, photos: photos.state(),
         ebay: { hasKeys: ebay.hasKeys, canConnect: ebay.canConnect, connected: ebay.connected, extra: Boolean(ebay.extra), notice: member ? {} : hosted ? { url: noticeUrl(req), token: db.noticeToken } : null },
         shopee: { hasKeys: shopee.hasKeys, canConnect: shopee.canConnect, connected: shopee.connected },
@@ -249,24 +264,28 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
     return reports.route(m, p, b) ?? await agent.route(m, p, b) ?? await desk.route(m, p, b) ?? core.route(m, p, b);
   }
 
-  const app = http.createServer(async (req, res) => {
-    if (!busy) store.refresh(); // proses lain (contohnya semasa kemas kini) mungkin dah tulis data baru
+  const app = http.createServer(LIMITS, async (req, res) => {
     busy++; res.once('close', () => { busy--; });
-    if (hosted) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (hosted) { res.setHeader('X-Robots-Tag', 'noindex, nofollow'); res.setHeader('Strict-Transport-Security', 'max-age=31536000'); }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=()');
+    res.setHeader('Content-Security-Policy', POLICY);
     const json = (code, body) => { return send(req, res, code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, JSON.stringify(body)); };
     try {
-      const url = new URL(req.url, 'http://x');
+      let url; try { url = new URL(req.url, 'http://x'); decodeURIComponent(url.pathname); } catch { return await json(400, { error: 'That address isn\'t valid.' }); }
+      if (busy === 1) store.refresh(); // proses lain (contohnya semasa kemas kini) mungkin dah tulis data baru
       if (hosted && req.headers['x-forwarded-proto'] === 'http') { res.writeHead(308, { Location: `https://${req.headers.host}${req.url}` }); return res.end(); }
       // eBay wajibkan alamat ini sebelum key Production aktif. App tak simpan data pembeli, jadi tiada apa
       // untuk dipadam: notis diterima sahaja, dan kandungannya tak dibaca atau dipercayai.
       if (hosted && !member && url.pathname === NOTICE) {
-        if (req.method === 'POST') { await readRaw(req, 100000); res.writeHead(204); return res.end(); }
+        if (req.method === 'POST') { await readRaw(req, 100000); res.writeHead(204); res.end(); return; }
         const code = url.searchParams.get('challenge_code');
-        if (req.method !== 'GET' || !code || code.length > 500) return json(400, { error: 'Missing challenge_code.' });
-        return json(200, { challengeResponse: crypto.createHash('sha256').update(code).update(db.noticeToken).update(noticeUrl(req)).digest('hex') });
+        if (req.method !== 'GET' || !code || code.length > 500) return await json(400, { error: 'Missing challenge_code.' });
+        return await json(200, { challengeResponse: crypto.createHash('sha256').update(code).update(db.noticeToken).update(noticeUrl(req)).digest('hex') });
       }
       // Rakan yang dah log masuk terus ke ruang sendiri. Dari sini, kod dan data pemilik tak disentuh lagi.
       if (people && !['/agent/wake', '/api/login', '/api/setup'].includes(url.pathname)) {
@@ -275,38 +294,50 @@ export function createApp({ env = process.env, dataDir = env.DATA_DIR || path.jo
       }
       // Jadual hosting mengetuk di sini setiap jam. Ia cuma memulakan kerja harian kalau dah tiba masa, dan tak memulangkan apa-apa maklumat.
       const work = tick();
-      if (url.pathname === '/agent/wake') { if (req.method !== 'GET') return json(405, { error: 'Use GET.' }); await Promise.all([work, people?.tick()]); return json(200, { ok: true }); }
+      if (url.pathname === '/agent/wake') { if (req.method !== 'GET') return await json(405, { error: 'Use GET.' }); await Promise.all([work, people?.tick()]); return json(200, { ok: true }); }
       if (hosted && !auth.secret() && !auth.canCreate()) { // di internet, terkunci terus selagi tiada kata laluan atau link
         res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(LOCKED);
       }
       const hostname = (req.headers.host || '').replace(/:\d+$/, '');
-      if (!hosted && !auth.secret() && !LOCAL.has(hostname)) return json(403, { error: 'Set APP_PASSWORD in .env to open the app from outside this PC.' });
+      if (!hosted && !auth.secret() && !LOCAL.has(hostname)) return await json(403, { error: 'Set APP_PASSWORD in .env to open the app from outside this PC.' });
       if (req.method === 'GET' && store.isImage(url.pathname)) {
-        if (!loggedIn(req)) return json(401, { error: 'Log in first.' });
+        if (!loggedIn(req, res)) return await json(401, { error: 'Log in first.' });
         const img = store.readImage(url.pathname);
-        if (!img) return json(404, { error: 'Image not found.' });
+        if (!img) return await json(404, { error: 'Image not found.' });
         res.writeHead(200, { 'Content-Type': img.type, 'Cache-Control': 'private, max-age=31536000, immutable' });
         return res.end(img.data);
       }
       if (url.pathname === '/api/export.csv' && req.method === 'GET') {
-        if (!loggedIn(req)) return json(401, { error: 'Log in first.' });
+        if (!loggedIn(req, res)) return await json(401, { error: 'Log in first.' });
         res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="price-compare-${nowLocal().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store' });
         return res.end(toCsv(db.ledger));
       }
-      if (url.pathname.startsWith('/api/')) return json(200, await api(req, res, url));
-      const file = path.join(PUBLIC, url.pathname === '/' ? 'index.html' : path.normalize(decodeURIComponent(url.pathname)));
-      if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Not found'); }
-      // Browser simpan salinan dan tanya dulu. Kalau fail tak berubah, tiada apa yang dihantar semula.
-      const body = fs.readFileSync(file); const headers = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: `W/"${crypto.createHash('sha1').update(body).digest('hex')}"` };
-      if (req.headers['if-none-match'] === headers.ETag) { res.writeHead(304, headers); return res.end(); }
-      if (/^image\//.test(headers['Content-Type'])) { res.writeHead(200, headers); return res.end(body); }
-      await send(req, res, 200, headers, body);
+      if (url.pathname === '/api/backup.zip' && req.method === 'GET') { // semua rekod dan gambar akaun ni, tanpa token atau key
+        if (!loggedIn(req, res)) return await json(401, { error: 'Log in first.' }); if (packing) return await json(429, { error: 'A download is already running. Let it finish first.' });
+        packing = true; try {
+          if (auth.secret()) guard.note('copy', req); res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="price-compare-${nowLocal().slice(0, 10)}.zip"`, 'Cache-Control': 'no-store' });
+          await pipeline(Readable.from(zip(store.records(() => toCsv(db.ledger)))), res); return;
+        } finally { packing = false; }
+      }
+      if (url.pathname === '/api/state' && req.method === 'GET') { // jawapan yang sama tak dihantar dua kali
+        const text = JSON.stringify(await api(req, res, url)); const tag = `"${crypto.createHash('sha1').update(text).digest('hex')}"`; const head = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ETag: tag };
+        if (req.headers['if-none-match'] === tag) { res.writeHead(304, head); return res.end(); } return await send(req, res, 200, head, text);
+      }
+      if (url.pathname.startsWith('/api/')) return await json(200, await api(req, res, url));
+      const file = ['GET', 'HEAD'].includes(req.method) && site.find(url.pathname, zips(req));
+      if (!file) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+      if (req.headers['if-none-match'] === file.tag) { res.writeHead(304, file.headers); return res.end(); }
+      res.writeHead(200, file.headers); return res.end(file.body);
     } catch (e) {
-      json(e.status && e instanceof UserError ? e.status : 502, { error: e.message });
+      if (res.headersSent) { res.destroy(); return; }
+      if (e instanceof UserError) return json(e.status || 400, { error: e.message, ...(e.step && { step: e.step }) });
+      if (broken(e)) { if (!req.aborted && !req.destroyed) console.error(`${req.method} ${String(req.url).split('?')[0]}`, e); return json(500, { error: 'Something went wrong on our side. Try again in a moment.' }); }
+      return json(502, { error: e.message });
     }
   });
   // Pintu untuk server utama: log masuk, kerja harian, status, dan nama barang untuk semakan Daily AI. Nama tu tak pernah dihantar ke skrin orang lain.
-  app.door = { auth, welcome, loggedIn, tick, goods, holds: reports.holds, stop: () => clearInterval(clock), status: () => { if (!busy) store.refresh(); return { ready: Boolean(auth.secret()), waiting: !auth.secret() && auth.canCreate(), ebay: Boolean(ebay.connected) }; } };
+  app.maxHeadersCount = 100;
+  app.door = { auth, guard, otp, welcome, loggedIn, tick, goods, holds: reports.holds, stop: () => clearInterval(clock), status: () => { if (!busy) store.refresh(); return { ready: Boolean(auth.secret()), waiting: !auth.secret() && auth.canCreate(), ebay: Boolean(ebay.connected) }; } };
   return app;
 }
 

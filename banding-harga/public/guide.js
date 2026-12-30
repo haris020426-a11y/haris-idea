@@ -1,8 +1,8 @@
 // Seller guide: kesihatan akaun sekarang, persediaan, langkah setiap order, dan apa nak buat bila ada masalah.
-import { bones } from './ui.js';
+import { bones, web } from './ui.js';
 export function createGuide({ $, head, esc, api, run, refresh, getState }) {
   const main = $('#main'); let guide = null; let health = null; let trouble = ''; let tried = 0;
-  const rule = (k) => { const p = k && getState().policy[k]; return p ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>` : ''; };
+  const rule = (k) => { const p = k && getState().policy[k]; return p ? ` <a href="${esc(web(p.url))}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>` : ''; };
   const plain = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const day = (s) => new Date(s.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
   const auto = { policies: (s) => ['payment', 'returns', 'fulfillment', 'location'].every((k) => s.settings.ebay?.[k]), duty: (s) => s.settings.usDutyPct != null };
@@ -23,7 +23,7 @@ export function createGuide({ $, head, esc, api, run, refresh, getState }) {
     head('Seller guide'); if (!guide) { main.innerHTML = bones(4); return; }
     const done = guide.setup.filter(isDone).length;
     main.innerHTML = `<p class="lead">Stay within eBay's rules and ship on time. That is what keeps an account open. No app can promise you will never be restricted, because eBay makes that decision.</p>${now()}
-      <section><div class="bar"><h3>Set up once</h3><span class="mute">${done} of ${guide.setup.length} done</span></div><ul class="ticks">${guide.setup.map((x) => `<li><label class="check"><input type="checkbox" data-guide="${x.id}" ${isDone(x) ? 'checked' : ''} ${x.auto ? 'disabled' : ''}><span><strong>${esc(x.title)}</strong><small>${esc(x.text)}${x.link ? ` <a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : ''}${x.auto && !isDone(x) ? ' This ticks itself when it\'s done in Settings.' : ''}</small></span></label></li>`).join('')}</ul></section>
+      <section><div class="bar"><h3>Set up once</h3><span class="mute">${done} of ${guide.setup.length} done</span></div><ul class="ticks">${guide.setup.map((x) => `<li><label class="check"><input type="checkbox" data-guide="${x.id}" ${isDone(x) ? 'checked' : ''} ${x.auto ? 'disabled' : ''}><span><strong>${esc(x.title)}</strong><small>${esc(x.text)}${x.link ? ` <a href="${esc(web(x.link))}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : ''}${x.auto && !isDone(x) ? ' This ticks itself when it\'s done in Settings.' : ''}</small></span></label></li>`).join('')}</ul></section>
       <div class="cols"><section><h3>For every order</h3><ol class="todo">${guide.order.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></section>
       <section><h3>Never do these</h3><ul class="todo">${guide.never.map((x) => `<li>${esc(x.text)}${rule(x.policy)}</li>`).join('')}</ul></section></div>
       <div class="cols"><section><h3>When something goes wrong</h3>${guide.trouble.map((t) => `<details><summary>${esc(t.q)}</summary><ol class="todo">${t.a.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')}</section>

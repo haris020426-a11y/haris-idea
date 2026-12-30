@@ -2,7 +2,7 @@
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const URLS = /(https?:\/\/[^\s<>"'`|]+[^\s<>"'`|.,;:!?)\]])/g;
 // Teks dalam satu baris: semuanya di-escape dulu. Hanya pautan http dan **tebal** dikenali.
-const inline = (s) => s.split(URLS).map((x, i) => (i % 2 ? `<a href="${esc(x)}" target="_blank" rel="noopener noreferrer nofollow">${esc(x.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))} ↗</a>` : esc(x).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>'))).join('');
+const inline = (s) => s.split(URLS).map((x, i) => (i % 2 ? `<a href="${esc(web(x))}" target="_blank" rel="noopener noreferrer nofollow">${esc(x.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))} ↗</a>` : esc(x).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>'))).join('');
 const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((x) => x.trim());
 const BAR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/;
 
@@ -51,7 +51,7 @@ How to write it:
 
 A reply with "ok": true means the report arrived. If you get an error, read its message, fix that and send again.`;
 
-import { bones } from './ui.js';
+import { bones, web } from './ui.js';
 export function createReports({ $, head, api, run, refresh, toast, confirmBox, getState }) {
   const main = $('#main'); const dialog = $('#dialog');
   let rows = null; let open = null; let topic = ''; let fresh = null; // kunci baru, ditunjuk sekali

@@ -11,6 +11,7 @@ import { createThemes, THEMES } from './themes.js';
 import { createAgentPage } from './agent.js';
 import { createLowPage } from './low.js';
 import { createPeople } from './people.js';
+import { createSecurity } from './security.js';
 import { DESK_MENU, createDeskPages } from './desk.js';
 
 const $ = (s) => document.querySelector(s);
@@ -52,7 +53,7 @@ const MENU = [
 async function api(method, path, body) {
   flying(1);
   try { return await backend.call(method, path, body); } catch (e) {
-    if (e.status === 401 && path !== '/login') { login(e.message); throw new Error(e.message); }
+    if (e.status === 401 && path !== '/login') { login(e.message); throw Object.assign(new Error(e.message), { quiet: true }); /* skrin log masuk dah menerangkannya */ }
     throw e;
   } finally { flying(-1); }
 }
@@ -69,7 +70,7 @@ let timer;
 function toast(m) { const t = $('#toast'); if (t.matches(':popover-open')) t.hidePopover(); t.textContent = m; t.showPopover(); clearTimeout(timer); timer = setTimeout(() => t.hidePopover(), 6000); }
 async function run(fn, btn) {
   if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-  try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } }
+  try { await fn(); } catch (e) { if (!e.quiet) toast(e.message); } finally { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } }
 }
 // Jawapan lama yang lambat sampai tak boleh timpa yang baru.
 let asked = 0; let applied = 0; let print = ''; let loadedAt = 0;
@@ -119,8 +120,9 @@ addEventListener('hashchange', () => { if (setupCode()) createPassword(setupCode
 const lastUser = () => { try { return localStorage.getItem('pc.user') || ''; } catch { return ''; } };
 function login(why = '') {
   document.body.classList.add('locked'); $('#mode').hidden = true;
-  main.innerHTML = `<section class="login">${BRAND}<h2>Log in</h2>${/setup link/.test(why) ? `<p class="note">${esc(why)}</p>` : ''}<form id="login" class="stack"><label>Username<input name="user" value="${esc(lastUser())}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"><small>Leave this empty if you own this site.</small></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><div class="actions"><button class="primary">Log in</button></div></form></section>`;
-  $('#login').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => { const user = f.user.value.trim(); await api('POST', '/login', { user, password: f.password.value }); remember('user', user); if (state && !landed && !shared) return location.reload(); await refresh(); await land(); }); };
+  main.innerHTML = `<section class="login">${BRAND}<h2>Log in</h2>${/setup link/.test(why) ? `<p class="note">${esc(why)}</p>` : ''}<form id="login" class="stack"><label>Username<input name="user" value="${esc(lastUser())}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"><small>Leave this empty if you own this site.</small></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><label id="otp" hidden>Code from your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20"></label><p class="mute" id="lost" hidden>Lost your phone? <button type="button" class="link">Use a recovery code</button></p><div class="actions"><button class="primary">Log in</button></div></form></section>`;
+  $('#lost button').onclick = () => { const c = $('#otp input'); c.inputMode = 'text'; c.value = ''; $('#lost').textContent = 'Type one of the recovery codes you saved. Each works once.'; c.focus(); };
+  $('#login').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => { const user = f.user.value.trim(); try { await api('POST', '/login', { user, password: f.password.value, code: f.code.value }); } catch (x) { if (x.step !== 'code') throw x; const again = Boolean(f.code.value); $('#otp').hidden = $('#lost').hidden = false; f.code.value = ''; f.code.focus(); if (again) throw x; return; } remember('user', user); if (state && !landed && !shared) return location.reload(); await refresh(); await land(); }); };
 }
 
 function render() {
@@ -177,7 +179,7 @@ function ebaySetup() {
 function settings() {
   const s = state.settings; const sh = state.shopee;
   head('Settings');
-  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `<section class="bar"><div><h3>Themes</h3><p class="mute">You are using ${themes.name()}. There are ${THEMES.length} looks to choose from, light and dark.</p></div><button data-tab="tema">Choose a theme</button></section>`}${people.section()}${backend.phone ? '' : `<section class="bar"><div><h3>Daily AI</h3><p class="mute">${state.agent.on ? 'On. ' : ''}Finds products every day, sets the price and prepares listings for you to approve.</p></div><button data-tab="ai">Open</button></section><section class="bar"><div><h3>Team report research</h3><p class="mute">Reports from your AI staff, and the key they use to send them.</p></div><button data-tab="laporan">Open reports</button></section>${ebaySetup()}
+  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `<section class="bar"><div><h3>Themes</h3><p class="mute">You are using ${themes.name()}. There are ${THEMES.length} looks to choose from, light and dark.</p></div><button data-tab="tema">Choose a theme</button></section>`}${people.section()}${backend.phone ? '' : security.section()}${backend.phone ? '' : `<section class="bar"><div><h3>Daily AI</h3><p class="mute">${state.agent.on ? 'On. ' : ''}Finds products every day, sets the price and prepares listings for you to approve.</p></div><button data-tab="ai">Open</button></section><section class="bar"><div><h3>Team report research</h3><p class="mute">Reports from your AI staff, and the key they use to send them.</p></div><button data-tab="laporan">Open reports</button></section>${ebaySetup()}
     ${state.me ? '' : `<section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>`}
     <section><h3>Read receipts with Claude</h3><p class="mute">Create an API key in the ${site('https://platform.claude.com/settings/keys', 'Claude Console')} and paste it here. This is a paid account of its own, billed by use. Each receipt photo you scan is sent to Anthropic, the company behind Claude, to be read. Nothing is saved until you check it.</p>${keyForm('claude', ['ANTHROPIC_API_KEY'])}</section>
     <section id="ai-photos"><h3>Edit photos with AI</h3><p class="mute">Uses Google's Nano Banana image model. Create an API key in ${site('https://aistudio.google.com/apikey', 'Google AI Studio')}, turn on billing there, and paste the key here. It costs about US$${state.photos.costUsd.toFixed(2)} a photo, paid to Google, up to ${state.photos.daily} photos a day. Photos you edit are sent to Google. Edited photos carry Google's invisible AI mark.</p>${state.photos.hasKey ? `<p>${state.photos.month} photo${state.photos.month === 1 ? '' : 's'} edited this month, about US$${(state.photos.month * state.photos.costUsd).toFixed(2)}.</p>` : ''}${keyForm('gemini', ['GEMINI_API_KEY'])}</section>
@@ -200,7 +202,7 @@ function settings() {
   send($('#set'), (v) => saved('/settings', v, 'Settings saved.'));
   document.querySelectorAll('[data-keys]').forEach((f) => send(f, async (v) => { tested = null; await saved(`/keys/${f.dataset.keys}`, v, 'Keys saved.'); if (f.dataset.keys === 'ebay' && state.ebay.hasKeys) { tested = await api('POST', '/ebay/check'); render(); } if (f.dataset.keys === 'claude') { await api('POST', '/claude/check'); toast('Your Claude key works. You can scan receipts now.'); } if (f.dataset.keys === 'gemini') { await api('POST', '/gemini/check'); toast('Google accepted your key. You can edit photos with AI now.'); } }));
   document.querySelectorAll('[data-finish]').forEach((f) => send(f, (v) => saved(`/connect/${f.dataset.finish}`, v, 'Account connected.')));
-  people.bind();
+  people.bind(); security.bind();
   if ($('#pass')) send($('#pass'), async (v) => {
     if (v.password !== v.again) throw new Error('The two new passwords don\'t match.');
     await api('POST', '/password', { current: v.current, password: v.password }); $('#pass').reset(); toast('Password changed. Use the new one on your other devices.');
@@ -218,6 +220,7 @@ function confirmBox(title, text, yes, fn) {
 }
 
 const people = createPeople({ $, esc, api, run, refresh, toast, confirmBox, getState: () => state });
+const security = createSecurity({ $, esc, api, run, refresh, toast, confirmBox, getState: () => state });
 const spans = createSpans({ $, esc, getState: () => state, today: () => new Date(Date.now() + 288e5).toISOString().slice(0, 10) });
 const desk = createDeskPages({ spans, $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, BOX, now: () => tab });
 desk.onBadges(() => { for (const k of EBAY) { const b = $(`#nav [data-tab="${k}"]`); if (!b) continue; b.querySelector('i')?.remove(); b.insertAdjacentHTML('beforeend', desk.badge(k)); } });
@@ -233,7 +236,7 @@ const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirm
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (spans.click(b) || people.click(b) || desk.click(b) || low.click(b) || agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
+  if (spans.click(b) || people.click(b) || security.click(b) || desk.click(b) || low.click(b) || agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
   if (d.period) { spans.page(d.period); for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); run(refresh); }
   else if (d.tab) { tab = d.tab; reports.leave(); desk.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); visit(); }

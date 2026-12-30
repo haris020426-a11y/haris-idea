@@ -5,7 +5,7 @@ const LEVEL = { go: '✓', thin: '!', no: '✕', wait: '?' };
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const BASIC = ['Brand', 'Type', 'Color', 'Material', 'Size'];
 import { preparePhoto } from './photo.js';
-import { bones, checkTag, ofItem, pushTag, recall, remember, saleDates, saleLine, HOWTO, SHOP, shopList, shopPrice, sortBox, sortBy, why } from './ui.js';
+import { bones, checkTag, ofItem, pushTag, recall, remember, saleDates, saleLine, HOWTO, SHOP, shopList, shopPrice, sortBox, sortBy, why, web } from './ui.js';
 import { createBulk, fromBox, newYork, toBox, waiting, when } from './bulk.js';
 
 const BOX = '<svg viewBox="0 0 240 200" role="img" aria-label="No photo yet"><path d="M120 20 210 60v84l-90 42-90-42V60z" fill="#d9dee1"/><path d="M120 100 210 60v84l-90 42z" fill="#b4bcc1"/><path d="M120 20 210 60l-90 40L30 60z" fill="#f3f5f6"/><path d="m75 40 90 40v26l-16 7V87L59 47z" fill="#5d676f"/></svg>';
@@ -24,9 +24,9 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   const items = () => getState().items;
   const current = () => items().find((i) => i.id === openId);
   const put = (it) => { const a = items(); const n = a.findIndex((i) => i.id === it.id); if (n >= 0) a[n] = it; return it; };
-  const img = (src, alt = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
+  const img = (src, alt = '') => `<img src="${esc(web(src))}" alt="${esc(alt)}" loading="lazy">`;
   const pic = (it) => (it?.listing.images[0] ? img(it.listing.images[0], it.name) : BOX);
-  const ext = (url, text, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  const ext = (url, text, cls = '') => `<a class="${cls}" href="${esc(web(url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
   const stage = (it) => (waiting(it) ? 'Scheduled' : it.status !== 'draft' ? STATUS[it.status] : it.decision === 'skipped' ? 'Skipped' : it.decision === 'proceed' ? (it.unlisted ? 'Unlisted' : 'Preparing listing') : 'To decide');
   const locked = (it) => ['published', 'publishing'].includes(it.status);
   const price = (it) => { const a = it.analysis; return a.chosen ? { v: it.listing.price, ...a.chosen, label: 'Your price' } : a.recommended ? { v: a.recommended.price, ...a.recommended, label: 'Suggested price' } : null; };

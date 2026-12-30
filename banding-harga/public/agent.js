@@ -1,5 +1,5 @@
 // Daily AI: draf yang disediakan setiap hari, barang yang perlu harga Shopee, dan peraturan yang kau tetapkan.
-import { bones, checkTag, HOWTO, ofItem, ofRow, pushTag, recall, remember, saleLine, SHOP, shopList, shopPrice, sortBox, sortBy } from './ui.js';
+import { bones, checkTag, HOWTO, ofItem, ofRow, pushTag, recall, remember, saleLine, SHOP, shopList, shopPrice, sortBox, sortBy, web } from './ui.js';
 const NUM = 'type="number" step="any" min="0" inputmode="decimal"';
 const hourName = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 const s = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -15,7 +15,7 @@ export function createAgentPage({ $, head, esc, money, api, run, refresh, toast,
   // Hasil banding harga draf dengan penjual lain. Kalau eBay tak menjawab, ditunjuk sebabnya.
   const compared = (c) => (!c ? '' : c.error && !c.checked ? `<p class="note">Prices couldn't be compared with other eBay sellers. ${esc(c.error)}. The app tries again in an hour.</p>` : `<p class="mute">Compared ${c.checked} listing${c.checked === 1 ? '' : 's'} with other eBay sellers. ${c.matched} had similar listings and use the average price.${c.checked > c.matched ? ' The rest use the price of the listing the AI found.' : ''}</p>`);
   const drafts = () => getState().items.filter((i) => i.agent && !i.agent.own && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status));
-  const pic = (src) => `<span class="mini">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : BOX}</span>`;
+  const pic = (src) => `<span class="mini">${src ? `<img src="${esc(web(src))}" alt="" loading="lazy">` : BOX}</span>`;
 
   function todo(it) {
     const n = (it.missing?.length || 0) + (it.unsaid?.length || 0);
@@ -27,7 +27,7 @@ export function createAgentPage({ $, head, esc, money, api, run, refresh, toast,
       ${p ? `<small>You keep <b class="${low ? 'bad' : 'good'}">${money(p.profitRm)}</b> · ROI ${p.roiPct}% · ${p.marginPct}% margin</small>` : ''}${shopList(it.shopeeOffers.find((o) => o.id === it.shopeeUsed), esc, money)}${saleLine(it.sale)}${over ? '<small class="bad">This price is above what the item sells for on eBay now.</small>' : ''}${todo(it)}</span>
       <span class="amount"><strong>${money(it.listing.price, 'USD')}</strong><small>about ${money(it.listing.price * getState().settings.usdMyr)}</small></span><span class="verdicts">${it.missing?.length || it.unsaid?.length ? `<button class="pill" data-finish="${it.id}">Finish</button>` : `<button class="pill primary" data-approve="${it.id}">Approve</button>`}<button class="link" data-no="${it.id}">Disapprove</button></span></li>`;
   };
-  const ask = (r) => `<li>${pic(r.img)}<span class="offer-name"><span class="tags">${pushTag(r.push)}</span><strong>${esc(r.title)}</strong>${saleLine(r.sale)}<small>About ${r.sold.toLocaleString('en-MY')} sold${r.monthly ? `, ${r.monthly} a month` : ''} · <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">See on eBay ↗</a></small><small>Works at <strong>${money(r.limit)}</strong> or less on Shopee.${r.kg ? ` About ${r.kg} kg packed${r.rough ? ', a rough guess' : ''}.` : ''}${r.units > 1 ? ` eBay sells ${r.units} together, so enter the price for ${r.units}.` : ''}</small></span>
+  const ask = (r) => `<li>${pic(r.img)}<span class="offer-name"><span class="tags">${pushTag(r.push)}</span><strong>${esc(r.title)}</strong>${saleLine(r.sale)}<small>About ${r.sold.toLocaleString('en-MY')} sold${r.monthly ? `, ${r.monthly} a month` : ''} · <a href="${esc(web(r.url))}" target="_blank" rel="noopener noreferrer">See on eBay ↗</a></small><small>Works at <strong>${money(r.limit)}</strong> or less on Shopee.${r.kg ? ` About ${r.kg} kg packed${r.rough ? ', a rough guess' : ''}.` : ''}${r.units > 1 ? ` eBay sells ${r.units} together, so enter the price for ${r.units}.` : ''}</small></span>
     <span class="amount"><strong>${money(r.totalUsd, 'USD')}</strong><small>about ${money(r.totalUsd * getState().settings.usdMyr)}</small></span>
     <form class="vsf" data-ask="${esc(r.id)}"><a class="btn" href="https://shopee.com.my/search?keyword=${encodeURIComponent(r.find)}" target="_blank" rel="noopener noreferrer">Find on Shopee ↗</a><input name="price" ${SHOP} required placeholder="Paste page or RM" aria-label="Shopee page or prices in RM for ${esc(r.title)}"><button>Check</button><button type="button" class="link" data-ai-skip="${esc(r.id)}">Not this one</button></form></li>`;
   function past(r) {

@@ -1,5 +1,6 @@
 // Semakan keselamatan eBay: tunjuk apa yang boleh buat listing dibuang atau akaun disekat, sebelum kau luluskan.
 // Setiap peraturan ikut halaman polisi eBay sendiri (disemak 29 Dis 2026). Ini semakan perkataan, bukan jaminan daripada eBay.
+import { memo } from './memo.js';
 const HELP = 'https://www.ebay.com/help/';
 const P = (path, name) => ({ name, url: HELP + path });
 export const POLICY = {
@@ -126,13 +127,29 @@ export function offEbay(text) {
   return null;
 }
 
-const tokens = (s) => new Set(String(s ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 1));
+const tokens = memo((s) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 1)));
 export function alike(a, b) { const x = tokens(a); const y = tokens(b); if (!x.size || !y.size) return 0; const n = [...x].filter((t) => y.has(t)).length; return n / (x.size + y.size - n); }
-const flat = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const flat = memo((s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
+
+// Listing yang dah naik atau menunggu kelulusan, disusun ikut perkataan tajuk. Dibina sekali untuk satu senarai, bukan sekali untuk setiap barang.
+export function twins(items) {
+  const list = []; const by = new Map(); const exact = new Map(); const put = (m, k, n) => { if (!m.has(k)) m.set(k, []); m.get(k).push(n); };
+  for (const o of items) {
+    if (o.target !== 'ebay' || !['published', 'publishing', 'pending'].includes(o.status) || !flat(o.listing.title)) continue;
+    const w = tokens(o.listing.title); const n = list.push({ o, size: w.size }) - 1; put(exact, flat(o.listing.title), n); for (const x of w) put(by, x, n);
+  }
+  return (it) => {
+    const mine = tokens(it.listing.title); const shared = new Map(); const hit = [...(exact.get(flat(it.listing.title)) || [])];
+    for (const x of mine) for (const n of by.get(x) || []) shared.set(n, (shared.get(n) || 0) + 1);
+    for (const [n, k] of shared) if (k / (mine.size + list[n].size - k) >= 0.75) hit.push(n);
+    return hit.sort((a, b) => a - b).map((n) => list[n].o).find((o) => o !== it && o.id !== it.id);
+  };
+}
 
 // Jenis barang sahaja, dari namanya. Dipakai juga dalam Best sellers, sebelum kau beli stok.
-export function checkKind(text) {
-  const stop = []; const care = []; const t = String(text ?? '');
+export function checkKind(text) { const k = kindOf(text); return { stop: [...k.stop], care: [...k.care] }; }
+const kindOf = memo((t) => {
+  const stop = []; const care = [];
   const sort = (rules, out) => { for (const [re, policy, why, unless] of rules) if (re.test(t) && !(unless && unless.test(t)) && !out.some((x) => x.text === why)) out.push({ text: why, policy }); };
   sort(STOP, stop); sort(CARE, care);
   const brand = NAMES.find((b) => b.re.test(t)); const fits = brand && FITS.test(t.slice(0, t.search(brand.re)));
@@ -140,27 +157,35 @@ export function checkKind(text) {
   else { const soft = said(SOFT_FAKE, t); if (soft) (brand?.sure && !fits ? stop : care).push({ text: brand?.sure && !fits ? `"${soft}" next to a brand name tells eBay the item is a copy. Copies aren't allowed.` : `"${soft}" can make eBay treat this as a copy. Take the word out unless it truly describes the item.`, policy: 'fake' }); }
   if (brand && !fits) care.push({ text: `This uses the ${brand.name} name. Sell it only if you are certain it's genuine, and keep your supplier's invoice in case eBay asks for proof.`, policy: 'brand', brand: brand.name });
   return { stop, care };
-}
+});
+
+// Apa yang ditulis dalam tajuk, penerangan dan butiran. Bergantung pada teks sahaja, jadi teks yang tak berubah tak dibaca semula.
+const readText = memo((t) => ({
+  fake: Boolean(said(HARD_FAKE, t)), fcc: /(?<![a-z])fcc id\W{0,3}(?=[a-z0-9-]*\d)[a-z0-9-]{5,19}(?![a-z0-9])/i.test(t), disease: DISEASE.test(t), mail: MAIL.test(t), phone: PHONE.test(t), reach: REACH.test(t), outside: OUTSIDE.test(t),
+  site: (t.match(SITE) || []).some((u) => !MAIL.test(u) && !/(?:^|\/\/|\.)ebay\.com/i.test(u)), versus: /(?<![a-z])(better than|similar to|same as|as good as|not like other|vs\.?)(?![a-z])/i.test(t),
+  shop: /(?<![a-z])(shopee|lazada|carousell|temu|aliexpress)(?![a-z])/i.test(t), presale: /(?<![a-z])(pre-?orders?|pre-?sale)(?![a-z])/i.test(t), place: /(?<![a-z])(ships?|shipping|located|sent|dispatched?) (?:from|in) (?:the )?(usa?|united states|california|new york|china|uk)(?![a-z])/i.test(t),
+}), 3000);
 
 // Semak satu listing eBay. stop = tak boleh diluluskan, care = baca dulu, tip = cara nak buat lebih baik.
-export function checkSafety(it, { items = [], stock = null, market = null } = {}) {
+export function checkSafety(it, { items = [], peers = twins(items), stock = null, market = null } = {}) {
   if (it.target !== 'ebay') return null;
   const l = it.listing; const ready = it.decision === 'proceed'; const facts = [...(it.facts?.features || []), ...(it.facts?.box || [])];
   const named = ready ? l.title || it.name : it.name; const text = ready ? [l.title, l.description, ...Object.values(l.aspects || {}), ...facts].join(' \n ') : it.name;
   const { stop, care } = checkKind(named); const tip = []; const add = (out, t, policy) => { if (!out.some((x) => x.text === t)) out.push({ text: t, policy }); };
   if (ready) {
     // Perkataan tiruan dalam penerangan, bukan tajuk sahaja.
-    if (!stop.some((x) => x.policy === 'fake')) { if (said(HARD_FAKE, text)) add(stop, 'Copies and fakes aren\'t allowed on eBay, even if you say so in the listing.', 'fake'); }
-    const fcc = care.findIndex((x) => x.policy === 'device'); if (fcc >= 0 && /(?<![a-z])fcc id\W{0,3}(?=[a-z0-9-]*\d)[a-z0-9-]{5,19}(?![a-z0-9])/i.test(text)) care.splice(fcc, 1);
-    if (DISEASE.test(text)) add(care.some((x) => ['drugs', 'makeup', 'food'].includes(x.policy)) ? stop : care, 'Remove the health claim. A listing can\'t say it treats or cures an illness.', 'drugs');
-    if (MAIL.test(text)) add(stop, 'Remove the email address. Buyers must contact you through eBay messages.', 'contact');
-    if (PHONE.test(text)) add(stop, 'Remove the phone number. Buyers must contact you through eBay messages.', 'contact');
-    if (REACH.test(text)) add(stop, 'Remove the invitation to contact or buy on another app. Everything has to stay on eBay.', 'contact');
-    if (OUTSIDE.test(text)) add(stop, 'Remove any mention of paying or buying outside eBay.', 'contact');
-    if ((text.match(SITE) || []).some((u) => !MAIL.test(u) && !/(?:^|\/\/|\.)ebay\.com/i.test(u))) add(stop, 'Remove the web address. Listings can\'t point buyers to another website, even without a clickable link.', 'link');
+    const has = readText(text);
+    if (!stop.some((x) => x.policy === 'fake')) { if (has.fake) add(stop, 'Copies and fakes aren\'t allowed on eBay, even if you say so in the listing.', 'fake'); }
+    const fcc = care.findIndex((x) => x.policy === 'device'); if (fcc >= 0 && has.fcc) care.splice(fcc, 1);
+    if (has.disease) add(care.some((x) => ['drugs', 'makeup', 'food'].includes(x.policy)) ? stop : care, 'Remove the health claim. A listing can\'t say it treats or cures an illness.', 'drugs');
+    if (has.mail) add(stop, 'Remove the email address. Buyers must contact you through eBay messages.', 'contact');
+    if (has.phone) add(stop, 'Remove the phone number. Buyers must contact you through eBay messages.', 'contact');
+    if (has.reach) add(stop, 'Remove the invitation to contact or buy on another app. Everything has to stay on eBay.', 'contact');
+    if (has.outside) add(stop, 'Remove any mention of paying or buying outside eBay.', 'contact');
+    if (has.site) add(stop, 'Remove the web address. Listings can\'t point buyers to another website, even without a clickable link.', 'link');
     for (const from of new Set((l.images || []).map(photoFrom).filter(Boolean))) add(stop, `A photo is linked from ${from}. Take your own photo. If you have written permission, save the photo and upload the file.`, 'photo');
 
-    const same = items.find((o) => o !== it && o.id !== it.id && o.target === 'ebay' && ['published', 'publishing', 'pending'].includes(o.status) && flat(o.listing.title) && (flat(o.listing.title) === flat(l.title) || alike(o.listing.title, l.title) >= 0.75));
+    const same = peers(it);
     if (same) add(flat(same.listing.title) === flat(l.title) ? stop : care, `You already have "${same.listing.title.slice(0, 60)}" ${same.status === 'pending' ? 'waiting for approval' : 'on eBay'}. eBay allows one fixed-price listing per identical item. Raise the quantity there instead.`, 'twice');
 
     const brand = NAMES.find((b) => b.re.test(l.title)); const own = String(l.aspects?.Brand ?? '').trim(); const fits = FITS.test(l.title);
@@ -168,10 +193,10 @@ export function checkSafety(it, { items = [], stock = null, market = null } = {}
     if (!PLAIN.test(own) && !care.some((x) => x.brand)) add(care, `Brand is set to ${own}. Sell it only if you are certain it's genuine, and keep your supplier's invoice in case eBay asks for proof.`, 'brand');
     if (ACCESSORY.test(l.title) && w(MODEL).test(l.title) && !fits) add(care, 'If this fits another brand\'s product, write "for" or "fits" before that brand in the title.', 'words');
     if (/\?/.test(l.title)) add(care, 'Take the question mark out of the title. If you aren\'t sure about a detail, leave it out.', 'words');
-    if (/(?<![a-z])(better than|similar to|same as|as good as|not like other|vs\.?)(?![a-z])/i.test(text)) add(care, 'Don\'t compare your item with another product. Describe only what you are selling.', 'words');
-    if (/(?<![a-z])(shopee|lazada|carousell|temu|aliexpress)(?![a-z])/i.test(text) && !REACH.test(text)) add(care, 'Another marketplace is named in your listing. Take it out.', 'contact');
-    if (/(?<![a-z])(pre-?orders?|pre-?sale)(?![a-z])/i.test(text)) add(care, 'A presale listing must say "presale" in the title and description, give the shipping date, and ship within 40 business days.', 'presale');
-    if (/(?<![a-z])(ships?|shipping|located|sent|dispatched?) (?:from|in) (?:the )?(usa?|united states|california|new york|china|uk)(?![a-z])/i.test(text)) add(care, 'Your listing names another place it ships from. It must match your ship-from location in Malaysia.', 'place');
+    if (has.versus) add(care, 'Don\'t compare your item with another product. Describe only what you are selling.', 'words');
+    if (has.shop && !has.reach) add(care, 'Another marketplace is named in your listing. Take it out.', 'contact');
+    if (has.presale) add(care, 'A presale listing must say "presale" in the title and description, give the shipping date, and ship within 40 business days.', 'presale');
+    if (has.place) add(care, 'Your listing names another place it ships from. It must match your ship-from location in Malaysia.', 'place');
     const near = (it.ebayResults || []).find((r) => !r.demo && l.title && (flat(r.title) === flat(l.title) || alike(r.title, l.title) >= 0.85));
     if (near) add(care, 'Your title is almost the same as another seller\'s. Write it in your own words.', 'photo');
 

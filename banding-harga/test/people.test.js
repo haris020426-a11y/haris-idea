@@ -27,8 +27,8 @@ test('akaun rakan: rekod, gambar, tetapan dan sesi tak bercampur', async (t) => 
   assert.equal((await s.raw('GET', url, null, { Cookie: a.cookie })).status, 200); assert.equal((await b.call('GET', url)).status, 404); assert.equal((await s.owner('GET', url)).status, 404); assert.equal((await s.raw('GET', url)).status, 401);
   await a.call('POST', '/api/settings', { marginMin: 12 }); assert.notEqual((await s.owner('GET', '/api/state')).body.settings.marginMin, 12);
   // Sesi satu akaun tak boleh ditukar menjadi akaun lain.
-  const [, , rest] = /^sid=(m\w+)\.(.+)$/.exec(a.cookie); const idB = /^sid=(m\w+)/.exec(b.cookie)[1];
-  for (const c of [`sid=${rest}`, `sid=${idB}.${rest}`, `sid=m000000000000.${rest}`]) assert.equal((await s.as(c)('GET', '/api/state')).status, 401, c);
+  const [, , rest] = /^__Host-sid=(m\w+)\.(.+)$/.exec(a.cookie); const idB = /^__Host-sid=(m\w+)/.exec(b.cookie)[1];
+  for (const c of [`__Host-sid=${rest}`, `__Host-sid=${idB}.${rest}`, `__Host-sid=m000000000000.${rest}`, `sid=${rest}`, a.cookie.replace('__Host-', '')]) assert.equal((await s.as(c)('GET', '/api/state')).status, 401, c);
 });
 
 test('sapaan: pemilik nampak Admin Haris, rakan nampak username sendiri, orang luar tak nampak nama', async (t) => {
