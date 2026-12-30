@@ -6,6 +6,7 @@ import { createBooks } from './books.js';
 import { createGuide } from './guide.js';
 import { createReports } from './reports.js';
 import { remember } from './ui.js';
+import { createThemes } from './themes.js';
 import { createAgentPage } from './agent.js';
 import { createLowPage } from './low.js';
 import { createPeople } from './people.js';
@@ -32,7 +33,7 @@ const MENU = [
   ['laku', 'Best sellers', 'M4 17l5-5 4 4 7-8M15 8h5v5', 'Sold'],
   ['ai', 'Daily AI', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', 'AI'],
   ['lulus', 'Approvals', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5', 'Approve'],
-  ['rendah', 'Below target', 'M19 5L5 19M7.5 5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM16.5 14a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'],
+  ['rendah', 'Below target', 'M19 5L5 19M7.5 5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM16.5 14a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'Target'],
   'eBay',
   ...DESK_MENU,
   'Track',
@@ -41,9 +42,10 @@ const MENU = [
   ['resit', 'Receipts', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
   ['dokumen', 'Documents', 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],
   'Team',
-  ['laporan', 'Team report research', 'M5 3h10l4 4v14H5zM9 17v-4M12 17V9M15 17v-2'],
+  ['laporan', 'Team report research', 'M5 3h10l4 4v14H5zM9 17v-4M12 17V9M15 17v-2', 'Reports'],
   'Account',
-  ['panduan', 'Seller guide', 'M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM9 9h6M9 13h6'],
+  ['panduan', 'Seller guide', 'M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM9 9h6M9 13h6', 'Guide'],
+  ['tema', 'Themes', 'M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.9 0-1.4-1-1.6-1-2.7 0-.9.7-1.4 1.6-1.4H17a4 4 0 0 0 4-4c0-4.5-4-8-9-8zM7.5 12h.01M9.5 8h.01M14 7.5h.01M17 10.5h.01'],
   ['tetapan', 'Settings', 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4'],
 ];
 
@@ -73,7 +75,7 @@ async function run(fn, btn) {
 let asked = 0; let applied = 0; let print = ''; let loadedAt = 0;
 async function load() {
   const mine = ++asked; const next = await api('GET', `/state?period=${period}&open=${encodeURIComponent(products.wanted() || '')}`); if (mine < applied) return false;
-  applied = mine; loadedAt = Date.now(); const now = JSON.stringify(next); const same = now === print; print = now; state = next; return !same;
+  applied = mine; loadedAt = Date.now(); state = next; themes.follow(); const now = JSON.stringify(next); const same = now === print; print = now; state = next; return !same;
 }
 async function refresh() { await load(); render(); }
 const typing = () => dialog.open || Boolean(document.activeElement?.matches('input, textarea, select'));
@@ -82,7 +84,7 @@ async function quiet() { const was = tab + products.wanted(); if (await load() &
 function visit() { if (!state) return run(refresh); render(); scrollTo(0, 0); run(quiet); }
 
 // Setiap halaman ada alamat sendiri, supaya butang Back dan bookmark berfungsi.
-const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', rendah: 'below-target', lulus: 'approvals', mesej: 'messages', order: 'orders', analitik: 'analytics', harga: 'price-monitor', iklan: 'marketing', bayaran: 'payouts', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tetapan: 'settings' };
+const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', rendah: 'below-target', lulus: 'approvals', mesej: 'messages', order: 'orders', analitik: 'analytics', harga: 'price-monitor', iklan: 'marketing', bayaran: 'payouts', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tema: 'themes', tetapan: 'settings' };
 let shownAt = null;
 const route = () => { const id = tab === 'barang' && products.opened(); return SLUG[tab] + (id ? `/${id}` : ''); };
 function read() { const [slug, id] = location.hash.slice(1).split('/'); const t = Object.keys(SLUG).find((k) => SLUG[k] === slug) || 'papan'; tab = t; products.show(t === 'barang' && /^[\w-]{1,40}$/.test(id || '') ? id : null); }
@@ -97,7 +99,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 
 const BRAND = '<div class="brand"><svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5"/><circle cx="24" cy="24" r="19.5" class="fine"/><path d="M24 11.5v22M17.5 35.5h13M20 33.5h8M12.5 16.5h23M24 11.5a1.6 1.6 0 1 0 0-.01M13.5 16.5l-3.6 9.5h7.2zM34.5 16.5l-3.6 9.5h7.2zM9.9 26a3.6 3 0 0 0 7.2 0M30.9 26a3.6 3 0 0 0 7.2 0"/></svg><div><strong>Price Compare</strong><small>Buy well. Sell well.</small></div></div>';
 const EBAY = DESK_MENU.map((m) => m[0]);
-const HIDE = ['panduan', 'laporan', 'ai', 'rendah', ...EBAY]; // di phone, halaman ni dibuka dari Dashboard atau Settings
+const HIDE = ['panduan', 'tema', 'laporan', 'ai', 'rendah', ...EBAY]; // di phone, halaman ni dibuka dari Dashboard atau Settings
 const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
 // Link sekali guna: pemilik cipta kata laluan sendiri.
@@ -109,7 +111,7 @@ function createPassword(code) {
   f.onsubmit = (e) => { e.preventDefault(); run(async () => {
     if (f.password.value !== f.again.value) throw new Error('The two passwords don\'t match.');
     try { await api('POST', '/setup', { code, password: f.password.value }); } catch (x) { if (x.status === 410) { history.replaceState(null, '', '/'); login(x.message); } throw x; }
-    history.replaceState(null, '', '/'); const other = Boolean(state); await refresh(); remember('user', state.me?.user || ''); if (other) return location.reload(); // akaun lain pernah dibuka di tab ni toast(state.me ? `Password created. Your username is ${state.me.user}. Next, connect your eBay account in Settings.` : 'Password created. Use it to log in on your other devices.');
+    history.replaceState(null, '', '/'); const other = Boolean(state); await refresh(); remember('user', state.me?.user || ''); if (other) return location.reload(); /* akaun lain pernah dibuka di tab ni */ toast(state.me ? `Password created. Your username is ${state.me.user}. Next, connect your eBay account in Settings.` : 'Password created. Use it to log in on your other devices.');
   }, e.submitter); };
 }
 addEventListener('hashchange', () => { if (setupCode()) createPassword(setupCode()); });
@@ -124,14 +126,14 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && ['Team', 'eBay'].includes(m) ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'rendah', 'lulus', 'laku', 'resit', 'dokumen', 'laporan', ...EBAY].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : desk.badge(m[0])}</button>`)).join('');
+  const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && ['Team', 'eBay'].includes(m) ? '' : `<span class="group">${m}</span>`) : backend.phone && ['tema', 'ai', 'rendah', 'lulus', 'laku', 'resit', 'dokumen', 'laporan', ...EBAY].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : desk.badge(m[0])}</button>`)).join('');
   if (menu !== drawn) { const at = document.activeElement?.closest('#nav button')?.dataset.tab; $('#nav').innerHTML = drawn = menu; if (at) $(`#nav [data-tab="${at}"]`)?.focus(); }
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
-  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || agent.views[tab] || low.views[tab] || desk.views[tab] || settings)();
+  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || themes.views[tab] || agent.views[tab] || low.views[tab] || desk.views[tab] || settings)();
   sync();
 }
 let drawn = '';
@@ -174,7 +176,7 @@ function ebaySetup() {
 function settings() {
   const s = state.settings; const sh = state.shopee;
   head('Settings');
-  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${people.section()}${backend.phone ? '' : `<section class="bar"><div><h3>Daily AI</h3><p class="mute">${state.agent.on ? 'On. ' : ''}Finds products every day, sets the price and prepares listings for you to approve.</p></div><button data-tab="ai">Open</button></section><section class="bar"><div><h3>Team report research</h3><p class="mute">Reports from your AI staff, and the key they use to send them.</p></div><button data-tab="laporan">Open reports</button></section>${ebaySetup()}
+  main.innerHTML = `<section class="bar"><div><h3>Seller guide</h3><p class="mute">Setup steps, what to do for each order, and how to stay within eBay's rules.</p></div><button data-tab="panduan">Open guide</button></section>${backend.phone ? '' : `<section class="bar"><div><h3>Themes</h3><p class="mute">You are using ${themes.name()}. There are ten looks to choose from, light and dark.</p></div><button data-tab="tema">Choose a theme</button></section>`}${people.section()}${backend.phone ? '' : `<section class="bar"><div><h3>Daily AI</h3><p class="mute">${state.agent.on ? 'On. ' : ''}Finds products every day, sets the price and prepares listings for you to approve.</p></div><button data-tab="ai">Open</button></section><section class="bar"><div><h3>Team report research</h3><p class="mute">Reports from your AI staff, and the key they use to send them.</p></div><button data-tab="laporan">Open reports</button></section>${ebaySetup()}
     ${state.me ? '' : `<section><h3>Automatic Shopee prices (optional)</h3><p class="mute">Shopee only offers price search through its ${site('https://affiliate.shopee.com.my', 'affiliate programme')}. With an affiliate account and Open API access, paste the keys here. Without them, open Shopee from the product page and type the price.</p>${keyForm('affiliate', ['SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'])}</section>`}
     <section><h3>Read receipts with Claude</h3><p class="mute">Create an API key in the ${site('https://platform.claude.com/settings/keys', 'Claude Console')} and paste it here. This is a paid account of its own, billed by use. Each receipt photo you scan is sent to Anthropic, the company behind Claude, to be read. Nothing is saved until you check it.</p>${keyForm('claude', ['ANTHROPIC_API_KEY'])}</section>
     <section id="ai-photos"><h3>Edit photos with AI</h3><p class="mute">Uses Google's Nano Banana image model. Create an API key in ${site('https://aistudio.google.com/apikey', 'Google AI Studio')}, turn on billing there, and paste the key here. It costs about US$${state.photos.costUsd.toFixed(2)} a photo, paid to Google, up to ${state.photos.daily} photos a day. Photos you edit are sent to Google. Edited photos carry Google's invisible AI mark.</p>${state.photos.hasKey ? `<p>${state.photos.month} photo${state.photos.month === 1 ? '' : 's'} edited this month, about US$${(state.photos.month * state.photos.costUsd).toFixed(2)}.</p>` : ''}${keyForm('gemini', ['GEMINI_API_KEY'])}</section>
@@ -223,6 +225,7 @@ const products = createProducts({ $, head, esc, money, api, run, refresh, toast,
 const agent = createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState: () => state, BOX });
 const low = createLowPage({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, BOX });
 const reports = createReports({ $, head, api, run, refresh, toast, confirmBox, getState: () => state });
+const themes = createThemes({ $, head, esc, api, run, toast, getState: () => state });
 const guide = createGuide({ $, head, esc, api, run, refresh, getState: () => state });
 const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, open: (id) => products.show(id), BOX });
 

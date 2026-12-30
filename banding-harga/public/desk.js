@@ -8,7 +8,7 @@ const ICON = {
   mesej: 'M4 5h16v11H9l-5 4z', stok: 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10', order: 'M3 4h3l2.5 11h10L21 7H7M9 20a1 1 0 1 0 0-.01M17 20a1 1 0 1 0 0-.01',
   analitik: 'M4 20V11M10 20V6M16 20v-6M3 9l6-5 5 4 7-5', harga: 'M3 4h8l10 10-7 7L4 11zM8 8.5a.6.6 0 1 0 0-.01', iklan: 'M4 10v4h3l9 5V5L7 10zM19 9.5a4 4 0 0 1 0 5', bayaran: 'M3 7h18v12H3zM3 11h18M16 15h2',
 };
-export const DESK_MENU = [['mesej', 'Customer service'], ['order', 'Orders'], ['analitik', 'Sales analytics'], ['harga', 'Price monitor'], ['iklan', 'Marketing'], ['bayaran', 'Payouts']].map(([k, name]) => [k, name, ICON[k]]);
+export const DESK_MENU = [['mesej', 'Customer service', 'Messages'], ['order', 'Orders'], ['analitik', 'Sales analytics', 'Analytics'], ['harga', 'Price monitor', 'Prices'], ['iklan', 'Marketing'], ['bayaran', 'Payouts']].map(([k, name, brief]) => [k, name, ICON[k], brief]);
 
 export function createDeskPages({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, BOX, now: tabNow, visit }) {
   const main = $('#main'); const got = {}; const fail = {}; const last = {}; const typed = {}; let talk = null; let editing = ''; let writing = false; let claudeError = ''; let sift = 'all'; let pend = '';

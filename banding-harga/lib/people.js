@@ -9,7 +9,7 @@ import { UserError, str } from './core.js';
 export const MAX_PEOPLE = 5;
 export const SHARED = ['EBAY_CLIENT_ID', 'EBAY_CLIENT_SECRET', 'EBAY_RUNAME', 'EBAY_ENV', 'SHOPEE_AFFILIATE_ID', 'SHOPEE_AFFILIATE_SECRET'];
 const ID = /^m[0-9a-f]{12}$/; const DAYS = 7;
-const PERSONAL = ['ebay', 'live', 'listingNote']; // tetapan pemilik yang tak disalin
+const PERSONAL = ['ebay', 'live', 'listingNote', 'theme']; // tetapan pemilik yang tak disalin
 
 export function createPeople({ db, save, dataDir, open, own }) {
   const list = () => (db.people ??= []); const apps = new Map();

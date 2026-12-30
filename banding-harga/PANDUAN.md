@@ -264,6 +264,28 @@ Perlukan akaun Shopee Affiliate dengan akses Open API. Tampal key dalam Settings
 2. Salin `.env.example` jadi `.env`, isi `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY` dan `SHOPEE_REDIRECT_URL`, kemudian buka semula app.
 3. Settings → **Log in to Shopee** → tampal alamat penuh selepas log masuk.
 
+## Themes: pilih rupa sendiri
+
+Buka **Themes** di menu, atau **Settings → Choose a theme** di phone. Tekan satu kad dan rupanya terus bertukar. Semua halaman, butang dan data kekal sama.
+
+| Tema | Rupa |
+| --- | --- |
+| Stardust | Yang asal: navy, champagne dan bintang |
+| Nebula | Angkasa: planet bercincin, panel bulat terapung |
+| Clear | Minimalis cerah: putih, tiada kotak, menu teks |
+| Midnight | Minimalis gelap: hitam pekat, menu kecil supaya ruang kerja luas |
+| Broadsheet | Surat khabar: menu di atas, huruf klasik |
+| Terminal | Skrin komputer lama: hijau, bingkai segi empat |
+| Batik | Kain merah wain, bunga batik dan pucuk rebung |
+| Pop | Blok warna terang, garis tebal, bayang keras |
+| Cotton | Lembut dan ceria, sudut bulat |
+| Kopitiam | Papan tanda hijau, jubin dinding, lantai dam |
+
+- Pilihan disimpan **ikut akaun**. Setiap rakan pilih tema sendiri, dan pilihan tu ikut ke phone dan komputer lain.
+- Halaman log masuk guna tema terakhir yang dipakai pada peranti tu.
+- Di phone, menu kekal di bawah skrin dalam semua tema.
+- Invois, resit dan dokumen lain untuk pelanggan **tak berubah** ikut tema.
+
 ## Buka di phone
 - **Versi phone (paling senang)**: https://claude.ai/artifact/L4DEJuufmmHAhU16dt7Q6k, log masuk dengan akaun Claude yang sama. PC tak perlu hidup. Rekodnya berasingan daripada app PC. Harga diisi sendiri, dan listing disalin ke eBay, bukan dihantar automatik.
 - **WiFi sama**: isi `APP_PASSWORD`, tukar `HOST=0.0.0.0`, kemudian buka `http://<IP PC>:4321`. PC mesti hidup. Sambungan ni tak disulitkan, jadi guna WiFi rumah sahaja.

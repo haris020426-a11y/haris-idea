@@ -14,6 +14,7 @@ import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
 import { itemNo, sellersOf, similar } from './rivals.js';
 
+export const LOOKS = ['stardust', 'nebula', 'clear', 'midnight', 'broadsheet', 'terminal', 'batik', 'pop', 'cotton', 'kopitiam']; // tema; sama dengan public/themes.js
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', shipFlatRm: 'Extra per parcel', shopeePostRm: 'Shopee delivery in Malaysia', promoPct: 'Promoted Listings fee', minProfitRm: 'Minimum profit', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const DAYS = 21; // eBay: jadual paling jauh tiga minggu
 const hex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -375,6 +376,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
         if (k === 'usDutyPct' && k in b) next[k] = num(b[k], LABELS[k], { max: 100 }); // boleh dibiarkan kosong
         else if (k in b) { const v = num(b[k], LABELS[k], { max: k === 'minProfitRm' ? 10000 : 100 }); if (v === null) throw new UserError('Fill in every setting.'); next[k] = v; }
       }
+      if ('theme' in b) { if (!LOOKS.includes(b.theme)) throw new UserError('Choose one of the themes on the page.'); next.theme = b.theme; }
       if ('listingNote' in b) next.listingNote = String(b.listingNote ?? '').replace(/\r\n/g, '\n').trim().slice(0, 1500);
       if (!(next.usdMyr > 0)) throw new UserError('The USD rate must be above 0.');
       if ('goalKind' in b) {
