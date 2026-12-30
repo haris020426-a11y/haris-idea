@@ -26,7 +26,7 @@ test('AI harian: draf dengan untung RM30 ke atas, tak pernah publish', async (t)
   assert.equal(log.error, undefined); assert.equal(log.made.length, 3, 'berat yang tak tertulis dianggar, bukan ditanya'); assert.equal(log.skipped.rules, 1, 'jenama dilangkau'); assert.equal(log.skipped.profit, 1);
   const items = await a.items(); assert.equal(items.length, 3);
   for (const it of items) {
-    assert.ok(it.analysis.chosen.profitRm >= 30 && it.analysis.chosen.roiPct >= 35); assert.ok(it.analysis.chosen.profitRm < 31 || it.analysis.chosen.roiPct < 36 || it.listing.price <= it.analysis.market * 0.7 + 0.01, 'serendah yang boleh'); assert.equal(it.analysis.postRm, 10); assert.ok(it.listing.price <= it.analysis.market); assert.equal(it.status, 'draft'); assert.equal(it.listing.images.length, 0); assert.ok(it.unsaid.length, 'janji hanya kau boleh tanda');
+    assert.ok(it.analysis.chosen.profitRm >= 30 && it.analysis.chosen.roiPct >= 35); assert.equal(it.listing.price, it.analysis.market, 'ikut harga penjual lain'); assert.equal(it.analysis.postRm, 10); assert.equal(it.status, 'draft'); assert.equal(it.listing.images.length, 0); assert.ok(it.unsaid.length, 'janji hanya kau boleh tanda');
     assert.equal((await a.call('POST', `/items/${it.id}/submit`)).status, 400);
   }
   assert.equal(a.sent(), 0);
@@ -105,7 +105,7 @@ test('eBay gagal: direkod, dan tak diulang bertubi-tubi', async (t) => {
 test('harga automatik ikut untung bila kos berubah, harga yang kau taip kekal', async (t) => {
   const a = await start(t, { affiliate: shop(20) }); await a.call('POST', '/agent/run'); await a.done(); const [x, y] = await a.items();
   await a.call('PATCH', `/items/${y.id}`, { listing: { price: 33 } });
-  await a.call('PATCH', `/items/${x.id}`, { packedKg: 1.5 }); const now = (await a.items()).find((i) => i.id === x.id); assert.ok(now.analysis.chosen.profitRm >= 30); assert.notEqual(now.listing.price, x.listing.price);
+  await a.call('PATCH', `/items/${x.id}`, { packedKg: 2.5 }); const now = (await a.items()).find((i) => i.id === x.id); assert.ok(now.analysis.chosen.roiPct >= 35, 'kos naik: harga naik ke had ROI'); assert.ok(now.listing.price > x.listing.price);
   const set = await a.call('POST', '/settings', { usdMyr: 2.4 }); assert.equal(set.status, 200, JSON.stringify(set.body)); await a.call('POST', '/agent/run'); const r = await a.done(); assert.ok(r.runs[0].repriced >= 1, JSON.stringify([r.runs, (await a.items()).map((i) => [i.autoPrice, i.listing.price, i.decision, i.status, i.analysis.verdict])]));
   const last = await a.items(); assert.ok(last.find((i) => i.id === x.id).analysis.chosen.profitRm >= 30); assert.equal(last.find((i) => i.id === y.id).listing.price, 33);
 });

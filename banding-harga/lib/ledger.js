@@ -7,8 +7,9 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const toMs = (s) => Date.parse(s + ':00Z'); // kira atas waktu tempatan tanpa zon
 const fromMs = (ms) => new Date(ms).toISOString().slice(0, 16);
 
+const LOCAL = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short' }); // dibuat sekali: membinanya setiap kali sangat lambat
 export function nowLocal(date = new Date()) {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short' }).format(date).replace(' ', 'T');
+  return LOCAL.format(date).replace(' ', 'T');
 }
 export function validAt(s) {
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) && !Number.isNaN(toMs(s)) && fromMs(toMs(s)) === s;

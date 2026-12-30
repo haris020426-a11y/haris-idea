@@ -1,5 +1,5 @@
 // Semua logik barang, listing, stok dan duit. Dikongsi oleh server PC dan versi phone.
-import { GOAL, agentPrice, analyse, costLimit, decide, enough, priceForMargin, profitCheck, shipSafe } from './pricing.js';
+import { GOAL, agentPrice, analyse, channel, costLimit, newPrice, decide, enough, priceForMargin, profitCheck, shipSafe } from './pricing.js';
 import { noteSold, pushRank, saleInfo } from './sales.js';
 import { cutTitle, fromShare, isShopee, makeDescription, nameFromLink, popularWords, shopeeKey } from './listing.js';
 import { CATEGORIES, DOCS, EARN, makeDoc, nextNo, sameReceipt, suggestDeductions, tidyFound, yearOf } from './books.js';
@@ -12,6 +12,7 @@ import { checkKind, checkSafety, POLICY, VOUCH } from './safety.js';
 import { GUIDE, STEPS } from './guide.js';
 import { RATES } from './shipping.js';
 import { closest, daysAgo, factsFrom, CATS, groupSold, merge, parseSold, rankActive, shopWords, soldUrl, unitsIn } from './sold.js';
+import { itemNo, similar } from './rivals.js';
 
 const LABELS = { usdMyr: 'USD rate', ebayFeePct: 'eBay fee', ebayFxPct: 'Conversion cost', ebayFixedUsd: 'eBay fixed fee', shopeeFeePct: 'Shopee fee', shopeeFixedRm: 'Shopee fixed fee', usDutyPct: 'US import duty', shipExtraPct: 'SpeedPAK rate change', shipFlatRm: 'Extra per parcel', shopeePostRm: 'Shopee delivery in Malaysia', promoPct: 'Promoted Listings fee', minProfitRm: 'Minimum profit', marginMin: 'Minimum margin', marginMax: 'Maximum margin', lowStock: 'Low stock alert' };
 const DAYS = 21; // eBay: jadual paling jauh tiga minggu
@@ -64,7 +65,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     return { ...all, aspectDefs: defsOf(it), words: popularWords(it.ebayResults.filter((r) => !r.demo && (!r.manual || r.sold)).map((r) => r.title), it.listing.title) };
   };
   // Harga yang app cadangkan. Bila AI harian dihidupkan, untung minimumnya terpakai untuk semua harga eBay automatik.
-  const suggest = (it, a) => (a.recommended && it.target === 'ebay' && (it.agent || db.agent?.on) ? agentPrice(a, goal(), it.target, rules(), Boolean(it.agent)).price : a.recommended?.price ?? null);
+  const suggest = (it, a) => (a.recommended && it.target === 'ebay' && (it.agent || db.agent?.on) ? (it.agent ? newPrice(a, goal(), it.target, rules()) : agentPrice(a, goal(), it.target, rules(), false)).price : a.recommended?.price ?? null);
   const heft = (r) => { const l = db.soldLog?.[r.id]; const g = r.g || l?.g; const cat = r.cat || l?.cat; return { ...(g && { g }), ...(cat && { cat }) }; }; // petunjuk berat dari eBay
   const blankOf = (r, priceRm = null) => ({ target: 'ebay', name: r.title, fromSold: heft(r), facts: { features: [], box: [] }, listing: { title: '', price: null, aspects: {} }, ebayResults: [{ totalUsd: r.totalUsd }], shopeePrice: priceRm, costRm: null, packedKg: null, shippingRm: null, otherRm: null });
   // Satu baris Best sellers: tarikh terjual dari halaman yang kau tampal, harga Shopee, dan untung pada harga eBay tu.
@@ -127,7 +128,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       fillSpecs(it); describe(it); save();
     }
   }
-  const track = (rows) => noteSold((db.soldLog ??= {}), rows, new Date().toISOString());
+  const track = (rows) => noteSold((db.soldLog ??= {}), rows, new Date().toISOString(), new Set([...db.items.map((i) => idIn(i.ebayResults[0]?.url)), ...(db.agent?.ask || []).map((r) => r.id), ...(db.agent?.low || []).map((r) => r.id)]));
   // Listing aktif dari semua kategori. Satu kategori gagal tak hentikan yang lain, kecuali key ditolak atau had dicapai.
   // done = kategori yang dah siap sebelum kerja terhenti, supaya cubaan semula tak bermula dari awal.
   async function everyCategory(take, { pages = {}, done = {}, keep } = {}) {
@@ -141,14 +142,15 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
   }
   const madeFrom = (r) => db.items.find((i) => i.fromSold && i.ebayResults[0]?.url === r.url);
   // Draf daripada satu listing eBay yang laku. near = listing serupa, sebagai harga pasaran.
-  async function draftFrom(r, near, { q, at, shop, costRm, title, note, kg }) {
+  // price dan shipRm = angka yang kau tetapkan sendiri; app tak ubah harga tu lagi.
+  async function draftFrom(r, near, { q, at, shop, costRm, title, note, kg, price, shipRm }) {
     const it = newItem({ name: title || near.name, target: 'ebay' }); if (note) it.agent = note;
     it.ebayQuery = q || r.title.split(/\s+/).slice(0, 5).join(' '); it.ebayAt = new Date(at).toISOString();
-    it.ebayResults = [r, ...near.rows.filter((x) => x.id !== r.id)].slice(0, 30).map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.img, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }));
+    it.ebayResults = [r, ...near.rows.filter((x) => x.id !== r.id)].slice(0, 30).map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.img ?? x.image ?? null, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }));
     setSource(it); it.fromSold = { n: r.sold, live: true, monthly: r.monthly ?? null, ...(r.ref && { ref: r.ref }), ...heft(r) }; it.facts.features = factsFrom([r.title]);
     if (shop) { const o = { id: id4('S'), manual: !shop.auto, title: shop.title || 'Price you added', url: shop.url || null, priceRm: shop.priceRm, at: shop.at || new Date().toISOString(), ...(shop.from && { from: shop.from, left: shop.left || 0 }) }; it.shopeeOffers = [o]; useOffer(it, o.id); }
-    if (costRm > 0) it.costRm = costRm; if (kg > 0) it.packedKg = kg;
-    const first = analyse(it, rules(), db.items); it.listing.price = it.autoPrice = suggest(it, first) ?? first.budget?.price ?? null;
+    if (costRm > 0) it.costRm = costRm; if (kg > 0) it.packedKg = kg; if (shipRm != null) it.shippingRm = shipRm;
+    if (price > 0) { it.listing.price = price; it.autoPrice = null; } else { const first = analyse(it, rules(), db.items); it.listing.price = it.autoPrice = suggest(it, first) ?? first.budget?.price ?? null; }
     db.items.unshift(it); await build(it);
     return it;
   }
@@ -176,10 +178,26 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
     },
     owned: (r) => Boolean(madeFrom(r)),
     saleOf: (r) => { const d = dress(r); return { sale: d.sale, push: d.push, kg: d.calc.kg, rough: d.calc.rough }; },
+    // Untuk Below target: pos dan berat satu barang, dan kadar yang sama dengan semua pengiraan lain.
+    sizeUp(r, kg = null) { const { sale, push, calc: c } = dress(r); const s = kg > 0 ? analyse({ ...blankOf(r), packedKg: kg }, rules(), db.items).ship : null; return { sale, push, kg: kg ?? c.kg, shipRm: s ? s.rateRm ?? null : c.shipRm, rough: kg > 0 ? false : c.rough, over: c.over, big: c.big }; },
+    rates() { const c = channel('ebay', rules()); return { rate: c.rate, keep: 1 - (c.feePct + c.dutyPct) / 100, fixedRm: c.fixedRm, postRm: db.settings.shopeePostRm || 0 }; },
+    rules,
+    async bring(ids) { let rows; let stop = null; try { rows = await ebay.items(ids); } catch (e) { rows = e.rows || []; stop = e; } track(rows); return { rows: rankActive(rows), stop }; },
     limit: (r) => costLimit(analyse(blankOf(r), rules(), db.items), goal(), rules()),
-    priceFor(r, costRm, kg = null) { const x = analyse({ ...blankOf(r, costRm), packedKg: kg }, rules(), db.items); return x.ship?.rateRm ? agentPrice(x, goal(), 'ebay', rules()) : null; },
+    // near = penjual lain yang jual barang yang sama. Harga pasaran ialah puratanya.
+    priceFor(r, costRm, kg = null, near = []) { const b = blankOf(r, costRm); const x = analyse({ ...b, ebayResults: [...b.ebayResults, ...near], packedKg: kg }, rules(), db.items); return x.ship?.rateRm ? { ...newPrice(x, goal(), 'ebay', rules()), market: x.market } : null; },
+    async rivals(r) {
+      if (!ebay.search) return null; const own = new Set([r.id, ...db.items.map((i) => i.listingId && String(i.listingId))].filter(Boolean));
+      try { return similar(r.title, await ebay.search(shopWords(r.title)), own).slice(0, 20).map((x) => ({ ...x, url: itemNo(x.url) ? `https://www.ebay.com/itm/${itemNo(x.url)}` : null })); } catch { return null; } // eBay tak menjawab: guna harga listing asal sahaja
+    },
+    // Draf automatik yang belum live: ambil semula harga penjual lain seminggu sekali, kemudian harganya ikut purata yang baru.
+    async compare(most = 150) {
+      if (!ebay.search) return 0; const old = db.items.filter((i) => i.target === 'ebay' && i.fromSold?.live && i.autoPrice != null && i.decision === 'proceed' && !['published', 'publishing'].includes(i.status) && !(Date.now() - Date.parse(i.rivalsAt || 0) < 7 * 864e5)).slice(0, most); const queue = [...old];
+      await Promise.all([0, 1, 2, 3].map(async () => { for (let i; (i = queue.shift());) { const first = i.ebayResults[0]; const near = await this.rivals({ id: idIn(first?.url), title: first?.title || i.name }); if (!near || i.autoPrice == null || !first || ['published', 'publishing'].includes(i.status)) continue; i.ebayResults = [first, ...near.map((x) => ({ id: id4('E'), title: x.title, url: x.url, image: x.image, priceUsd: x.priceUsd, shippingUsd: x.shippingUsd, totalUsd: x.totalUsd }))]; i.rivalsAt = new Date().toISOString(); } }));
+      if (old.length) { this.repriceAll(); save(); } return old.length;
+    },
     // Harga pasaran draf ialah listing yang laku tu sendiri, sama dengan yang dikira semasa memilih.
-    make: (r, offer, { costRm, title, note, kg }) => draftFrom(r, { name: cutTitle(title || r.title, 80), rows: [] }, { at: Date.now(), shop: offer, costRm, note, kg }),
+    make: async (r, offer, { title, near = [], ...x }) => { const it = await draftFrom(r, { name: cutTitle(title || r.title, 80), rows: near }, { at: Date.now(), shop: offer, ...x }); it.rivalsAt = new Date().toISOString(); if (x.price > 0) it.ownPrice = x.price; save(); return it; },
     // Kira semula semua harga automatik yang belum live. Harga yang kau taip sendiri tak disentuh.
     repriceAll() { let n = 0; for (const it of db.items) { if (it.decision !== 'proceed' || it.autoPrice == null || ['published', 'publishing'].includes(it.status)) continue; const old = it.listing.price; reprice(it); if (it.listing.price !== old) { it.status = 'draft'; n++; } } return n; },
   };

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { RATES, guessWeight, rateFor } from '../lib/shipping.js';
-import { DEFAULT_SETTINGS as S, agentPrice, analyse, costLimit, decide, enough, priceForMargin, profitAt, shipSafe } from '../lib/pricing.js';
+import { DEFAULT_SETTINGS as S, agentPrice, newPrice, analyse, costLimit, decide, enough, priceForMargin, profitAt, shipSafe } from '../lib/pricing.js';
 import { count, gramsIn } from '../lib/weights.js';
 import { createEbay } from '../lib/ebay.js';
 import { createApp } from '../server.js';
@@ -102,8 +102,8 @@ test('untung RM30 dengan margin 10% ke atas dah memadai; margin nipis tetap dibe
 test('had harga Shopee: beli tepat pada had memberi untung minimum pada harga eBay', () => {
   const it = { id: 'X', name: 'Batik sarong', target: 'ebay', packedKg: 0.3, listing: {}, ebayResults: [{ totalUsd: 60 }] };
   const limit = costLimit(analyse(it, S), { min: 30, roi: 35 }, S); assert.ok(limit > 0);
-  const p = agentPrice(analyse({ ...it, shopeePrice: limit }, S), { min: 30, roi: 35 }, 'ebay', S); assert.ok(p.fits); assert.ok(p.atTop >= 30 && p.profitRm >= 30 && p.roiPct >= 35 && p.roiPct < 35.3, JSON.stringify(p));
-  assert.ok(!agentPrice(analyse({ ...it, shopeePrice: limit + 1 }, S), { min: 30, roi: 35 }, 'ebay', S).fits);
+  const p = newPrice(analyse({ ...it, shopeePrice: limit }, S), { min: 30, roi: 35 }, 'ebay', S); assert.ok(p.fits); assert.equal(p.price, 60); assert.ok(p.profitRm >= 30 && p.roiPct >= 35 && p.roiPct < 35.3, JSON.stringify(p));
+  assert.ok(!newPrice(analyse({ ...it, shopeePrice: limit + 1 }, S), { min: 30, roi: 35 }, 'ebay', S).fits);
 });
 
 test('harga AI: serendah yang boleh dengan ROI 35%, dan tak melebihi harga eBay semata-mata kerana RM30', () => {

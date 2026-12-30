@@ -24,7 +24,7 @@ export function flatten(html) {
 export function createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, go, open, BOX }) {
   const main = $('#main'); const dialog = $('#dialog');
   let list = null; let at = null; let more = false; let timer = 0; let hot = null;
-  const HOT = ['push', 'last', 'speed', 'most', 'roi', 'profit', 'limit', 'low', 'high', 'newest']; const PAST = ['most', 'last', 'low', 'high']; let sortHot = recall('hot', 'push'); let sortPast = recall('past', 'most');
+  const HOT = ['push', 'last', 'recent', 'speed', 'most', 'roi', 'profit', 'limit', 'low', 'high', 'newest']; const PAST = ['most', 'last', 'low', 'high']; let sortHot = recall('hot', 'push'); let sortPast = recall('past', 'most');
   const ofGroup = (g) => ({ sold: g.n, days: (Date.now() - Date.parse(g.last)) / 864e5, price: g.mid });
   const usd = (n) => money(n, 'USD');
   const current = () => list?.find((s) => s.id === at) || list?.[0] || null;

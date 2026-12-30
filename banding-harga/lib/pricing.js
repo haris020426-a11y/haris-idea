@@ -38,7 +38,14 @@ export function median(nums) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-function channel(target, s) {
+// Purata harga penjual lain. Bila ada tiga atau lebih, yang jauh sangat dari harga tengah (1.5 kali) tak dikira.
+export function averageUsd(nums) {
+  const all = nums.filter((n) => Number.isFinite(n) && n > 0); if (!all.length) return null;
+  const m = median(all); const near = all.length < 3 ? all : all.filter((n) => n <= m * 1.5 && n >= m / 1.5);
+  return near.reduce((a, n) => a + n, 0) / near.length;
+}
+
+export function channel(target, s) {
   return target === 'ebay'
     ? { rate: s.usdMyr, feePct: s.ebayFeePct + s.ebayFxPct + (s.promoPct || 0), fixedRm: s.ebayFixedUsd * s.usdMyr, currency: 'USD', dutyPct: (s.usDutyPct || 0) * DUTY_FEE }
     : { rate: 1, feePct: s.shopeeFeePct, fixedRm: s.shopeeFixedRm, currency: 'RM', dutyPct: 0 };
@@ -65,6 +72,23 @@ export const priceForRoi = (roiPct, totalCostRm, target, s) => priceForMargin(0,
 
 // Harga paling rendah yang masih beri untung minimum dalam RM.
 function priceForProfit(totalCostRm, target, s) { return s.minProfitRm > 0 ? priceForMargin(0, totalCostRm + s.minProfitRm, target, s) ?? 0 : 0; }
+
+// Harga listing baru: purata penjual lain di eBay. ROI minimum tetap dijaga; kalau purata tu terlalu rendah untuknya, fits jadi false.
+export function newPrice(a, goal, target, s) {
+  if (s.goalKind || !(a.market > 0) || !a.recommended) return agentPrice(a, goal, target, s);
+  const hard = Math.max(priceForRoi(goal.roi, a.totalCostRm, target, s), priceForProfit(a.totalCostRm, target, s)); const floor = Math.max(hard, priceForMargin(0, a.totalCostRm + goal.min, target, s));
+  const price = Math.max(hard, a.market);
+  return { price, fits: floor <= a.market, atTop: profitAt(a.market, a.totalCostRm, target, s).profitRm, check: profitCheck(price, a, target, s), ...profitAt(price, a.totalCostRm, target, s) };
+}
+
+// Harga ikut cara yang kau pilih sendiri: purata harga eBay, ROI, margin, untung RM, atau harga yang kau taip.
+export const WAYS = ['market', 'roi', 'margin', 'profit', 'price'];
+export function priceBy({ way, value }, totalCostRm, market, s) {
+  if (way === 'price') return value;
+  if (way === 'market') return market > 0 ? round2(market) : null;
+  if (way === 'profit') return priceForMargin(0, totalCostRm + value, 'ebay', s);
+  return (way === 'roi' ? priceForRoi : priceForMargin)(value, totalCostRm, 'ebay', s);
+}
 
 // Harga daripada AI harian: serendah yang boleh selagi untung cukup goal.min (RM) dan goal.roi (%).
 // Kalau RM minimum tu memaksa harga melebihi harga biasa di eBay, ia berhenti di harga eBay. ROI minimum tak pernah dilanggar.
@@ -153,7 +177,7 @@ export function analyse(item, s, others = []) {
   const target = item.target;
   const ship = shipFor(item, s, others);
   const { currency } = channel(target, s);
-  const ebayMedianUsd = median((item.ebayResults || []).map((r) => r.totalUsd));
+  const ebayUsd = averageUsd((item.ebayResults || []).map((r) => r.totalUsd));
   const shopeeRm = item.shopeePrice > 0 ? item.shopeePrice : null;
   // Kos dari Shopee belum termasuk pos ke kau. Harga pembekal yang kau taip sendiri tak ditambah.
   const postRm = target === 'ebay' && !(item.costRm > 0 && item.agent?.costRm !== item.costRm) ? s.shopeePostRm || 0 : 0;
@@ -162,16 +186,16 @@ export function analyse(item, s, others = []) {
   let costFrom = 'the cost you entered';
   if (cost === null) {
     if (target === 'ebay') { cost = shopeeRm; costFrom = 'the Shopee price'; }
-    else { cost = ebayMedianUsd === null ? null : ebayMedianUsd * s.usdMyr; costFrom = 'the eBay median price'; }
+    else { cost = ebayUsd === null ? null : ebayUsd * s.usdMyr; costFrom = 'the average eBay price'; }
   }
-  const market = target === 'ebay' ? ebayMedianUsd : shopeeRm;
+  const market = target === 'ebay' ? ebayUsd : shopeeRm;
   const totals = (item.ebayResults || []).map((r) => r.totalUsd).filter((n) => n > 0);
   const ebay = totals.length ? { low: Math.min(...totals), high: Math.max(...totals), count: totals.length } : null;
-  const base = { ship, ebay, currency, market: market === null ? null : round2(market), ebayMedianUsd: ebayMedianUsd === null ? null : round2(ebayMedianUsd) };
+  const base = { ship, ebay, currency, market: market === null ? null : round2(market), ebayUsd: ebayUsd === null ? null : round2(ebayUsd) };
   if (cost === null) {
     // Belum ada kos: harga ikut apa yang laku, dan berapa paling mahal kau patut beli untuk capai margin.
     if (target !== 'ebay' || !(market > 0)) return { ...base, ready: false };
-    const c = channel(target, s); const price = round2(market * 0.98); const spend = (item.shippingRm ?? ship?.rateRm ?? 0) + (item.otherRm || 0) + c.fixedRm + postRm;
+    const c = channel(target, s); const price = round2(market); const spend = (item.shippingRm ?? ship?.rateRm ?? 0) + (item.otherRm || 0) + c.fixedRm + postRm;
     const most = (m) => Math.floor((Math.min(price * c.rate * (1 - (c.feePct + c.dutyPct + m) / 100), price * c.rate * (1 - (c.feePct + c.dutyPct) / 100) - (s.minProfitRm || 0)) - spend) * 100) / 100;
     // Dua cara untuk memadai: margin sampai sasaran, atau untung RM yang cukup dengan margin sekurang-kurangnya 10%.
     const net = price * c.rate * (1 - (c.feePct + c.dutyPct) / 100) - c.fixedRm; const byRoi = Math.floor((net / (1 + (s.okRoi || 0) / 100) - (spend - c.fixedRm)) * 100) / 100;
@@ -198,7 +222,7 @@ export function analyse(item, s, others = []) {
   let verdict = 'no-market';
   if (market !== null) {
     if (market < floor) { recommended = floor; verdict = 'above-market'; }
-    else { recommended = Math.min(Math.max(round2(market * 0.98), floor), Math.max(high.price, floor)); verdict = 'ok'; }
+    else { recommended = target === 'ebay' ? round2(market) : Math.min(Math.max(round2(market * 0.98), floor), Math.max(high.price, floor)); verdict = 'ok'; } // eBay: ikut purata penjual lain
     result.atMarket = profitAt(market, totalCostRm, target, s);
   }
   if (goal) { recommended = Math.max(goal, priceForProfit(totalCostRm, target, s)); if (market !== null) verdict = market < recommended ? 'above-market' : 'ok'; }

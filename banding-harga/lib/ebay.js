@@ -209,6 +209,21 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
       return { rows, ended };
     },
 
+    // Listing penuh ikut nombor ID, untuk memulihkan barang yang app cuma simpan nombornya.
+    async items(ids) {
+      const token = await getAppToken(); const rows = []; let stop = null; const queue = [...ids];
+      const worker = async () => { for (let id; !stop && (id = queue.shift());) {
+        try {
+          browse(); const d = await requestJson('eBay item', `${api}/buy/browse/v1/item/${encodeURIComponent(`v1|${id}|0`)}`, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': market } });
+          const price = Number(d.price?.value); const ship = Number(d.shippingOptions?.[0]?.shippingCost?.value ?? 0); if (d.price?.currency !== 'USD' || !(price > 0) || !d.title) continue;
+          rows.push({ id, ref: d.itemId || `v1|${id}|0`, title: String(d.title).slice(0, 200), url: `https://www.ebay.com/itm/${id}`, img: d.image?.imageUrl || null, priceUsd: price, shippingUsd: ship, totalUsd: Math.round((price + ship) * 100) / 100, sold: Number(d.estimatedAvailabilities?.[0]?.estimatedSoldQuantity) || 0, listed: d.itemCreationDate || null, ...heft(d) });
+        } catch (e) { if ([401, 403, 429].includes(e.status)) stop = e; } // tamat atau dibuang: tiada apa untuk dipulihkan
+      } };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      if (stop) throw Object.assign(stop, { rows });
+      return rows;
+    },
+
     // Uji key: log masuk app dulu, kemudian satu carian. Carian perlukan kebenaran Browse API.
     async check() {
       try { await getAppToken(); } catch (e) { return { ok: false, search: false, reason: e.message, why: sandbox ? null : keyProblem(cfg('EBAY_CLIENT_ID'), cfg('EBAY_CLIENT_SECRET')) }; }

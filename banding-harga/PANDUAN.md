@@ -114,6 +114,12 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - **Duti US** dicaj oleh Orange Connex kepada kau, ditambah 4.5% yuran proses. Isi peratusnya dalam **Settings** (salin dari SpeedPAK Seller Portal). Selagi kosong, app beri amaran dan untung yang ditunjuk belum tolak duti.
 - Kadar naik? Isi **Add to SpeedPAK rates (%)** dalam Settings. Jadual kadar ada dalam `lib/shipping.js`.
 
+## Price monitor: harga ikut keputusan kau
+
+- App banding setiap listing live dengan purata penjual lain di ebay.com, sekali sehari, dan cadangkan harga.
+- Kau boleh letak **harga apa pun**, walaupun bawah ROI atau rugi. Semasa kau taip, app tunjuk untung atau rugi setiap jualan, dan sekali lagi sebelum kau sahkan. Ia tak menghalang.
+- Harga pilihan kau ditanda **Your choice** dan tak dikira sebagai masalah lagi.
+
 ## Customer service: cadangan balasan
 
 - **Replies to approve** ada di atas halaman **Customer service**. Setiap pembeli yang menunggu dah ada cadangan jawapan.
@@ -159,24 +165,36 @@ Buka **Daily AI**. Bila dihidupkan, setiap hari selepas jam yang kau pilih, app 
 
 1. Cari barang yang laku di eBay daripada penjual di Malaysia, dalam 10 kategori. Hari berikutnya ia sambung ke halaman carian seterusnya, supaya barang yang keluar tak sama.
 2. Buang barang yang berisiko dan yang terlalu mahal. Berisiko bermaksud filem dan manga yang mungkin salinan, ubat, kosmetik, makanan, phone, lampu kereta atau jenama besar. Terlalu mahal bermaksud harga eBay lebih 8 kali had Shopee kau, contohnya kotak kad US$568.
-3. Cari harga Shopee, dan simpan yang **bawah RM30** sahaja.
-4. Tetapkan harga dengan **ROI sekurang-kurangnya 50%** selepas yuran dan pos, kemudian semak dengan pengiraan untung rugi kau. Yang rugi, untungnya nipis, atau harganya lebih 10% atas harga eBay sekarang ditolak.
+3. Cari harga Shopee, dan guna yang **bawah had kos** kau (asalnya RM70) untuk draf automatik.
+4. Tetapkan harga jual ikut **purata penjual lain di ebay.com** yang jual barang yang sama, kemudian semak untungnya dengan peraturan kau (asalnya RM30 dan ROI 35%). Pek yang bilangannya lain tak dibandingkan, dan harga yang jauh sangat tak dikira.
 5. Buat draf listing, sampai **100 sehari**. Bila 500 draf masih menunggu, ia berhenti menambah.
+6. Yang tak lepas peraturan **tak dibuang**. Ia masuk ke **Below target**.
 
 AI **tak pernah publish**. Setiap listing tunggu kau di **Approvals**. Had harga, ROI, bilangan dan jam boleh ditukar di bahagian **Rules**.
 
-- **Tanpa key Shopee Affiliate**, app tak boleh cari harga Shopee sendiri. Ia senaraikan barang yang patut disemak di **Needs a Shopee price** (sampai 100). Tekan **Find on Shopee**, kemudian di halaman Shopee tekan Ctrl+A dan Ctrl+C, dan tampal dalam kotak harga. Draf terus dibuat kalau lulus. Bila key dimasukkan, barang yang dah menunggu dicari dulu. Yang belum ada berat masih perlukan kau.
+- **Tanpa key Shopee Affiliate**, app tak boleh cari harga Shopee sendiri. Ia senaraikan barang yang patut disemak di **Needs a Shopee price** (sampai 600). Tekan **Find on Shopee**, kemudian di halaman Shopee tekan Ctrl+A dan Ctrl+C, dan tampal dalam kotak harga. Draf terus dibuat kalau lulus. Bila key dimasukkan, barang yang dah menunggu dicari dulu. Yang belum ada berat masih perlukan kau.
 - **Harga purata.** App ambil sampai 5 kedai yang jual barang yang sama, tolak harga yang lebih 30% dari harga tengah, dan guna puratanya sebagai kos. Tekan **Average of … Shopee prices** untuk tengok kedai mana yang dikira. Kau juga boleh taip beberapa harga sendiri, contohnya `27.97 29.61 26.90`. Cara ni sama dalam **Best sellers** dan halaman produk.
 - **Butiran terisi sendiri.** Warna, bahan, saiz dan seumpamanya diambil dari listing eBay yang laku tu, dan masuk ke dalam penerangan. Jenama penjual lain, negara asal, nombor siri, tarikh luput dan berat tak disalin. Semak dengan barang kau.
 - **Approve** atau **Disapprove** terus dari senarai bila listing dah lengkap. Gambar tetap kena gambar kau sendiri, atau gambar yang tuan dia benarkan. Gambar penjual Shopee tak diambil.
 - **Dengan key Claude**, padanan barang disemak lebih teliti (saiz, bilangan, versi). Tanpanya, padanan ikut nama sahaja.
 - Beli barang dulu dan semak sebelum kau luluskan. eBay tak benarkan hantar terus dari penjual Shopee kepada pembeli.
 
+- Draf automatik yang belum live dibanding semula dengan penjual lain seminggu sekali. Harga yang kau taip sendiri tak disentuh.
+
+## Below target: barang yang tak lepas ROI
+
+Semua barang yang AI jumpa tapi tak lepas peraturan dikumpul di sini, sampai 1,500. Harga Shopee yang dah dicari disimpan sekali.
+
+- **Price them all by** tetapkan harga untuk semua: purata harga eBay, ROI, margin atau untung RM.
+- Setiap barang ada kotak **Shopee price**, **Shipping**, **Your price**, **Margin**, **ROI** dan **Profit**. Ubah satu, yang lain ikut. Barang yang kau ubah sendiri tak ikut tetapan umum lagi, dan AI tak akan ubah.
+- **Make listing** jadikan ia draf di **Approvals**. Tanda beberapa untuk buat sekali gus. Harga yang rugi pun boleh satu demi satu, selepas kau sahkan.
+- **Remove** buang barang tu, dan AI tak akan cadangkannya lagi.
+
 ## Approvals: siapkan dan luluskan dengan cepat
 
 - **Ready** ialah listing yang dah lengkap. Tanda satu, beberapa atau semua, kemudian publish atau jadualkan.
 - **To finish** ialah listing yang masih kurang sesuatu. Tekan **Finish**: satu tetingkap tunjuk hanya apa yang kurang (gambar, berat, butiran wajib, tiga pengesahan), kemudian terus ke listing seterusnya.
-- **Sort by**: Push first, Last sold, Sells fastest, Highest ROI, Highest profit, harga atau terbaru. App ingat pilihan kau. Ada juga carian dan tapisan, contohnya **Needs photos**.
+- **Sort by**: Push first, Recently sold, Most sold recently, Sells fastest, Highest ROI, Highest profit, harga atau terbaru. App ingat pilihan kau. Ada juga carian dan tapisan, contohnya **Needs photos**.
 
 ## Bila barang terakhir terjual, dan yang mana patut dipush dulu
 
@@ -185,6 +203,13 @@ eBay tak beri tarikh jualan kepada app. Jadi app guna tiga sumber:
 - **Tarikh tepat**, bila kau salin halaman Sold items eBay di Best sellers.
 - **Antara dua masa**, bila bilangan terjual eBay naik di antara dua semakan. App menyemak barang dalam draf sekali sehari, jadi maklumat ni bertambah selepas beberapa hari.
 - **Jualan kau sendiri** dalam rekod.
+
+Dua susunan guna maklumat ni:
+
+- **Recently sold**: barang yang paling baru terjual di atas.
+- **Most sold recently**: barang yang paling banyak terjual dalam 7 hari, kemudian 30 hari.
+
+App semak bilangan terjual sekali sehari untuk barang dalam draf, **Needs a Shopee price** dan **Below target**. Susunan ni makin tepat selepas beberapa hari.
 
 Tanda **Push first** beri skor 0 hingga 100: jualan terbaru (40), kelajuan jualan (30) dan ROI (30). Barang yang tarikhnya belum diketahui tak akan dapat Push first. Barang yang rugi atau melanggar peraturan eBay dapat 0. Senarai **Push these first** ada di Dashboard.
 

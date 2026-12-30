@@ -30,7 +30,7 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
   const finish = createFinish({ $, esc, money, api, run, refresh, toast, getState, pic, keep, addPhotos });
 
   // Dua senarai: yang dah siap untuk diluluskan, dan yang masih perlukan sesuatu daripada kau.
-  const KEYS = ['push', 'last', 'speed', 'roi', 'profit', 'low', 'high', 'newest'];
+  const KEYS = ['push', 'last', 'recent', 'speed', 'roi', 'profit', 'low', 'high', 'newest'];
   const noWeight = (i) => i.missing.some((m) => /packed weight/.test(m)); // anggaran app tak cukup selamat untuk barang ni
   const NEED = { all: ['All', () => true], first: ['Push first', (i) => i.sale?.push.level === 'first'], ai: ['From Daily AI', (i) => Boolean(i.agent)], photo: ['Needs photos', (i) => !i.listing.images.length], weight: ['Needs weight', noWeight], promise: ['Needs your promises', (i) => i.unsaid?.length > 0], rule: ['eBay rule problem', (i) => i.safety?.level === 'stop'], poor: ['Not worth it', (i) => i.check?.level === 'stop'] };
   let side = null; let sort = recall('lulus', 'push'); let need = 'all'; let words = ''; let shown = 24;
@@ -63,7 +63,7 @@ export function createBulk({ $, head, esc, money, api, run, refresh, toast, conf
     const all = sides(); for (const id of picked) if (!all.ready.some((i) => i.id === id)) picked.delete(id);
     if (!side || (side !== 'ready' && !all[side].length)) side = all.ready.length || !all.todo.length ? 'ready' : 'todo';
     const kinds = Object.entries(NEED).map(([k, [name, f]]) => [k, name, side === 'late' ? 0 : all[side].filter(f).length]).filter(([k, , n]) => k === 'all' || (n && (side === 'todo' || !['photo', 'weight', 'promise', 'rule'].includes(k)))); if (!kinds.some(([k]) => k === need)) need = 'all';
-    head('Approvals', '<button data-tab="ai">Daily AI</button>');
+    head('Approvals', '<button data-tab="ai">Daily AI</button><button data-tab="rendah">Below target</button>');
     main.innerHTML = `<div class="sift"><div class="seg" role="group" aria-label="List">${[['ready', 'Ready'], ['todo', 'To finish'], ...(all.late.length ? [['late', 'Scheduled']] : [])].map(([k, l]) => `<button data-side="${k}" aria-pressed="${k === side}">${l} ${all[k].length}</button>`).join('')}</div>
       ${side === 'late' ? '' : `<input type="search" id="seek" value="${esc(words)}" placeholder="Search listings" aria-label="Search listings" autocomplete="off">${sortBox('lulus', KEYS, sort)}`}</div>
       ${side === 'late' || kinds.length < 2 ? '' : `<div class="chips">${kinds.map(([k, name, n]) => `<button class="pill" data-need="${k}" aria-pressed="${k === need}">${name} ${n}</button>`).join('')}</div>`}<div id="lulus"></div>`;

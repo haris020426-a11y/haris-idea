@@ -7,7 +7,8 @@ import { nowLocal } from './ledger.js';
 const dayOf = (iso) => nowLocal(new Date(iso)).slice(0, 10);
 
 // Simpan kiraan terjual setiap kali eBay disemak. Bila ia naik, ada jualan antara semakan lepas dan sekarang.
-export function noteSold(log, rows, at) {
+// mine = barang yang kau simpan (draf, menunggu harga, Below target). Sejarahnya tak dibuang bila rekod penuh.
+export function noteSold(log, rows, at, mine = new Set()) {
   let n = 0;
   for (const r of rows) {
     if (!r?.id || !(r.sold >= 0)) continue;
@@ -15,12 +16,12 @@ export function noteSold(log, rows, at) {
     if (!old) { log[r.id] = { n: r.sold, first: at, at, ...(r.ref ? { ref: r.ref } : {}), ...hint }; continue; }
     Object.assign(old, hint);
     if (Date.parse(at) <= Date.parse(old.at)) continue;
-    if (r.sold > old.n) { old.up = [{ from: old.at, to: at, n: r.sold - old.n }, ...(old.up || [])].slice(0, 12); n++; }
+    if (r.sold > old.n) { old.up = [{ from: old.at, to: at, n: r.sold - old.n }, ...(old.up || [])].slice(0, 31); n++; }
     old.n = r.sold; old.at = at; if (r.ref) old.ref = r.ref;
   }
   const keys = Object.keys(log);
   if (keys.length > 4000 || keys.some((k) => Date.parse(at) - Date.parse(log[k].at) > 60 * 864e5)) {
-    const keep = new Set(keys.filter((k) => Date.parse(at) - Date.parse(log[k].at) <= 60 * 864e5).sort((a, b) => log[b].at.localeCompare(log[a].at)).slice(0, 4000));
+    const keep = new Set(keys.filter((k) => Date.parse(at) - Date.parse(log[k].at) <= 60 * 864e5).sort((a, b) => mine.has(b) - mine.has(a) || log[b].at.localeCompare(log[a].at)).slice(0, 4000));
     for (const k of keys) if (!keep.has(k)) delete log[k];
   }
   return n;
@@ -41,9 +42,11 @@ export function saleInfo(ids, { dates = {}, log = {}, lists = [], exact = [], ow
   if (day && !(up && dayOf(up.from) > day)) last = { date: day };
   else if (up) last = { date: dayOf(up.to), from: up.from, to: up.to, n: up.n };
   if (last) last.days = Math.max(0, daysAgo(last.date, today));
+  // Berapa terjual baru-baru ni. Tarikh tepat dan kiraan yang naik boleh jadi jualan yang sama, jadi yang lebih besar dipakai, bukan dicampur.
+  const within = (d) => Math.max(days.reduce((n, x) => n + (daysAgo(x.date, today) < d ? x.n : 0), 0), ups.reduce((n, x) => n + (daysAgo(dayOf(x.to), today) < d ? x.n : 0), 0));
   const watch = tracks.length ? { first: tracks.map((t) => t.first).sort()[0], at: tracks.map((t) => t.at).sort().at(-1) } : null;
   const mine = own.length ? { date: own[0].at.slice(0, 10), n: own.reduce((a, e) => a + e.qty, 0), times: own.length, days: Math.max(0, daysAgo(own[0].at.slice(0, 10), today)) } : null;
-  return { last, days: days.slice(0, 12), ups: ups.slice(0, 6), watch, own: mine };
+  return { last, days: days.slice(0, 12), ups: ups.slice(0, 6), recent: { week: within(7), month: within(30) }, watch, own: mine };
 }
 
 // Skor 0 hingga 100: jualan terbaru 40, laju jualan 30, ROI 30. Yang belum diketahui tak dikira, tapi tak boleh jadi "first".

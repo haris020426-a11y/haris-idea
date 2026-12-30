@@ -6,10 +6,11 @@ import { PAID, amount, cancelled, toRm } from './orders.js';
 import { nowLocal } from './ledger.js';
 import { draftReply, plain, understand } from './reply.js';
 import { offEbay } from './safety.js';
-import { likeness, shopWords, unitsIn } from './sold.js';
-import { median } from './pricing.js';
+import { shopWords } from './sold.js';
+import { similar } from './rivals.js';
+import { averageUsd } from './pricing.js';
 
-const FRESH = 5 * 60000; const WATCH = 50; const NEAR = 0.35; const READY = 10; const MONTH = 720; // jam
+const ORDER = ['bad', 'lower', 'raise', 'none', 'own', 'ok']; const FRESH = 5 * 60000; const WATCH = 50; const READY = 10; const MONTH = 720; // jam
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const LEVEL = { TOP_RATED: 'Top Rated', ABOVE_STANDARD: 'Above Standard', BELOW_STANDARD: 'Below Standard' };
 
@@ -95,7 +96,9 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
 
   // ---- Harga pesaing
   function advise(it) {
-    const w = db.watch?.[it.id]; const q = tools.quote(it, w?.n ? [w.mid] : []); const price = it.listing.price; const row = { id: it.id, title: it.listing.title, img: it.listing.images[0] || null, url: it.listingUrl, price, profitRm: q.now?.profitRm ?? null, roiPct: q.now?.roiPct ?? null, breakEven: q.breakEven, seen: w || null, gapPct: w?.n ? Math.round((price / w.mid - 1) * 100) : null };
+    const w = db.watch?.[it.id]; const q = tools.quote(it, w?.n ? [w.mid] : []); const price = it.listing.price; const row = { id: it.id, title: it.listing.title, img: it.listing.images[0] || null, url: it.listingUrl, price, profitRm: q.now?.profitRm ?? null, roiPct: q.now?.roiPct ?? null, breakEven: q.breakEven, spendRm: q.costRm, seen: w || null, gapPct: w?.n ? Math.round((price / w.mid - 1) * 100) : null };
+    // Harga yang kau pilih sendiri dihormati: tak ditanda sebagai masalah, dan tak disuruh ubah lagi.
+    if (it.ownPrice > 0 && it.ownPrice === price) return { ...row, level: 'own', say: !q.now ? 'You chose this price. Add your cost to see the profit.' : q.now.profitRm < 0 ? `You chose this price. It loses RM${Math.abs(q.now.profitRm).toFixed(2)} on each sale.` : `You chose this price. You keep RM${q.now.profitRm.toFixed(2)} on each sale.` };
     if (!w) return { ...row, level: 'none', say: 'Not checked yet.' };
     if (w.n < 2) return { ...row, level: 'none', say: w.n ? 'Only one similar listing was found, so there isn\'t enough to compare.' : 'No similar listings were found.' };
     if (!q.ready) return { ...row, level: 'none', say: 'Add your cost to see a safe price.' };
@@ -111,9 +114,8 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
     return { ...row, level: 'ok', say: 'Your price is in line with the others.' };
   }
   async function look(it) {
-    const mine = String(it.listingId); const all = await ebay.search(shopWords(it.listing.title)); const n = unitsIn(it.listing.title);
-    const rows = all.filter((x) => !String(x.url).includes(`/${mine}`) && unitsIn(x.title) === n && likeness(it.listing.title, x.title) >= NEAR).sort((a, b) => a.totalUsd - b.totalUsd); const was = db.watch?.[it.id];
-    (db.watch ??= {})[it.id] = { at: new Date().toISOString(), n: rows.length, low: rows[0]?.totalUsd ?? null, mid: rows.length ? round2(median(rows.map((r) => r.totalUsd))) : null, top: rows.slice(0, 5).map((r) => ({ title: str(r.title, 120), url: r.url, usd: r.totalUsd })), was: was?.n ? { mid: was.mid, at: was.at } : null };
+    const rows = similar(it.listing.title, await ebay.search(shopWords(it.listing.title)), new Set(db.items.map((i) => i.listingId && String(i.listingId)).filter(Boolean))); const was = db.watch?.[it.id];
+    (db.watch ??= {})[it.id] = { at: new Date().toISOString(), n: rows.length, low: rows[0]?.totalUsd ?? null, mid: rows.length ? round2(averageUsd(rows.map((r) => r.totalUsd))) : null, top: rows.slice(0, 5).map((r) => ({ title: str(r.title, 120), url: r.url, usd: r.totalUsd })), was: was?.n ? { mid: was.mid, at: was.at } : null };
   }
   async function lookAll(list) {
     const queue = [...list].slice(0, WATCH); let stop = null; let n = 0;
@@ -245,12 +247,12 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
       });
     }
     if (p === '/api/desk/analytics' && get) { need(); return analytics(); }
-    if (p === '/api/desk/prices' && get) return { hasKeys: Boolean(ebay.hasKeys), rows: live().map(advise).sort((x, y) => ['bad', 'lower', 'raise', 'none', 'ok'].indexOf(x.level) - ['bad', 'lower', 'raise', 'none', 'ok'].indexOf(y.level)) };
+    if (p === '/api/desk/prices' && get) return { hasKeys: Boolean(ebay.hasKeys), rates: tools.rates(), rows: live().map(advise).sort((x, y) => ORDER.indexOf(x.level) - ORDER.indexOf(y.level)) };
     if (p === '/api/desk/prices/check' && post) { if (!ebay.hasKeys) throw new UserError('Add your eBay keys in Settings first.'); await checking; const n = await lookAll(b.id ? [find(b.id)] : live()); return { n }; }
     if (p === '/api/desk/prices/set' && post) {
       need(); act(); const it = find(b.id); const price = round2(Number(b.price)); if (!(price >= 0.99 && price <= 100000)) throw new UserError('Enter a valid price in US$.'); if (!it.ebayOfferId) throw new UserError('This listing can only be changed in Seller Hub.', 409);
-      const q = tools.quote(it, []); if (q.breakEven && price < q.breakEven) throw new UserError(`You would lose money below US$${q.breakEven.toFixed(2)}.`);
-      return once('p' + it.id, async () => { await ebay.setOffer({ sku: it.id, offerId: it.ebayOfferId, price }); it.listing.price = price; it.autoPrice = null; save(); forget('offers'); return advise(it); });
+      const app = advise(it).to === price; // harga cadangan app. Selain tu, harga pilihan pemilik: tiada had untung atau ROI
+      return once('p' + it.id, async () => { await ebay.setOffer({ sku: it.id, offerId: it.ebayOfferId, price }); it.listing.price = price; it.autoPrice = null; it.ownPrice = app ? null : price; save(); forget('offers'); return advise(it); });
     }
     if (p === '/api/desk/stock' && get) { need(); return { rows: await stockList() }; }
     if (p === '/api/desk/stock' && post) {

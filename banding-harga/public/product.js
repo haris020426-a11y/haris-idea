@@ -107,7 +107,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
       <button class="goal" data-goal>General: ${goalText(getState().settings)} ✎</button></div>`;
   }
   function steps(it) {
-    const done = [it.analysis.ebayMedianUsd !== null && it.analysis.ready, it.decision === 'proceed', it.decision === 'proceed' && !it.missing.length, ['published', 'simulated'].includes(it.status)];
+    const done = [it.analysis.ebayUsd !== null && it.analysis.ready, it.decision === 'proceed', it.decision === 'proceed' && !it.missing.length, ['published', 'simulated'].includes(it.status)];
     const at = done.findIndex((x) => !x);
     return ['Compare', 'Decide', 'Listing', byHand(it) ? 'Copy' : 'Approve'].map((l, i) => `<li class="${done[i] ? 'done' : ''}" ${i === at ? 'aria-current="step"' : ''}><span aria-hidden="true">${done[i] ? '✓' : i + 1}</span>${l}</li>`).join('');
   }
@@ -123,7 +123,7 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
     const used = it.shopeeOffers.find((o) => o.id === it.shopeeUsed);
     const ebay = `https://www.ebay.com/sch/i.html?_nkw=${q}&LH_BIN=1&LH_ItemCondition=1000`;
     return `<section class="market"><div class="bar"><h3>eBay</h3>${it.ebaySource === 'demo' ? '<span class="tag late">Sample prices</span>' : ''}</div>
-        <div class="big">${a.ebayMedianUsd === null ? '–' : money(a.ebayMedianUsd, 'USD')}</div><p class="mute">${a.ebay ? `Middle price, shipping included. ${a.ebay.count} ${it.ebayResults.every((x) => x.sold) ? 'sold item' : 'listing'}${a.ebay.count === 1 ? '' : 's'} from ${money(a.ebay.low, 'USD')} to ${money(a.ebay.high, 'USD')}.` : 'No eBay prices yet.'}</p>
+        <div class="big">${a.ebayUsd === null ? '–' : money(a.ebayUsd, 'USD')}</div><p class="mute">${a.ebay ? `Average price, shipping included. ${a.ebay.count} ${it.ebayResults.every((x) => x.sold) ? 'sold item' : 'listing'}${a.ebay.count === 1 ? '' : 's'} from ${money(a.ebay.low, 'USD')} to ${money(a.ebay.high, 'USD')}.` : 'No eBay prices yet.'}</p>
         <div class="actions">${ext(ebay, 'Open on eBay ↗', 'btn')}${ext(ebay + '&LH_Sold=1&LH_Complete=1', 'See sold prices ↗', 'btn')}</div>
         ${s.ebay.hasKeys ? `<form data-search="search" class="search"><input name="q" value="${esc(it.ebayQuery || it.name)}" aria-label="eBay search words" ${lock}><button ${lock}>Search</button></form>` : ''}
         ${offers(it, it.ebayResults, 'ebay')}

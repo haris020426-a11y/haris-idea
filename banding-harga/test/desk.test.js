@@ -56,10 +56,14 @@ test('order: tarikh hantar, barang yang perlu dibeli dulu, dan tracking', async 
   assert.equal((await call('POST', '/api/desk/orders/O-1/ship', { carrier: 'DHL', tracking: 'AB 123-4567' })).status, 200); assert.deepEqual(call.log, [['ship', 'O-1', { carrier: 'DHL', tracking: 'AB1234567', lines: [{ lineItemId: 'L1', quantity: 1 }] }]]);
 });
 
-test('harga: cadangan ikut pasaran, tak boleh rugi, dan menukar hanya bila ditekan', async (t) => {
+test('harga: cadangan ikut pasaran, harga pilihan kau tak dihalang, dan menukar hanya bila ditekan', async (t) => {
   const call = await start(t); assert.equal((await call('POST', '/api/desk/prices/check', {})).body.n, 1); let r = (await call('GET', '/api/desk/prices')).body.rows[0];
   assert.equal(r.seen.mid, 32); assert.equal(r.level, 'lower'); assert.ok(r.to < 40 && r.to > r.breakEven); assert.equal(call.log.length, 0);
-  assert.match((await call('POST', '/api/desk/prices/set', { id: ID, price: 5 })).body.error, /lose money/);
+  for (const price of [5, 24]) { // rugi, dan bawah ROI: dua-dua keputusan pemilik
+    const s = await call('POST', '/api/desk/prices/set', { id: ID, price }); assert.equal(s.status, 200); assert.equal(s.body.level, 'own'); assert.match(s.body.say, price === 5 ? /You chose this price\. It loses RM/ : /You chose this price/); assert.equal(s.body.to, undefined);
+  }
+  const all = (await call('GET', '/api/desk/prices')).body; const own = all.rows[0]; assert.ok(Math.abs(24 * all.rates.rate * all.rates.keep - all.rates.fixedRm - own.spendRm - own.profitRm) < 0.02, 'untung yang ditunjuk semasa menaip sama dengan server'); assert.equal((await call('GET', '/api/desk')).body.prices, 0, 'tak ditanda sebagai masalah');
+  assert.equal((await call('POST', '/api/desk/prices/set', { id: ID, price: 0.5 })).status, 400); call.log.length = 0; await call('POST', '/api/desk/prices/set', { id: ID, price: 40 }); call.log.length = 0;
   assert.equal((await call('POST', '/api/desk/prices/set', { id: ID, price: r.to })).status, 200); assert.deepEqual(call.log, [['offer', { sku: ID, offerId: 'OF1', price: r.to }]]); r = (await call('GET', '/api/state')).body.items[0]; assert.ok(r.listing.price < 40);
 });
 

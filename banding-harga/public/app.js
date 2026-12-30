@@ -7,6 +7,7 @@ import { createGuide } from './guide.js';
 import { createReports } from './reports.js';
 import { remember } from './ui.js';
 import { createAgentPage } from './agent.js';
+import { createLowPage } from './low.js';
 import { createPeople } from './people.js';
 import { DESK_MENU, createDeskPages } from './desk.js';
 
@@ -31,6 +32,7 @@ const MENU = [
   ['laku', 'Best sellers', 'M4 17l5-5 4 4 7-8M15 8h5v5', 'Sold'],
   ['ai', 'Daily AI', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', 'AI'],
   ['lulus', 'Approvals', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5', 'Approve'],
+  ['rendah', 'Below target', 'M19 5L5 19M7.5 5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM16.5 14a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'],
   'eBay',
   ...DESK_MENU,
   'Track',
@@ -80,7 +82,7 @@ async function quiet() { const was = tab + products.wanted(); if (await load() &
 function visit() { if (!state) return run(refresh); render(); scrollTo(0, 0); run(quiet); }
 
 // Setiap halaman ada alamat sendiri, supaya butang Back dan bookmark berfungsi.
-const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', lulus: 'approvals', mesej: 'messages', order: 'orders', analitik: 'analytics', harga: 'price-monitor', iklan: 'marketing', bayaran: 'payouts', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tetapan: 'settings' };
+const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', rendah: 'below-target', lulus: 'approvals', mesej: 'messages', order: 'orders', analitik: 'analytics', harga: 'price-monitor', iklan: 'marketing', bayaran: 'payouts', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tetapan: 'settings' };
 let shownAt = null;
 const route = () => { const id = tab === 'barang' && products.opened(); return SLUG[tab] + (id ? `/${id}` : ''); };
 function read() { const [slug, id] = location.hash.slice(1).split('/'); const t = Object.keys(SLUG).find((k) => SLUG[k] === slug) || 'papan'; tab = t; products.show(t === 'barang' && /^[\w-]{1,40}$/.test(id || '') ? id : null); }
@@ -95,7 +97,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 
 const BRAND = '<div class="brand"><svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5"/><circle cx="24" cy="24" r="19.5" class="fine"/><path d="M24 11.5v22M17.5 35.5h13M20 33.5h8M12.5 16.5h23M24 11.5a1.6 1.6 0 1 0 0-.01M13.5 16.5l-3.6 9.5h7.2zM34.5 16.5l-3.6 9.5h7.2zM9.9 26a3.6 3 0 0 0 7.2 0M30.9 26a3.6 3 0 0 0 7.2 0"/></svg><div><strong>Price Compare</strong><small>Buy well. Sell well.</small></div></div>';
 const EBAY = DESK_MENU.map((m) => m[0]);
-const HIDE = ['panduan', 'laporan', 'ai', ...EBAY]; // di phone, halaman ni dibuka dari Dashboard atau Settings
+const HIDE = ['panduan', 'laporan', 'ai', 'rendah', ...EBAY]; // di phone, halaman ni dibuka dari Dashboard atau Settings
 const BOOKS = ['resit', 'dokumen']; // di phone, dua halaman ni dibuka dari Money
 const setupCode = () => (backend.phone ? '' : /^#setup=([\w-]+)$/.exec(location.hash)?.[1] || '');
 // Link sekali guna: pemilik cipta kata laluan sendiri.
@@ -122,14 +124,14 @@ function login(why = '') {
 function render() {
   const pending = state.items.filter((i) => i.status === 'pending').length;
   document.body.classList.remove('locked');
-  const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && ['Team', 'eBay'].includes(m) ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'lulus', 'laku', 'resit', 'dokumen', 'laporan', ...EBAY].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : desk.badge(m[0])}</button>`)).join('');
+  const menu = MENU.map((m) => (typeof m === 'string' ? (backend.phone && ['Team', 'eBay'].includes(m) ? '' : `<span class="group">${m}</span>`) : backend.phone && ['ai', 'rendah', 'lulus', 'laku', 'resit', 'dokumen', 'laporan', ...EBAY].includes(m[0]) ? '' : `<button data-tab="${m[0]}" class="${BOOKS.includes(m[0]) || HIDE.includes(m[0]) ? 'far' : m[0] === 'duit' && BOOKS.includes(tab) ? 'near' : ''}" ${m[0] === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m[2]}"/></svg><span class="full">${m[1]}</span><span class="brief">${m[3] || m[1]}</span>${m[0] === 'lulus' && pending ? `<i>${pending}</i>` : desk.badge(m[0])}</button>`)).join('');
   if (menu !== drawn) { const at = document.activeElement?.closest('#nav button')?.dataset.tab; $('#nav').innerHTML = drawn = menu; if (at) $(`#nav [data-tab="${at}"]`)?.focus(); }
   const mode = $('#mode');
   mode.hidden = false;
   $('#badge').hidden = backend.phone; $('#badge').className = state.live ? 'live' : ''; $('#badge').textContent = state.live ? 'Live' : 'Simulation';
   if (backend.phone) { mode.hidden = state.saves; mode.textContent = 'Nothing you enter here will be saved. Open this page while signed in to Claude.'; }
   else mode.textContent = (state.live ? 'Live mode: approved products go straight onto the platform.' : 'Simulation mode: approving won\'t publish anything.') + (state.live || state.ebay.connected ? '' : ' Connect eBay in Settings when you are ready to sell.');
-  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || agent.views[tab] || desk.views[tab] || settings)();
+  (track.views[tab] || products.views[tab] || sold.views[tab] || books.views[tab] || guide.views[tab] || reports.views[tab] || agent.views[tab] || low.views[tab] || desk.views[tab] || settings)();
   sync();
 }
 let drawn = '';
@@ -219,13 +221,14 @@ const books = createBooks({ $, head, esc, money, api, run, refresh, toast, confi
 const track = createTrack({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, books, desk });
 const products = createProducts({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, visit });
 const agent = createAgentPage({ $, head, esc, money, api, run, refresh, toast, getState: () => state, BOX });
+const low = createLowPage({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, BOX });
 const reports = createReports({ $, head, api, run, refresh, toast, confirmBox, getState: () => state });
 const guide = createGuide({ $, head, esc, api, run, refresh, getState: () => state });
 const sold = createSold({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState: () => state, go: (t) => { tab = t; }, open: (id) => products.show(id), BOX });
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (people.click(b) || desk.click(b) || agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
+  if (people.click(b) || desk.click(b) || low.click(b) || agent.click(b) || reports.click(b) || guide.click(b) || books.click(b) || track.click(b) || sold.click(b) || products.click(b)) return;
   const d = b.dataset;
   if (d.period) { period = d.period; for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b); run(refresh); }
   else if (d.tab) { tab = d.tab; reports.leave(); desk.leave(); if (tab === 'laku') sold.reload(); if (tab === 'resit') books.changed(); products.close(); visit(); }

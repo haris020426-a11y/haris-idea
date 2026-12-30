@@ -87,10 +87,10 @@ test('simpan dan jadikan listing hanya bila disuruh', async (t) => {
   let s = (await call('GET', '/sold')).body.searches; assert.equal(s.length, 1); assert.equal(s[0].count, 3); assert.equal(s[0].groups[0].itemId, null);
   assert.equal((await call('GET', '/state')).body.items.length, 0);
   r = await call('POST', `/sold/${id}/use`, { key: s[0].groups[0].key, name: 'Lunch box besi aku' });
-  assert.equal(r.body.name, 'Lunch box besi aku'); assert.equal(r.body.analysis.ebayMedianUsd, 32); assert.equal(r.body.status, 'draft'); assert.equal(r.body.decision, 'proceed');
+  assert.equal(r.body.name, 'Lunch box besi aku'); assert.equal(r.body.analysis.ebayUsd, 32); assert.equal(r.body.status, 'draft'); assert.equal(r.body.decision, 'proceed');
   assert.deepEqual(r.body.listing.images, [], 'gambar penjual lain tak disalin'); 
   const own = r.body; assert.match(own.listing.description, /Lunch box besi aku[\s\S]*Material: steel/); assert.match(own.listing.description, /Capacity: 1.4L[\s\S]*Leakproof[\s\S]*Ships from Malaysia/);
-  assert.equal(own.listing.price, 31.36, 'harga ikut median terjual'); assert.ok(own.analysis.budget.most > own.analysis.budget.best);
+  assert.equal(own.listing.price, 32, 'harga ikut purata terjual'); assert.ok(own.analysis.budget.most > own.analysis.budget.best);
   assert.ok(own.missing.some((x) => /Add your cost/.test(x)), 'tanpa kos, tak boleh dihantar untuk kelulusan');
   assert.equal((await call('POST', `/items/${own.id}/submit`)).status, 400);
   let u = (await call('PATCH', `/items/${own.id}`, { costRm: 15, packedKg: 0.2 })).body; assert.equal(u.listing.price, u.analysis.recommended.price, 'harga ikut kos baru'); assert.ok(u.analysis.recommended.marginPct >= 30);
