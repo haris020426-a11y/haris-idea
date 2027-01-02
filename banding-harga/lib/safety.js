@@ -173,7 +173,7 @@ export function checkSafety(it, { items = [], peers = twins(items), stock = null
   if (it.target !== 'ebay') return null;
   const l = it.listing; const ready = it.decision === 'proceed'; const facts = [...(it.facts?.features || []), ...(it.facts?.box || [])];
   const named = ready ? l.title || it.name : it.name; const text = ready ? [l.title, l.description, ...Object.values(l.aspects || {}), ...facts].join(' \n ') : it.name;
-  const { stop, care } = checkKind(named); const carrier = it.carryOk ? null : carryOf(named); if (carrier) care.push({ text: carrier.text, policy: 'carrier' }); const tip = []; const add = (out, t, policy) => { if (!out.some((x) => x.text === t)) out.push({ text: t, policy }); };
+  const { stop, care } = checkKind(named); const carrier = it.carryOk ? null : carryOf(named); if (carrier) care.push({ text: carrier.text, policy: 'carrier', level: carrier.level }); const tip = []; const add = (out, t, policy) => { if (!out.some((x) => x.text === t)) out.push({ text: t, policy }); };
   if (ready) {
     // Perkataan tiruan dalam penerangan, bukan tajuk sahaja.
     const has = readText(text);

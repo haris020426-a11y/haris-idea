@@ -3,6 +3,7 @@
 import { UserError, str } from './core.js';
 import { averageOf, pickPrice } from './average.js';
 import { CATS, alikeTo, closest, daysAgo, shopWords, timesFor, unitsIn } from './sold.js';
+import { carryOf } from './carry.js';
 import { checkKind } from './safety.js';
 import { nowLocal } from './ledger.js';
 import { GOAL, WAYS, priceBy, priceForMargin, profitAt } from './pricing.js';
@@ -223,7 +224,7 @@ export function createAgent({ db, save, tools, ebay, affiliate, reader, now = no
     const t = s.tries; return !(t?.day === today() && (t.n >= 3 || Date.now() - t.at < 36e5));
   }
 
-  const show = () => { const { on, hour, maxCost, minProfit, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minProfit, minRoi, postRm: db.settings.shopeePostRm || 0, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r) })), low: a().low.length, compared: db.compared || null, runs, ranToday: lastDay === today(), running: Boolean(running), team: others().length > 0, hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
+  const show = () => { const { on, hour, maxCost, minProfit, minRoi, perDay, ask, runs, lastDay } = a(); return { on, hour, maxCost, minProfit, minRoi, postRm: db.settings.shopeePostRm || 0, perDay, full: FULL, ask: ask.filter((r) => !bad(r)).map((r) => ({ ...r, limit: cap(r), ...tools.saleOf(r), carrier: carryOf(r.title)?.level })), low: a().low.length, compared: db.compared || null, runs, ranToday: lastDay === today(), running: Boolean(running), team: others().length > 0, hasEbay: ebay.hasKeys, hasShopee: affiliate.hasKeys, hasClaude: Boolean(reader?.hasKey) }; };
   return {
     show,
     state: () => ({ on: Boolean(db.agent?.on), waiting: drafts().length, asks: (db.agent?.ask || []).filter((r) => !bad(r)).length, low: (db.agent?.low || []).length }),

@@ -1,6 +1,6 @@
 // CPaSS shipping: sediakan setiap butiran borang CPaSS untuk disalin, dan jejak langkah, kos serta baki.
 // Quote, label dan pickup tetap ditekan oleh kau di CPaSS, sebab CPaSS tiada sambungan untuk app luar.
-import { bones, web } from './ui.js';
+import { bones, carrierTag, web } from './ui.js';
 const SITE = 'https://cpass.ebay.com/my/'; const TRACK = 'https://globalshipping.orangeconnex.asia/my/trackingPage?trackingnumber=';
 const NEXT = { ready: 'Sync in CPaSS', quote: 'Get a quote', label: 'Print the label', pickup: 'Book the pickup', sent: 'Waiting for tracking on eBay' };
 const KEEP = ['name', 'origin', 'hs', 'netKg']; const BOX = ['l', 'w', 'h', 'kg'];
@@ -9,7 +9,7 @@ const out = (url, text, cls = 'btn') => `<a class="${cls}" href="${url}" target=
 export function createCpassPage({ $, esc, money, api, run, refresh, toast, confirmBox, getState, when, pic, tile, s, here, show, apply, tell, shipBox }) {
   const main = $('#main'); const typed = {}; let open = ''; let prep = ''; let trip = null; let tripFail = ''; let tripAt = 0;
   // Yang sedang ditaip kekal walaupun halaman dilukis semula, sehingga disimpan.
-  const val = (form, name, v) => typed[form]?.[name] ?? v ?? ''; const near = (c) => `<span class="tag late">${c.level === 'no' ? '! Carrier may refuse' : '! Ask the carrier'}</span>`;
+  const val = (form, name, v) => typed[form]?.[name] ?? v ?? ''; const near = (c) => carrierTag(c.level);
   const list = () => { const p = getState().policy?.carrier; return p ? ` <a href="${esc(web(p.url))}" target="_blank" rel="noopener noreferrer">${esc(p.name)} ↗</a>` : ''; };
   const field = (form, name, label, v, attrs, hint = '', wide = '') => `<div class="copy ${wide}"><label>${label}<input name="${name}" value="${esc(val(form, name, v))}" autocomplete="off" ${attrs}></label><button type="button" data-cpass-copy="${name}" aria-label="Copy ${label.toLowerCase()}">Copy</button>${hint ? `<small>${hint}</small>` : ''}</div>`;
   const fixed = (label, v) => `<div class="copy"><label>${label}<input value="${esc(v)}" readonly></label><button type="button" data-clip="${esc(v)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>`;

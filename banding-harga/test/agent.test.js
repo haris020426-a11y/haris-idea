@@ -54,6 +54,8 @@ test('barang kesihatan dibenarkan dengan amaran; ubat preskripsi, produk seks da
   await a.call('POST', '/agent/run'); const r = await a.done(); assert.deepEqual(r.ask.map((x) => x.title), [list[0].title]); assert.equal(r.runs[0].skipped.rules, 5);
   const made = (await a.call('POST', '/agent/price', { id: r.ask[0].id, price: 6, kg: 0.1 })).body; assert.ok(made.result.made); const it = (await a.items())[0];
   assert.equal(it.status, 'draft'); assert.ok(it.safety.care.some((x) => x.policy === 'drugs' || /Health products/.test(x.text)), 'amaran kekal pada draf'); assert.equal(a.sent(), 0);
+  // Barang yang Orange Connex tak bawa tetap dipilih. Ia cuma ditanda, dan tak pernah menghalang.
+  assert.equal(r.ask[0].carrier, 'no'); assert.equal(it.safety.care.find((x) => x.policy === 'carrier').level, 'no'); assert.ok(!it.missing.some((m) => /Orange Connex|carrier/i.test(m)), 'amaran tak menghalang');
 });
 test('barang yang terlalu mahal ditimbang semula sebaik had dinaikkan, tak perlu tunggu seminggu', async (t) => {
   const a = await start(t, { affiliate: { hasKeys: false }, ebay: { fromMalaysia: async ({ category }) => ({ rows: category === 6028 ? [row(21, 'Steel lunch box 1.4L three tier', 70)] : [], checked: 1, missed: 0 }) } });

@@ -128,7 +128,7 @@ CPaSS (cpass.ebay.com) ialah laman penghantaran eBay. Ia tiada API untuk app lua
 - **Country of origin** mesti negara sebenar barang dibuat. App tak isi "Malaysia" sendiri, sebab borang kastam yang salah boleh buat parcel ditahan.
 - **Orange Connex balance**: taip baki yang CPaSS tunjuk. App tolak setiap quote selepas tu, dan beritahu bila baki tak cukup untuk parcel yang menunggu.
 - Selepas dua quote, app cadangkan **Extra per parcel** yang lebih tepat. Ia hanya berubah bila kau tekan.
-- **Carrier may refuse**: Orange Connex ada senarai barang yang mereka tak bawa, termasuk ubat, salap, makanan, minyak wangi, lilin dan pisau. App beri amaran ikut tajuk, tapi tak halang. Kalau kau dah tanya dan mereka terima, tekan **They accept it**. Senarai dibaca pada 2 Jan 2027.
+- **Carrier may refuse**: Orange Connex ada senarai barang yang mereka tak bawa, termasuk ubat, salap, makanan, minyak wangi, lilin dan pisau. App beri amaran ikut tajuk, tapi tak halang. Tanda yang sama keluar dalam Daily AI dan Approvals, dan Daily AI tetap pilih barang tu. Kalau kau dah tanya dan mereka terima, tekan **They accept it**. Senarai dibaca pada 2 Jan 2027.
 - Nama dan alamat pembeli tak ditunjuk dan tak disimpan, sebab CPaSS ambil terus dari eBay.
 
 ## Price monitor: harga ikut keputusan kau

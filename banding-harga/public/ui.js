@@ -43,6 +43,9 @@ export function pushTag(p) {
   return `<span class="tag ${tone}" title="${why(p)}">${p.level === 'first' ? '▲ ' : ''}${text} · ${p.score}</span>`;
 }
 export const CHECK = { ok: ['ok', '✓ Healthy profit'], care: ['late', '! Check the price'], stop: ['bad', '✕ Not worth it'] };
+// Orange Connex mungkin tak bawa barang ni. Tanda saja, tak pernah menghalang.
+export const carrierTag = (level) => (level ? `<span class="tag late">${level === 'no' ? '! Carrier may refuse' : '! Ask the carrier'}</span>` : '');
+export const carrierOf = (it) => it.safety?.care?.find((x) => x.policy === 'carrier')?.level;
 export const checkTag = (c) => (c ? `<span class="tag ${CHECK[c.level][0]}">${CHECK[c.level][1]}</span>` : '');
 
 // Susunan. get(x) beri nombor yang sama untuk listing, barang carian dan barang yang perlu harga.
