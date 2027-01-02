@@ -39,6 +39,7 @@ test('pembawa: ubat, makanan, pisau dan lilin ditanda; barang lain tak diganggu,
   for (const n of [VIT_T, '6x Monkey Holding White Balm 18g', 'Rohto Extra Cool Eye Drops 13mL', 'Panadol ActiFast 100 tablets', 'A1 Sweet Prune Powder 3 Packs', 'Scented candle lavender', 'Kitchen knife stainless 8 inch', 'Eau de parfum EDP 50ml']) assert.equal(level(n), 'no', n);
   for (const n of ['Bluetooth speaker JBL', '2x 100 BD Alcohol Swabs', 'JRL Black Straight Edge Razor', 'Malaysia 1 ringgit banknote 1967']) assert.equal(level(n), 'ask', n);
   for (const n of [POST_T, 'Steel lunch box blue 1L', 'Candle jars 12 pcs empty glass', 'Knife sharpener', 'Acne-Aid Cleansing Soap Bar 100g', 'Darlie Toothpaste 250g', 'Baseus Wired Earphones', 'G-Shock DW5600 Band Bezel Set', 'Pineapple Tart Cookies Cutter', 'Battery holder case', '']) assert.equal(level(n), null, n);
+  assert.match(carryOf('Loki (2021–2023) – Complete TV Series - Fan Made').text, /unlicensed copy/); assert.equal(level('USB desk fan 8 inch'), null);
   assert.ok(![...checkKind('Scented candle lavender').stop, ...checkKind('Scented candle lavender').care].some((x) => x.policy === 'carrier'), 'pemilihan Daily AI guna checkKind, jadi amaran pembawa tak masuk di situ');
 });
 

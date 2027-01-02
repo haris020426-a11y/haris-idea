@@ -30,7 +30,9 @@ const FOOD = w('seasoning|noodles?|asam|prunes?|dried fruits?|biscuits?|cookies?
 export const carryOf = memo((name) => {
   const t = String(name || ''); const out = (level, what) => ({ level, what, text: level === 'no' ? `Orange Connex, the carrier behind CPaSS, lists ${what} as items it doesn't carry. Ask them before you sell or ship this.` : `Orange Connex, the carrier behind CPaSS, doesn't carry ${what}. Ask them whether this one is allowed.` });
   for (const [level, re, what, unless] of RULES) if (re.test(t) && !(unless && unless.test(t))) return out(level, what);
-  const kinds = checkKind(t).care.map((x) => x.policy); const drug = (kinds.some((k) => k === 'drugs' || k === 'tainted') || suggestHs(t)?.code === '3004.90') && !WASH.test(t);
+  const seen = checkKind(t); const kinds = seen.care.map((x) => x.policy);
+  if (seen.stop.some((x) => x.policy === 'fake')) return { level: 'no', what: 'copies', text: 'This title describes an unlicensed copy. Orange Connex lists copied goods as items it doesn\'t carry, eBay bans them, and customs can seize the parcel.' };
+ const drug = (kinds.some((k) => k === 'drugs' || k === 'tainted') || suggestHs(t)?.code === '3004.90') && !WASH.test(t);
   if (drug && VITAMIN.test(t)) return out('no', 'medicines and food products, which can include vitamins and supplements,');
   if (drug) return out('no', 'medicines, ointments and medicated patches');
   if (kinds.includes('food') || (FOOD.test(t) && !HOLDS.test(t) && !w('cutters?|press|pan|tray|tool').test(t))) return out('no', 'food and drinks');
