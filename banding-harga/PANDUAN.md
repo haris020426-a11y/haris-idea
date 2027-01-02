@@ -114,6 +114,23 @@ Guna gambar sendiri atau yang kau ada kebenaran.
 - **Duti US** dicaj oleh Orange Connex kepada kau, ditambah 4.5% yuran proses. Isi peratusnya dalam **Settings** (salin dari SpeedPAK Seller Portal). Selagi kosong, app beri amaran dan untung yang ditunjuk belum tolak duti.
 - Kadar naik? Isi **Add to SpeedPAK rates (%)** dalam Settings. Jadual kadar ada dalam `lib/shipping.js`.
 
+## CPaSS shipping: sediakan parcel dan label
+
+CPaSS (cpass.ebay.com) ialah laman penghantaran eBay. Ia tiada API untuk app luar, jadi **Quote**, label dan pickup tetap kau tekan di CPaSS. App sediakan semua yang borang CPaSS minta dan jejak setiap order.
+
+1. Buka **CPaSS shipping** di menu, atau tekan **Prepare parcel** pada satu order di **Orders**.
+2. Isi nama barang dalam English, negara asal, HS code, berat dan saiz, kemudian tekan **Save details**. Butiran ni diingat untuk order seterusnya bagi barang yang sama.
+3. Tekan **Copy** di sebelah setiap ruang dan tampal dalam CPaSS. **Copy all** menyalin semuanya sebagai satu senarai.
+4. Selepas tekan Quote di CPaSS, taip harganya dalam app. App tunjuk beza dengan jangkaan, dan boleh masukkan kos tu dalam **Money** sebagai postage bila kau tekan.
+5. Simpan nombor tracking dan tarikh pickup. Bila eBay dah tunjuk tracking, order tu keluar sendiri dari senarai.
+
+- **HS code** ialah cadangan ikut nama barang. Semak dengan ikon kompas dalam CPaSS sebelum guna.
+- **Country of origin** mesti negara sebenar barang dibuat. App tak isi "Malaysia" sendiri, sebab borang kastam yang salah boleh buat parcel ditahan.
+- **Orange Connex balance**: taip baki yang CPaSS tunjuk. App tolak setiap quote selepas tu, dan beritahu bila baki tak cukup untuk parcel yang menunggu.
+- Selepas dua quote, app cadangkan **Extra per parcel** yang lebih tepat. Ia hanya berubah bila kau tekan.
+- **Carrier may refuse**: Orange Connex ada senarai barang yang mereka tak bawa, termasuk ubat, salap, makanan, minyak wangi, lilin dan pisau. App beri amaran ikut tajuk, tapi tak halang. Kalau kau dah tanya dan mereka terima, tekan **They accept it**. Senarai dibaca pada 2 Jan 2027.
+- Nama dan alamat pembeli tak ditunjuk dan tak disimpan, sebab CPaSS ambil terus dari eBay.
+
 ## Price monitor: harga ikut keputusan kau
 
 - App banding setiap listing live dengan purata penjual lain di ebay.com, sekali sehari, dan cadangkan harga.
@@ -337,5 +354,7 @@ Nama, alamat dan username pembeli tak disimpan. Kalau suatu hari nanti disimpan,
 Logik dikongsi dalam `lib/core.js`. Versi phone guna `phone/index.html` dan `phone/backend.js`, serta fail lain dari `public` dan `lib`. Senarai fail `lib` ikut apa yang diimport oleh `lib/core.js` (termasuk `lib/memo.js`), dan tiada satu pun boleh guna modul `node:`.
 
 Keselamatan: `lib/guard.js` (sesi, peranti, had cubaan), `lib/auth.js` (kata laluan), `lib/otp.js` dan `lib/qr.js` (dua langkah), `lib/seal.js` (sulitkan token dan key), `lib/store.js` (tulis selamat, backup, pemulihan), `lib/fetchimage.js` (gambar dari pautan luar). Pautan daripada data mesti melalui `web()` dalam `public/ui.js`. Kelajuan: `lib/site.js` (fail app dalam memori, alamat `/v/<cap>/` yang disimpan browser), `lib/memo.js`. Ujiannya dalam `test/security.test.js` dan `test/store.test.js`.
+
+CPaSS: `lib/cpass.js` (butiran parcel, langkah, baki), `lib/hs.js` (cadangan HS code, disemak dengan jadual rasmi AS), `lib/carry.js` (senarai Orange Connex), `public/cpass.js`. Ujiannya dalam `test/cpass.test.js`.
 
 Pembaca resit: `lib/receipts.js` (Claude Messages API, `claude-opus-5-6`, key `ANTHROPIC_API_KEY`). Pengiraan dan peraturan dokumen: `lib/books.js`.

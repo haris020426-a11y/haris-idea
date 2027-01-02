@@ -123,6 +123,7 @@ export function createEbay(cfg, store, { wait = (ms) => new Promise((r) => setTi
     async ship(orderId, { lines, carrier, tracking }) {
       await mine('Send tracking to eBay', `${api}/sell/fulfillment/v1/order/${encodeURIComponent(orderId)}/shipping_fulfillment`, { method: 'POST', body: { lineItems: lines, shippedDate: new Date().toISOString(), shippingCarrierCode: carrier, trackingNumber: tracking } });
     },
+    async shipments(orderId) { return (await mine('eBay tracking', `${api}/sell/fulfillment/v1/order/${encodeURIComponent(orderId)}/shipping_fulfillment`)).fulfillments || []; },
     async funds() { return mine('eBay balance', `${apiz}/sell/finances/v1/seller_funds_summary`, { headers: { 'X-EBAY-C-MARKETPLACE-ID': market } }); },
     async payouts() { return (await mine('eBay payouts', `${apiz}/sell/finances/v1/payout?limit=20`, { headers: { 'X-EBAY-C-MARKETPLACE-ID': market } })).payouts || []; },
     async standards() { return (await mine('eBay seller level', `${api}/sell/analytics/v1/seller_standards_profile`)).standardsProfiles || []; },

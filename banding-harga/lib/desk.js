@@ -8,6 +8,7 @@ import { draftReply, plain, understand } from './reply.js';
 import { offEbay } from './safety.js';
 import { sellersOf } from './rivals.js';
 import { averageUsd } from './pricing.js';
+import { createCpass } from './cpass.js';
 
 const ORDER = ['bad', 'lower', 'raise', 'none', 'own', 'ok']; const FRESH = 5 * 60000; const WATCH = 50; const READY = 10; const MONTH = 720; // jam
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -49,6 +50,8 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
     return { id: str(o.orderId, 60), at: o.creationDate, state, lines, totalRm: round2(totalRm), profitRm: known && lines.length ? round2(totalRm - feeRm - costRm) : null, due, late: state === 'ship' && Boolean(due) && Date.parse(due) < now, soon: state === 'ship' && Boolean(due) && Date.parse(due) >= now && Date.parse(due) - now < 2 * 864e5 };
   }
   const orderList = async () => (await orders()).map(orderOf).sort((a, b) => (b.state === 'ship') - (a.state === 'ship') || (a.state === 'ship' ? String(a.due || '9').localeCompare(String(b.due || '9')) : String(b.at).localeCompare(String(a.at))));
+
+  const cpass = createCpass({ db, save, tools, ebay, orders, orderOf, stateOf, itemOf, live, keep, quietly });
 
   // ---- Mesej
   // eBay tak beritahu siapa "kau" dalam perbualan. Nama kedai ada pada order; kalau tiada, ia nama yang muncul dalam semua perbualan.
@@ -205,13 +208,14 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
 
   // ---- Ringkasan untuk Dashboard: angka, dan apa yang patut dibuat dulu.
   async function summary() {
-    const out = { connected: Boolean(ebay.connected), extra: Boolean(ebay.extra), active: live().length, sales: null, orders: null, ship: 0, late: 0, unread: null, replies: 0, prices: 0, stock: 0, ads: Object.keys(db.ads || {}).length, error: null, todo: [] }; const add = (rank, text, tab) => out.todo.push({ rank, text, tab }); const s = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+    const out = { connected: Boolean(ebay.connected), extra: Boolean(ebay.extra), active: live().length, sales: null, orders: null, ship: 0, late: 0, unread: null, replies: 0, prices: 0, stock: 0, cpass: null, ads: Object.keys(db.ads || {}).length, error: null, todo: [] }; const add = (rank, text, tab) => out.todo.push({ rank, text, tab }); const s = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
     if (out.connected) {
       const [o, t, k] = await Promise.all([quietly(orderList), out.extra ? quietly(talkList) : {}, quietly(stockList)]);
       if (o.value) {
         const month = o.value.filter((x) => ['ship', 'sent'].includes(x.state) && Date.now() - Date.parse(x.at) < 30 * 864e5); const ship = o.value.filter((x) => x.state === 'ship');
         Object.assign(out, { sales: round2(month.reduce((n, x) => n + x.totalRm, 0)), orders: month.length, ship: ship.length, late: ship.filter((x) => x.late).length }); const buy = ship.filter((x) => x.lines.some((l) => l.buy)).length;
         if (out.late) add(0, `${s(out.late, 'order')} past the shipping date`, 'order'); if (buy) add(1, `${s(buy, 'order')} for items you don't have in hand yet`, 'order'); else if (ship.length && !out.late) add(3, `${s(ship.length, 'order')} to ship`, 'order');
+        out.cpass = cpass.brief(await orders()); if (out.cpass.short) add(2, 'Your Orange Connex balance won\'t cover the parcels waiting', 'cpass'); if (out.cpass.refuse) add(2, `${s(out.cpass.refuse, 'live listing')} Orange Connex may refuse to carry`, 'cpass');
       }
       if (t.value) { out.unread = t.value.reduce((n, x) => n + x.unread, 0); const wait = t.value.filter((x) => x.waiting && x.hours <= MONTH); out.replies = wait.length; const hot = wait.filter((x) => x.urgency === 3).length; if (hot) add(1, `${s(hot, 'buyer')} with a problem ${hot === 1 ? 'is' : 'are'} waiting for you`, 'mesej'); else if (wait.length) add(2, `${wait.length} ${wait.length === 1 ? 'reply' : 'replies'} ready for you to approve`, 'mesej'); }
       if (k.value) { const low = k.value.filter((x) => ['bad', 'care'].includes(x.level)); out.stock = low.length; if (low.length) add(4, `${s(low.length, 'live listing')} without enough stock`, 'stok'); }
@@ -258,6 +262,8 @@ export function createDesk({ db, save, tools, ebay, reader, isLive }) {
         await ebay.ship(o.orderId, { carrier, tracking, lines: o.lineItems.map((l) => ({ lineItemId: l.lineItemId, quantity: Number(l.quantity) || 1 })) }); forget('orders'); return { ok: true };
       });
     }
+    if (p === '/api/desk/cpass/allow' && post) return cpass.allow(b);
+    if (/^\/api\/desk\/cpass(?:\/|$)/.test(p)) { need(); return cpass.route(m, p, b); }
     if (p === '/api/desk/analytics' && get) { need(); return analytics(); }
     const sp = /^\/api\/desk\/sales\/([\w~-]{3,24})$/.exec(p); if (sp && get) { need(); return sales(sp[1]); }
     if (p === '/api/desk/prices' && get) return { hasKeys: Boolean(ebay.hasKeys), rates: tools.rates(), rows: live().map(advise).sort((x, y) => ORDER.indexOf(x.level) - ORDER.indexOf(y.level)) };

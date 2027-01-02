@@ -24,8 +24,8 @@ const bricks = nth(/(?<![\w.])(\d{3,4})\s*(?:pcs|pieces?)(?![a-z])/i, 5000);
 const plates = nth(/(?<![\w.])(\d{1,2})[\s-]*(?:pcs|pc|pieces?)(?![a-z])/i, 60);
 
 // ---- Syarat tambahan ----
-const BIKE = /^(?!.*(?:motor|honda|yamaha|suzuki|kawasaki|toyota|nissan|proton)).*(?<![a-z])(?:bmx|mtb|bicycle|bike|cycling)(?![a-z])/i;
-const MOTO = /(?<![a-z])(?:motorcycle|motorbike|yamaha|kawasaki|suzuki|honda (?:c\d|cb|ct|ex|wave|cub)|vespa|modenas)/i;
+export const BIKE = /^(?!.*(?:motor|honda|yamaha|suzuki|kawasaki|toyota|nissan|proton)).*(?<![a-z])(?:bmx|mtb|bicycle|bike|cycling)(?![a-z])/i;
+export const MOTO = /(?<![a-z])(?:motorcycle|motorbike|yamaha|kawasaki|suzuki|honda (?:c\d|cb|ct|ex|wave|cub)|vespa|modenas)/i;
 const TINY = /1[:/]64(?!\d)|hot ?wheels|matchbox|mini ?gt|kaido|pop ?race|tomica/i;
 // Set tayar dan rim kecil untuk kereta 1:64. Kereta 1:64 yang bertayar getah bukan set tayar.
 const RIMS = { test: (t) => /(?<!hot )(?<![a-z])(?:wheels|tires?|tyres?|rims?|axles?)(?![a-z])/i.test(t) || /carrubber wheels/i.test(t) };
@@ -138,7 +138,7 @@ const words = memo((s) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w)
 export function gramsIn(text) { const [m, x] = [...String(text || '').matchAll(HEAVY)]; const g = m ? Math.round((grams(m) + (/^(?:lb|pound)/i.test(m[2]) && /^o/i.test(x?.[2]) ? grams(x) : 0)) * 10) / 10 : 0; /* "1 lb 2 oz" */ return g >= 1 && g <= 30000 ? g : null; }
 
 // Bahagian utama tajuk: "Strap for Casio" ialah tali, bukan jam.
-const mainPart = (t) => { const s = t.replace(/^[^a-z0-9]*(?:(?:fits?|for|new|nos|genuine)\s+)+/i, ''); return s.split(/(?<![a-z])(?:for|untuk|with|dengan|w\/|fits?|free)(?![a-z])/i)[0] || s; };
+export const mainPart = (t) => { const s = t.replace(/^[^a-z0-9]*(?:(?:fits?|for|new|nos|genuine)\s+)+/i, ''); return s.split(/(?<![a-z])(?:for|untuk|with|dengan|w\/|fits?|free)(?![a-z])/i)[0] || s; };
 function byRule(part, full) { for (const r of RULES) { if (!r.re.test(part) || (r.also && !r.also.test(full))) continue; const n = (r.n || count)(full); if (n) return { ...r, times: n }; } return null; }
 // Kata paling akhir biasanya barang itu sendiri; frasa panjang menang kalau bertindih.
 function byType(part) {

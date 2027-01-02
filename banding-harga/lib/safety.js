@@ -1,9 +1,11 @@
 // Semakan keselamatan eBay: tunjuk apa yang boleh buat listing dibuang atau akaun disekat, sebelum kau luluskan.
 // Setiap peraturan ikut halaman polisi eBay sendiri (disemak 29 Dis 2026). Ini semakan perkataan, bukan jaminan daripada eBay.
 import { memo } from './memo.js';
+import { carryOf } from './carry.js';
 const HELP = 'https://www.ebay.com/help/';
 const P = (path, name) => ({ name, url: HELP + path });
 export const POLICY = {
+  carrier: { name: 'Orange Connex list', url: 'https://globalshipping.orangeconnex.asia/my/prohibitedGuide' }, // bukan peraturan eBay: senarai pembawa di sebalik CPaSS, dibaca 2 Jan 2027
   fake: P('policies/prohibited-restricted-items/counterfeit-item-policy?id=4276', 'Counterfeit policy'),
   brand: P('policies/listing-policies/selling-policies/intellectual-property-vero-program?id=4349', 'Intellectual property policy'),
   photo: P('policies/listing-policies/images-text-policy?id=4240', 'Images, videos and text policy'),
@@ -171,7 +173,7 @@ export function checkSafety(it, { items = [], peers = twins(items), stock = null
   if (it.target !== 'ebay') return null;
   const l = it.listing; const ready = it.decision === 'proceed'; const facts = [...(it.facts?.features || []), ...(it.facts?.box || [])];
   const named = ready ? l.title || it.name : it.name; const text = ready ? [l.title, l.description, ...Object.values(l.aspects || {}), ...facts].join(' \n ') : it.name;
-  const { stop, care } = checkKind(named); const tip = []; const add = (out, t, policy) => { if (!out.some((x) => x.text === t)) out.push({ text: t, policy }); };
+  const { stop, care } = checkKind(named); const carrier = it.carryOk ? null : carryOf(named); if (carrier) care.push({ text: carrier.text, policy: 'carrier' }); const tip = []; const add = (out, t, policy) => { if (!out.some((x) => x.text === t)) out.push({ text: t, policy }); };
   if (ready) {
     // Perkataan tiruan dalam penerangan, bukan tajuk sahaja.
     const has = readText(text);

@@ -242,11 +242,11 @@ export function createProducts({ $, head, esc, money, api, run, refresh, toast, 
   const rule = (k) => { const p = k && getState().policy?.[k]; return p ? ` ${ext(p.url, `${esc(p.name)} ↗`)}` : ''; };
   function safety(it) {
     const s = it.safety; if (!s) return ''; const v = getState().vouch || {}; const lock = locked(it) ? 'disabled' : '';
-    const line = (tone, mark) => (x) => `<li class="state ${tone}"><b aria-hidden="true">${mark}</b><span>${esc(x.text)}${rule(x.policy)}</span></li>`;
-    return `<div class="bar"><h3>${s.full ? 'What eBay may object to' : 'Is this allowed on eBay?'}</h3><span class="tag ${RISK[s.level][0]}">${RISK[s.level][1]}</span></div>
+    const line = (tone, mark) => (x) => `<li class="state ${tone}"><b aria-hidden="true">${mark}</b><span>${esc(x.text)}${rule(x.policy)}${x.policy === 'carrier' && !getState().phone ? ` <button class="link" data-cpass-allow="${it.id}">They accept it</button>` : ''}</span></li>`;
+    return `<div class="bar"><h3>${s.full ? `What eBay ${s.care.some((x) => x.policy === 'carrier') ? 'or the carrier ' : ''}may object to` : 'Is this allowed on eBay?'}</h3><span class="tag ${RISK[s.level][0]}">${RISK[s.level][1]}</span></div>
       ${s.stop.length || s.care.length || s.tip.length ? `<ul class="risks">${s.stop.map(line('stop', '✕')).join('')}${s.care.map(line('care', '!')).join('')}${s.tip.map(line('idea', '+')).join('')}</ul>` : ''}
       ${s.full ? `<h4>Only you can confirm these</h4>${Object.entries(v).map(([k, t]) => `<label class="check"><input type="checkbox" name="v.${k}" ${s.vouch.includes(k) ? 'checked' : ''} ${lock}><span>${esc(t)}${rule({ stock: 'drop', photos: 'photo', real: 'fake' }[k])}</span></label>`).join('')}` : ''}
-      <p class="mute">The app checks words and numbers. It can't see whether an item is genuine, and it can't promise eBay will agree. <button class="link" data-tab="panduan">Open the seller guide</button></p>`;
+      ${it.carryOk ? `<p class="mute">You confirmed that Orange Connex accepts this item. ${getState().phone ? '' : `<button class="link" data-cpass-allow="${it.id}" data-on="no">Undo</button>`}</p>` : ''}<p class="mute">The app checks words and numbers. It can't see whether an item is genuine, and it can't promise eBay will agree. <button class="link" data-tab="panduan">Open the seller guide</button></p>`;
   }
   function preview(it) {
     const l = it.listing;

@@ -175,6 +175,7 @@ export function createCore({ db, save, photos, ebay, shopee, affiliate, isLive, 
       return { ready: Boolean(a.ready), market: a.market, now: a.chosen || null, breakEven: a.breakEven ?? null, costRm: a.ready ? a.totalCostRm : null, buyRm: a.ready ? round2(a.costRm + (a.postRm || 0)) : null, low: a.ready ? agentPrice(a, goal(), 'ebay', rules(), true) : null, goal: goal() };
     },
     stock: (id) => stockOf(db.ledger, id).onHand,
+    spend: (x) => addEntry({ ...x, type: 'expense' }),
     seenOf,
     async gather({ take = 100, ...opts }) {
       const parts = await everyCategory(take, opts); const rows = rankActive(parts.flatMap((x) => x.rows)); const rank = new Map(rows.map((r) => [r.id, dress(r).push.score]));

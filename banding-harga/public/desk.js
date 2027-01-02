@@ -2,14 +2,16 @@
 import { trend } from './chart.js';
 import { beforeOf, datesOf, labelOf, lastOf, nameOf } from './span.js';
 import { bones, fullDay, web } from './ui.js';
-const PATH = { mesej: '/desk/messages', order: '/desk/orders', analitik: '/desk/analytics', harga: '/desk/prices', iklan: '/desk/marketing', bayaran: '/desk/payouts', stok: '/desk/stock', papan: '/desk' };
+import { createCpassPage } from './cpass.js';
+const PATH = { mesej: '/desk/messages', order: '/desk/orders', analitik: '/desk/analytics', harga: '/desk/prices', iklan: '/desk/marketing', bayaran: '/desk/payouts', stok: '/desk/stock', cpass: '/desk/cpass', papan: '/desk' };
 const LEVEL = { bad: ['late', '! Act now'], lower: ['late', 'Lower the price'], raise: ['late', 'Room to raise'], care: ['late', '! Check'], ok: ['ok', '✓ Good'], own: ['', 'Your choice'], none: ['', 'No advice yet'] };
 const STATE = { ship: ['late', 'To ship'], sent: ['ok', '✓ Shipped'], cancelled: ['', 'Cancelled'], unpaid: ['', 'Waiting for payment'] };
 const ICON = {
   mesej: 'M4 5h16v11H9l-5 4z', stok: 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10', order: 'M3 4h3l2.5 11h10L21 7H7M9 20a1 1 0 1 0 0-.01M17 20a1 1 0 1 0 0-.01',
+  cpass: 'M2 7h12v9H2zM14 10h4l3 3v3h-7M6 19a1.5 1.5 0 1 0 0-.01M17 19a1.5 1.5 0 1 0 0-.01',
   analitik: 'M4 20V11M10 20V6M16 20v-6M3 9l6-5 5 4 7-5', harga: 'M3 4h8l10 10-7 7L4 11zM8 8.5a.6.6 0 1 0 0-.01', iklan: 'M4 10v4h3l9 5V5L7 10zM19 9.5a4 4 0 0 1 0 5', bayaran: 'M3 7h18v12H3zM3 11h18M16 15h2',
 };
-export const DESK_MENU = [['mesej', 'Customer service', 'Messages'], ['order', 'Orders'], ['analitik', 'Sales analytics', 'Analytics'], ['harga', 'Price monitor', 'Prices'], ['iklan', 'Marketing'], ['bayaran', 'Payouts']].map(([k, name, brief]) => [k, name, ICON[k], brief]);
+export const DESK_MENU = [['mesej', 'Customer service', 'Messages'], ['order', 'Orders'], ['cpass', 'CPaSS shipping', 'CPaSS'], ['analitik', 'Sales analytics', 'Analytics'], ['harga', 'Price monitor', 'Prices'], ['iklan', 'Marketing'], ['bayaran', 'Payouts']].map(([k, name, brief]) => [k, name, ICON[k], brief]);
 
 export function createDeskPages({ $, head, esc, money, api, run, refresh, toast, confirmBox, getState, BOX, spans, now: tabNow, visit }) {
   const main = $('#main'); const got = {}; const fail = {}; const last = {}; const typed = {}; let talk = null; let editing = ''; let writing = false; let claudeError = ''; let sift = 'all'; let pend = '';
@@ -35,7 +37,7 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   const page = (k, full, what, title, draw, tools = again) => () => {
     const shut = gate(full, what); const show = () => { if (tabNow() !== k) return; main.innerHTML = fail[k] ? `<section><p class="hint">${esc(fail[k])}</p><div class="actions"><button data-desk-fresh>Try again</button></div></section>${got[k] ? draw(got[k]) : ''}` : got[k] ? draw(got[k]) : bones(4); after[k]?.(); };
     head(title, shut ? '' : tools); if (shut) { main.innerHTML = shut; return; }
-    show(); const was = JSON.stringify(got[k]) + fail[k]; load(k).then(() => { if (JSON.stringify(got[k]) + fail[k] !== was && !document.activeElement?.matches('textarea, main input')) show(); });
+    show(); const was = JSON.stringify(got[k]) + fail[k]; load(k).then(() => { if (JSON.stringify(got[k]) + fail[k] !== was && !document.activeElement?.matches('textarea, main input, main select')) show(); });
   };
   const after = {};
 
@@ -102,11 +104,11 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
       <section><div class="bar"><h3>Orders</h3><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['ship', 'To ship'], ['sent', 'Shipped'], ['cancelled', 'Cancelled']].map(([k, l]) => `<button data-order-sift="${k}" aria-pressed="${k === sift}">${l}</button>`).join('')}</div></div>${rows.length ? rows.slice(0, 100).map((r) => row(r, d.extra)).join('') : '<p class="mute empty">No orders here.</p>'}<p class="mute">The last 90 days from eBay. Buyer names and addresses aren't shown or saved here. Open the order on eBay to see them.</p></section>`;
   }
   const row = (r, extra) => `<div class="line order"><span><span class="tags">${tag(STATE[r.state])}${r.late ? '<span class="tag late">! Late</span>' : r.soon ? '<span class="tag late">Due soon</span>' : ''}</span>${r.lines.map((l) => `<strong>${esc(l.title)}</strong><small>${s(l.qty, 'unit')}${l.itemId ? ` · ${l.have} in hand` : ' · not matched to a product here'}</small>${l.buy ? `<small class="bad">Buy ${l.buy.n} now${l.buy.rm ? `, about ${money(l.buy.rm)} each` : ''}. ${/^https:/.test(l.buy.url || '') ? `<a href="${esc(web(l.buy.url))}" target="_blank" rel="noopener noreferrer">Open supplier ↗</a>` : ''}</small>` : ''}`).join('')}<small>${when(r.at)} · ${esc(r.id)}${r.state === 'ship' && r.due ? ` · ship by <b class="when">${when(r.due)}</b>` : ''}</small></span>
-    <span class="end-col"><span class="amount"><strong>${money(r.totalRm)}</strong><small>${r.profitRm === null ? 'profit not known' : `est. profit ${signed(r.profitRm)}`}</small></span>${r.state === 'ship' && extra ? `<button class="primary" data-ship="${esc(r.id)}">Mark shipped</button>` : ''}<a class="btn" href="https://www.ebay.com/mesh/ord/details?orderid=${encodeURIComponent(r.id)}" target="_blank" rel="noopener noreferrer">eBay ↗</a></span></div>`;
-  function shipBox(id) {
+    <span class="end-col"><span class="amount"><strong>${money(r.totalRm)}</strong><small>${r.profitRm === null ? 'profit not known' : `est. profit ${signed(r.profitRm)}`}</small></span>${r.state === 'ship' ? `<button class="primary" data-cpass-open="${esc(r.id)}">Prepare parcel</button>${extra ? `<button data-ship="${esc(r.id)}">Mark shipped</button>` : ''}` : ''}<a class="btn" href="https://www.ebay.com/mesh/ord/details?orderid=${encodeURIComponent(r.id)}" target="_blank" rel="noopener noreferrer">eBay ↗</a></span></div>`;
+  function shipBox(id, no = '') {
     const dialog = $('#dialog'); dialog.className = '';
-    dialog.innerHTML = `<h2>Mark this order as shipped</h2><p class="mute">Do this after the parcel has left. Check the order on eBay first: if you made the label through eBay SpeedPAK, the tracking may already be there.</p><form id="ship" class="stack"><label>Carrier<input name="carrier" required maxlength="40" list="carriers" value="SpeedPAK"><datalist id="carriers"><option value="SpeedPAK"><option value="DHL"><option value="FedEx"><option value="UPS"><option value="USPS"></datalist></label><label>Tracking number<input name="tracking" required maxlength="60" autocomplete="off" autocapitalize="characters"></label><div class="actions"><button class="primary">Send to eBay</button><button type="button" data-desk-close>Cancel</button></div></form>`;
-    $('#ship').onsubmit = (e) => { e.preventDefault(); run(async () => { await api('POST', `/desk/orders/${id}/ship`, Object.fromEntries(new FormData(e.target))); dialog.close(); await load('order', true).catch(() => {}); views.order(); toast('Tracking sent to eBay.'); }, e.submitter); }; dialog.showModal();
+    dialog.innerHTML = `<h2>Mark this order as shipped</h2><p class="mute">Do this after the parcel has left. Check the order on eBay first: if you made the label through eBay SpeedPAK, the tracking may already be there.</p><form id="ship" class="stack"><label>Carrier<input name="carrier" required maxlength="40" list="carriers" value="SpeedPAK"><datalist id="carriers"><option value="SpeedPAK"><option value="DHL"><option value="FedEx"><option value="UPS"><option value="USPS"></datalist></label><label>Tracking number<input name="tracking" required maxlength="60" autocomplete="off" autocapitalize="characters" value="${esc(no)}"></label><div class="actions"><button class="primary">Send to eBay</button><button type="button" data-desk-close>Cancel</button></div></form>`;
+    $('#ship').onsubmit = (e) => { e.preventDefault(); run(async () => { await api('POST', `/desk/orders/${id}/ship`, Object.fromEntries(new FormData(e.target))); dialog.close(); const k = tabNow() === 'cpass' ? 'cpass' : 'order'; await load(k, true).catch(() => {}); views[k](); toast('Tracking sent to eBay.'); }, e.submitter); }; dialog.showModal();
   }
 
   // ---- Analitik
@@ -188,8 +190,8 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   function boardHtml() {
     const d = got.papan; const e = getState().ebay; const wait = '…'; const v = (x, f = String) => (!d ? wait : x === null || x === undefined ? '–' : f(x)); const later = !e.connected ? 'Connect eBay' : 'Not available now';
     const c = soldNow(); const x = c?.d; const n = x?.now; const low = spans.low('ebay'); const hold = e.connected && !c?.fail ? wait : '–'; const shut = hold === wait ? 'Checking eBay…' : later; const vs = (y, f = String) => (!x.before ? 'Before fees' : y ? `${f(y)} ${beforeOf(x)}` : `None ${beforeOf(x)}`);
-    const note = { mesej: !e.extra ? 'Needs a new eBay login' : d?.replies ? `${d.replies} to approve` : 'Suggested replies', stok: d?.stock ? `${s(d.stock, 'listing')} to check` : `${s(getState().items.length, 'product')}`, order: d?.late ? `${d.late} late` : d?.ship ? `${d.ship} to ship` : 'Ship and send tracking', analitik: d?.sales ? `${money(d.sales)} in 30 days` : 'Sales, views and seller level', harga: d?.prices ? `${d.prices} to review` : 'Compare with other sellers', iklan: d?.ads ? `${d.ads} promoted` : 'Tips and ads', bayaran: !e.extra ? 'Needs a new eBay login' : 'Balance and payouts' };
-    const hot = { mesej: d?.replies, stok: d?.stock, order: d?.late, harga: d?.prices };
+    const note = { mesej: !e.extra ? 'Needs a new eBay login' : d?.replies ? `${d.replies} to approve` : 'Suggested replies', stok: d?.stock ? `${s(d.stock, 'listing')} to check` : `${s(getState().items.length, 'product')}`, order: d?.late ? `${d.late} late` : d?.ship ? `${d.ship} to ship` : 'Ship and send tracking', cpass: d?.cpass?.short ? 'Top up your balance' : d?.cpass?.refuse ? `${d.cpass.refuse} to check with the carrier` : d?.ship ? `${s(d.ship, 'parcel')} to prepare` : 'Customs details, labels and cost', analitik: d?.sales ? `${money(d.sales)} in 30 days` : 'Sales, views and seller level', harga: d?.prices ? `${d.prices} to review` : 'Compare with other sellers', iklan: d?.ads ? `${d.ads} promoted` : 'Tips and ads', bayaran: !e.extra ? 'Needs a new eBay login' : 'Balance and payouts' };
+    const hot = { mesej: d?.replies, stok: d?.stock, order: d?.late, cpass: d?.cpass?.short || d?.cpass?.refuse, harga: d?.prices };
     return `<section class="tiles">${tile(spans.pick('ebay', `eBay sales, ${low}`), n ? money(n.salesRm) : hold, n ? vs(x.before?.salesRm, money) : shut, n?.salesRm ? 'good' : '')}${tile(`Orders, ${low}`, n ? n.orders : hold, d?.ship ? `${d.ship} to ship` : n ? vs(x.before?.orders) : shut)}${tile('Active listings', v(d?.active), 'Published from this app')}${tile('Unread messages', v(d?.unread), d?.unread == null && d ? (e.connected && !e.extra ? '<button class="link" data-tab="mesej">Turn on</button>' : later) : d?.unread ? 'Waiting for you' : 'All read', d?.unread ? 'hot' : '')}</section>
       <div class="cols"><div><section><h3>Do this first</h3>${d?.error ? `<p class="hint">${esc(d.error)}</p>` : ''}${d?.todo.length ? d.todo.map((t) => `<div class="line"><span>${esc(t.text)}</span><button data-tab="${t.tab}">Open</button></div>`).join('') : `<p class="mute empty">${d ? 'Nothing urgent on eBay.' : 'Checking eBay…'}</p>`}</section>${e.connected ? salesCard() : ''}</div>
       <section><h3>eBay manager</h3><div class="sys">${[DESK_MENU[0], ['stok', 'Products and stock', ICON.stok], ...DESK_MENU.slice(1)].map(([k, name, path]) => `<button data-tab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span><strong>${name}</strong><small class="${hot[k] ? 'warm' : ''}">${note[k]}</small></span><i aria-hidden="true">›</i></button>`).join('')}</div></section></div>`;
@@ -197,8 +199,11 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
   const badge = (k) => { const d = got.papan; const n = k === 'mesej' ? d?.replies : k === 'order' ? d?.ship : 0; return n ? `<i>${n}</i>` : ''; };
   let badges = () => {};
 
+  const cpass = createCpassPage({ $, esc, money, api, run, refresh, toast, confirmBox, getState, when, pic, tile, s, shipBox, here: () => tabNow() === 'cpass', show: () => { if (tabNow() === 'cpass') views.cpass(); }, tell: () => got.cpass, apply: (d) => { got.cpass = d; fail.cpass = ''; last.cpass = Date.now(); last.papan = 0; } });
+  after.cpass = cpass.after;
+
   const views = {
-    mesej: page('mesej', true, 'buyer messages, tracking, analytics, ads and payouts', 'Customer service', messages), order: page('order', false, '', 'Orders', orders),
+    mesej: page('mesej', true, 'buyer messages, tracking, analytics, ads and payouts', 'Customer service', messages), order: page('order', false, '', 'Orders', orders), cpass: page('cpass', false, '', 'CPaSS shipping', cpass.draw),
     analitik: page('analitik', false, '', 'Sales analytics', analytics), harga: page('harga', false, '', 'Price monitor', prices, '<button data-price-all>Check all now</button>'),
     iklan: page('iklan', false, '', 'Marketing', marketing), bayaran: page('bayaran', true, 'your eBay balance, messages, tracking, analytics and ads', 'Payouts', payouts),
   };
@@ -206,7 +211,7 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
 
   main.addEventListener('input', (e) => { const id = e.target.dataset?.priceFor; const r = id && got.harga?.rows.find((x) => x.id === id); if (r) e.target.closest('section').querySelector('[data-price-says]').textContent = keeps(r, Number(e.target.value)); });
   main.addEventListener('submit', (e) => {
-    const f = e.target; const d = f.dataset; if (!d.priceForm && !d.stockForm && !d.adForm && !d.replyForm) return; e.preventDefault();
+    const f = e.target; const d = f.dataset; if (cpass.submit(f, e.submitter)) { e.preventDefault(); return; } if (!d.priceForm && !d.stockForm && !d.adForm && !d.replyForm) return; e.preventDefault();
     if (d.replyForm) { const r = got.mesej.ready.find((x) => x.id === d.replyForm); run(() => send(r.id, f.text.value, r.last), e.submitter); }
     if (d.priceForm) { const r = got.harga.rows.find((x) => x.id === d.priceForm); const to = Number(f.price.value); confirmBox('Change this price on eBay?', `${r.title}: from ${money(r.price, 'USD')} to ${money(to, 'USD')}. ${keeps(r, to)} Buyers see the new price straight away.`, 'Change price', async () => { await api('POST', '/desk/prices/set', { id: r.id, price: to }); await again2('harga'); toast('Price changed on eBay.'); }); }
     if (d.stockForm) { const r = got.stok.rows.find((x) => x.id === d.stockForm); const n = Number(f.quantity.value); confirmBox('Change the quantity on eBay?', `${r.title}: eBay will offer ${s(n, 'unit')}.${n > r.have ? ` You have ${r.have} in hand.` : ''}`, 'Change quantity', async () => { await api('POST', '/desk/stock', { id: r.id, quantity: n }); await again2('stok'); toast('Quantity changed on eBay.'); }); }
@@ -230,8 +235,8 @@ export function createDeskPages({ $, head, esc, money, api, run, refresh, toast,
     else if (d.ship) shipBox(d.ship);
     else if (d.priceCheck || 'priceAll' in d) run(async () => { const r = await api('POST', '/desk/prices/check', { id: d.priceCheck }); await again2('harga'); toast(r.n ? `Checked ${s(r.n, 'listing')}.` : 'No live listings to check.'); }, b);
     else if (d.adStop) confirmBox('Stop promoting this listing?', 'The ad ends now. The listing stays live.', 'Stop ad', async () => { await api('POST', '/desk/ads/stop', { id: d.adStop }); await again2('iklan'); });
-    else return false;
+    else return cpass.click(b);
     return true;
   }
-  return { views, click, board, drawSales, pickSales, stockPart, badge, onBadges: (fn) => { badges = fn; }, leave: () => { talk = null; editing = ''; } };
+  return { views, click, board, drawSales, pickSales, stockPart, badge, onBadges: (fn) => { badges = fn; }, leave: () => { talk = null; editing = ''; cpass.leave(); } };
 }

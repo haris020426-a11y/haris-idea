@@ -85,7 +85,7 @@ async function quiet() { const was = tab + products.wanted(); if (await load() &
 function visit() { if (!state) return run(refresh); render(); scrollTo(0, 0); run(quiet); }
 
 // Setiap halaman ada alamat sendiri, supaya butang Back dan bookmark berfungsi.
-const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', rendah: 'below-target', lulus: 'approvals', mesej: 'messages', order: 'orders', analitik: 'analytics', harga: 'price-monitor', iklan: 'marketing', bayaran: 'payouts', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tema: 'themes', tetapan: 'settings' };
+const SLUG = { papan: '', barang: 'price-check', laku: 'best-sellers', ai: 'daily-ai', rendah: 'below-target', lulus: 'approvals', mesej: 'messages', order: 'orders', cpass: 'cpass', analitik: 'analytics', harga: 'price-monitor', iklan: 'marketing', bayaran: 'payouts', stok: 'stock', duit: 'money', resit: 'receipts', dokumen: 'documents', laporan: 'team-reports', panduan: 'seller-guide', tema: 'themes', tetapan: 'settings' };
 let shownAt = null;
 const route = () => { const id = tab === 'barang' && products.opened(); return SLUG[tab] + (id ? `/${id}` : ''); };
 function read() { const [slug, id] = location.hash.slice(1).split('/'); const t = Object.keys(SLUG).find((k) => SLUG[k] === slug) || 'papan'; tab = t; products.show(t === 'barang' && /^[\w-]{1,40}$/.test(id || '') ? id : null); }
